@@ -292,7 +292,7 @@ export function PlanJourney({
                 placeholder="For example, by time period"
               />
             </label>
-            <label>
+            <label className="must-include">
               Must include (optional)
               <textarea
                 name="mustInclude"

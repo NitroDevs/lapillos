@@ -295,9 +295,9 @@ A Concept cost 1.4 to 1.6 cents. At that rate the Elements would cost about $2.3
    written without it, 2 of 88 lookups, and cite nothing. Only a "too busy" answer is tried again. The plan still counts
    as finished.
 3. **A subject that is still changing can be told out of date, without saying so.** The 47th presidency says that the
-   Supreme Court hasn't decided whether the order on birthright citizenship is constitutional. It ruled against the order on
-   30 June 2026, six months before this was written. The sentence has no citation, so it is probably from what the model
-   learned in training. The Section also says that Republicans began with both chambers, but not that they lost them in the
+   Supreme Court limited injunctions in 2025 "without deciding" whether the order on birthright citizenship is
+   constitutional, and stops there. The Court ruled against the order on 30 June 2026, six months before this was written.
+   The sentence has no citation, so it is probably from what the model learned in training. The Section also says that Republicans began with both chambers, but not that they lost them in the
    2026 midterms, which the first Passage it cites says.
 4. **Eight of the 46 steps say only "was succeeded by"**, which the order already shows.
 5. **Small:** Barack Obama's summary gives only his dates and that he was the first African American president, nothing about
@@ -319,3 +319,24 @@ A Concept cost 1.4 to 1.6 cents. At that rate the Elements would cost about $2.3
   looked up outside Wikipedia. Two more than the ten proposed were checked, one of them because it looked out of date.
 - **Not done:** the Presidency's second grouping, by power; closing the browser halfway and resuming from another; Navigation; and
   the reader's own scores.
+
+### Changed after that run
+
+| Fault | Change |
+| --- | --- |
+| Missing areas (1) | **Must include** on the planning form takes topics the plan has to cover, and the preview names those it lacks. Without a list, the preview says that nothing has checked the coverage |
+| Slow Wikipedia (2) | A search is sent once more after 1.5 seconds, counted from when it is sent, within 5 seconds for both. A Concept written without its Source is marked in the writing dialog, with a button to write it again |
+| Out of date (3) | The model is told today's date, to take how changing things stand only from the Passages, and to tell of later changes they report |
+
+**Three presidencies were written again on 29 December 2026** with `gpt-6.2-sol`, for $0.046, or 1.5 cents each. The model
+sees the earlier text as it does this, so it keeps much of it.
+
+| | Before | After |
+| --- | --- | --- |
+| 47th, Donald Trump | Leaves out that Republicans lost both chambers in the 2026 midterms | Says so, with a citation, and what it changes |
+| | Stops at the Court's ruling of 2025 on injunctions | **The same.** The ruling of June 2026 isn't in the Passages it cites, and the text doesn't say that there may be later news |
+| 45th, Donald Trump | No citations, as Wikipedia was too slow | Cites two Passages, and adds that Biden ended the emergency. The part on the border is still from what the model knows |
+| 46th, Joe Biden | Had nothing out of date | Nothing new wrong |
+
+So what a Passage says is now used, but **what no Passage says can still be missing without a word**. One run of each says little.
+Must include has not been tried with a real model. Gerald Ford's was left as it is.
