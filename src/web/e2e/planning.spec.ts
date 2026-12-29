@@ -326,6 +326,7 @@ test("thorough discovery keeps both previews and preserves required topics", asy
   await expect(dialog.getByRole("alert")).toContainText(
     "Showing the original draft",
   );
+  await expect(dialog.locator(".plan-stats")).toContainText("Unknown");
   await expect(
     dialog.getByRole("button", { name: "Create and write journey" }),
   ).toBeEnabled();

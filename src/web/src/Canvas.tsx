@@ -435,7 +435,11 @@ function JourneyMap({
   const [compact, setCompact] = useState(wasCompact);
   /** The Concepts whose branches are hidden behind them. */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() =>
-    initialCollapse(journey.concepts, activeId),
+    revealing(
+      journey.concepts,
+      initialCollapse(journey.concepts, activeId),
+      cursorId,
+    ),
   );
   /** The stone last collapsed or opened up, which stays still as the map closes in or makes room around it. */
   const [anchorId, setAnchorId] = useState<string | null>(null);

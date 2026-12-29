@@ -140,6 +140,12 @@ test("a map of 143 Concepts starts collapsed to its branches and opens up again"
     .click();
   await expect(stone(page, "Leaf 1.70")).toHaveCount(1);
   await expect(stone(page, "Leaf 2.70")).toHaveCount(0);
+  // The closed map remembers the pointed stone, even when the last card read was the root.
+  await stone(page, "Leaf 1.70").focus();
+  await expect(stone(page, "Leaf 1.70")).toBeFocused();
+  await page.reload();
+  await expect(stone(page, "Leaf 1.70")).toBeInViewport();
+  await expect(stone(page, "Leaf 2.70")).toHaveCount(0);
 });
 
 test("the toolbar folds before the reading card switches to mobile", async ({

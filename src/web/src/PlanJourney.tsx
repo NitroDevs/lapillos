@@ -167,6 +167,8 @@ export function PlanJourney({
           );
         } catch (e) {
           if (request.signal.aborted) return;
+          // A rejected map can still incur a charge that the error response cannot price.
+          drafts[0] = { ...next, planningCost: null };
           setSaveError(
             `Coverage review failed. Showing the original draft. ${e instanceof ConceptError ? e.message : ""}`,
           );
