@@ -206,7 +206,7 @@ public partial class ConceptGenerator(
                 yield return new TextEvent($"{heading}\n\n");
             }
 
-            var findings = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), used, ct);
+            var findings = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), writer, used, ct);
             // One set of numbers for all, in the journey's order of Sources.
             var passages = (IReadOnlyList<Passage>)
                 [.. findings.SelectMany(f => f.Finding.Passages).Select((p, i) => p.Numbered(i + 1))];
@@ -426,9 +426,11 @@ public partial class ConceptGenerator(
     /// Unreachable. Each Source's passages are kept within its share of <see cref="PassageBudget"/>, or of a lower budget.
     /// </summary>
     /// <param name="focus">What the text is to be about within the Concept, such as the reader's question.</param>
+    /// <param name="asking">The model a Source may ask which of the things it found is meant.</param>
     /// <param name="used">Told what a Source's own calls to an AI provider used.</param>
     private async Task<IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)>> ReadSourcesAsync(
-        ConceptRequest request, string? focus, Action<ModelUsage>? used, CancellationToken ct, int budget = PassageBudget)
+        ConceptRequest request, string? focus, ILanguageModel asking, Action<ModelUsage>? used, CancellationToken ct,
+        int budget = PassageBudget)
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
         // Pages the reader gave come first, and are read whatever Sources the journey uses.
@@ -452,7 +454,11 @@ public partial class ConceptGenerator(
 
         int share = budget / others;
         var reading = given.Length > 0 ? pages!.FindAsync(given, request.Concept, focus, share, ct) : null;
-        var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share, Used: used, Goal: request.Goal);
+        var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share, Used: used, Goal: request.Goal)
+        {
+            Route = request.Path,
+            Model = asking,
+        };
         var found = await Task.WhenAll(ids.Select(async Task<(string Id, ISource? Source, SourceFinding Finding)> (id) =>
         {
             // A Source the one who asks may not use is left out, as if the journey didn't use it.
@@ -573,7 +579,7 @@ public partial class ConceptGenerator(
     public async Task<(IReadOnlyList<Passage> Passages, string Task)> PassagesAsync(
         ConceptRequest request, string focus, Action<ModelUsage>? used, CancellationToken ct, int budget = PassageBudget)
     {
-        var findings = await ReadSourcesAsync(Granted(request), focus, used, ct, budget);
+        var findings = await ReadSourcesAsync(Granted(request), focus, model.ForRequest(used), used, ct, budget);
         var passages = (IReadOnlyList<Passage>)[.. findings.SelectMany(f => f.Finding.Passages).Select((p, i) => p.Numbered(i + 1))];
         return (passages, CitingTask(passages));
     }
@@ -607,9 +613,15 @@ public partial class ConceptGenerator(
     /// Keeps a passage, or text written before, from closing the tags around it, and so from passing for the task's own
     /// words.
     /// </summary>
-    internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
+    internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({(m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*(passages|earlier|goal|bridge|from|written|links)\b[^>]*>", RegexOptions.IgnoreCase)]
+    /// <summary>
+    /// A closing tag however it is written, or an opening one that is bare or has attributes. A comparison, such as
+    /// "stress &lt; material strength, but strain &gt; limit", is neither, and is left as it is.
+    /// </summary>
+    [GeneratedRegex(
+        @"<\s*(?:/\s*(passages|earlier|goal|bridge|from|written|links|material|outline|topics|chat|message)(?![\w-])[^>]*|(passages|earlier|goal|bridge|from|written|links|material|outline|topics|chat|message)(?:\s+[\w:-]+\s*=[^>]*|\s*(?:/\s*)?))>",
+        RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
     /// <summary>

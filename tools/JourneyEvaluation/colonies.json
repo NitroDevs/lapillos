@@ -1,0 +1,37 @@
+{
+  "concept": "Thirteen colonies",
+  "goal": "Understand why each of the thirteen colonies was founded, how they differed, and what drew them together",
+  "approach": "Collection",
+  "grouping": "By region",
+  "secondGrouping": null,
+  "limits": {
+    "maxConcepts": 24,
+    "maxDepth": 3,
+    "maxWidth": 8,
+    "maxCrossLinks": 18
+  },
+  "detailed": true,
+  "ignore": [
+    "colony",
+    "colonial",
+    "province",
+    "dominion",
+    "of",
+    "the"
+  ],
+  "items": [
+    {"name": "New Hampshire"},
+    {"name": "Massachusetts", "also": ["Massachusetts Bay"]},
+    {"name": "Rhode Island", "also": ["Rhode Island and Providence Plantations"]},
+    {"name": "Connecticut"},
+    {"name": "New York"},
+    {"name": "New Jersey"},
+    {"name": "Pennsylvania"},
+    {"name": "Delaware", "also": ["Lower Counties on the Delaware", "Delaware Lower Counties"]},
+    {"name": "Maryland"},
+    {"name": "Virginia"},
+    {"name": "North Carolina"},
+    {"name": "South Carolina"},
+    {"name": "Georgia"}
+  ]
+}

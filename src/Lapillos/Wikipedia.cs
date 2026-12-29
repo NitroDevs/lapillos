@@ -25,7 +25,9 @@ public interface IWikipedia
     /// failures: those come back as the finding's Failure.
     /// </summary>
     /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
-    public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
+    /// <param name="choose">Asked which article is meant when the name leaves that open. Without it, the likeliest is taken.</param>
+    public Task<WikipediaFinding> FindAsync(
+        string concept, string? start, string? question, CancellationToken ct, ChooseArticle? choose = null);
 
     /// <summary>Where an article's image is and whom to credit. Nothing if that can't be found out: never throws.</summary>
     public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct);
@@ -60,6 +62,15 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private const int CandidatesWithStart = 5;
     private const int MaxIntroduction = 1_500;
     private const int PassageLength = 1_000;
+    /// <summary>How much of each article is offered to whoever chooses: enough to say what it is about.</summary>
+    private const int MaxOpening = 400;
+    /// <summary>How long both searches may take together, however long there is in all.</summary>
+    private static readonly TimeSpan SearchWait = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// How long to wait before asking again when Wikipedia is too busy, which it often says of one search and not the next.
+    /// Short, as a Source has only a few seconds in all.
+    /// </summary>
+    private static readonly TimeSpan[] BusyWaits = [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(600)];
 
     /// <summary>Sections that list other things rather than explain the subject.</summary>
     private static readonly HashSet<string> SkippedSections =
@@ -123,28 +134,55 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
 
     public static string RevisionUrl(long revisionId) => $"https://{Host}/w/index.php?oldid={revisionId}";
 
-    public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
+    public async Task<WikipediaFinding> FindAsync(
+        string concept, string? start, string? question, CancellationToken ct, ChooseArticle? choose = null)
     {
         long started = Stopwatch.GetTimestamp();
-        List<Page> pages;
+        using var searching = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        searching.CancelAfter(SearchWait);
+        var (byName, failed) = await TrySearchAsync(concept, searching.Token);
         List<Page> near = [];
-        try
+        if (start is not null)
         {
-            pages = await SearchAsync(concept, ct);
-            if (start is not null)
-            {
-                near = await SearchAsync($"{concept} {start}", ct);
-            }
+            // Either search will do when the other one fails.
+            (near, var alsoFailed) = await TrySearchAsync($"{concept} {start}", searching.Token);
+            failed = failed is null || alsoFailed is null ? null : failed;
         }
-        catch (Exception e) when (IsWikipediasFault(e))
+
+        if (failed is not null)
         {
-            var failure = FailureOf(e);
+            var failure = FailureOf(failed);
             _log.LogWarning(
                 "Wrote without Wikipedia ({Failure}) after {Elapsed:0} ms: {Reason}",
-                failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds, e.Message);
+                failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds, failed.Message);
             return WikipediaFinding.Failed(failure);
         }
-        var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, pages, near);
+
+        // Wikipedia keeps a page that only lists meanings for a name that has several.
+        bool severalMeanings = byName.Concat(near).Any(p => p.IsDisambiguation && HasName(p, concept));
+        byName.RemoveAll(p => p.IsDisambiguation);
+        near.RemoveAll(p => p.IsDisambiguation);
+        var found = InOrder(concept, byName, near);
+        if (choose is not null && found.Count > 0 && IsOpen(concept, found, near.FirstOrDefault(), severalMeanings))
+        {
+            int? choice = await choose([.. found.Select(p => new ArticleCandidate(p.Title, Shorten(p.Extract!.Trim(), MaxOpening)))], ct);
+            if (choice == 0)
+            {
+                _log.LogInformation("None of the {Count} articles Wikipedia found is about {Concept}", found.Count, concept);
+                return new([]);
+            }
+
+            if (choice is { } n)
+            {
+                found = [found[n - 1], .. found.Where((_, i) => i != n - 1)];
+            }
+            else
+            {
+                _log.LogWarning("Took the likeliest article for {Concept}, as the model didn't choose one", concept);
+            }
+        }
+
+        var chosen = found.Take(start is null ? Candidates : CandidatesWithStart).ToList();
         if (chosen.Count == 0)
         {
             return new([]);
@@ -284,17 +322,27 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     /// <summary>
-    /// An article near the start that has the Concept's very name, such as "Mercury (mythology)", is the best match.
-    /// Otherwise the name alone decides. Either way, the model gets both searches' introductions to judge by.
+    /// The articles both searches found, the likeliest first: one of the Concept's own name found near the journey's start,
+    /// then the first by the name alone, then the others of both.
     /// </summary>
-    private static List<Page> Merge(string concept, List<Page> byName, List<Page> near)
-    {
-        var named = near.Where(p => string.Equals(Qualifier().Replace(p.Title, ""), concept.Trim(), StringComparison.OrdinalIgnoreCase));
-        return [.. named.Take(1)
+    private static List<Page> InOrder(string concept, List<Page> byName, List<Page> near) =>
+        [.. near.Where(p => HasName(p, concept)).Take(1)
             .Concat(byName.Take(1)).Concat(near.Take(2)).Concat(byName.Skip(1).Take(1)).Concat(near.Skip(2)).Concat(byName.Skip(2))
-            .DistinctBy(p => p.Id)
-            .Take(CandidatesWithStart)];
-    }
+            .DistinctBy(p => p.Id)];
+
+    /// <summary>
+    /// Whether the name alone leaves open which article is meant. It doesn't when just one has exactly that name, and the
+    /// search with the journey's start finds nothing narrower first, such as "Coffee roasting" for Roasting under Coffee.
+    /// </summary>
+    private static bool IsOpen(string concept, List<Page> found, Page? nearest, bool severalMeanings) =>
+        severalMeanings
+        || found.Where(p => HasName(p, concept)).ToList() is not [var only]
+        || !string.Equals(only.Title, concept.Trim(), StringComparison.OrdinalIgnoreCase)
+        || (nearest is not null && nearest.Id != only.Id && nearest.Title.Contains(concept.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether an article's title is the name, but for what Wikipedia adds to tell meanings apart.</summary>
+    private static bool HasName(Page page, string name) =>
+        string.Equals(Qualifier().Replace(page.Title, ""), name.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The best match's article in passages, then the other candidates' introductions, under the cap.</summary>
     private static List<Passage> Number(Page best, IEnumerable<Page> others, string question, DateTime now)
@@ -451,7 +499,20 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         return end < 0 ? text[..max] : text[..(end + 1)].TrimEnd();
     }
 
-    /// <summary>The articles that could be used, best match first.</summary>
+    /// <summary>What a search found, or why it couldn't.</summary>
+    private async Task<(List<Page> Pages, Exception? Failed)> TrySearchAsync(string words, CancellationToken ct)
+    {
+        try
+        {
+            return (await SearchAsync(words, ct), null);
+        }
+        catch (Exception e) when (IsWikipediasFault(e))
+        {
+            return ([], e);
+        }
+    }
+
+    /// <summary>The articles found, best match first, with any pages that only list the meanings of a name.</summary>
     private async Task<List<Page>> SearchAsync(string words, CancellationToken ct)
     {
         var json = await GetAsync(new()
@@ -467,7 +528,7 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             ["ppprop"] = "disambiguation",
             ["redirects"] = "1",
         }, ct);
-        return [.. PagesIn(json).Where(p => !p.IsDisambiguation && !string.IsNullOrWhiteSpace(p.Extract)).OrderBy(p => p.Index)];
+        return [.. PagesIn(json).Where(p => !string.IsNullOrWhiteSpace(p.Extract)).OrderBy(p => p.Index)];
     }
 
     private async Task<Page> ArticleAsync(Page page, CancellationToken ct)
@@ -492,6 +553,23 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         parameters["format"] = "json";
         parameters["formatversion"] = "2";
         string query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        foreach (var wait in BusyWaits)
+        {
+            try
+            {
+                return await AskAsync(query, ct);
+            }
+            catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.ServiceUnavailable)
+            {
+                await Task.Delay(wait, ct);
+            }
+        }
+
+        return await AskAsync(query, ct);
+    }
+
+    private async Task<JsonElement> AskAsync(string query, CancellationToken ct)
+    {
         await oneAtATime.WaitAsync(ct);
         try
         {
@@ -508,7 +586,9 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             {
                 string code = error.TryGetProperty("code", out var c) ? c.ToString() : "";
                 throw new HttpRequestException(
-                    $"Wikipedia answered with the error '{code}'.", null, code == "ratelimited" ? HttpStatusCode.TooManyRequests : null);
+                    $"Wikipedia answered with the error '{code}'.", null,
+                    code == "ratelimited" ? HttpStatusCode.TooManyRequests
+                    : code.EndsWith("too-busy-error", StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : null);
             }
             return json;
         }

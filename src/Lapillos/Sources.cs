@@ -182,6 +182,15 @@ public record SourceQuery(
     /// filtered again. Every item when null.
     /// </summary>
     public Func<string, bool>? Reaches { get; init; }
+
+    /// <summary>The Concepts from the journey's start down to this one's parent. Empty at the start.</summary>
+    public IReadOnlyList<string> Route { get; init; } = [];
+
+    /// <summary>
+    /// The model that writes the text, for a Source to ask which of the things it found is meant. It tells what its calls
+    /// used itself. Nothing when no AI may be asked, as in an agent's search: the agent can judge what it is given.
+    /// </summary>
+    public ILanguageModel? Model { get; init; }
 }
 
 /// <summary>What one Source gave for a Concept.</summary>

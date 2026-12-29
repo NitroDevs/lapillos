@@ -770,7 +770,8 @@ public class ConceptGeneratorTests
         public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(
             new(article, fileName, "https://upload.wikimedia.org/leaf.jpg", 960, 640, "Ann", "CC BY 4.0"));
 
-        public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
+        public async Task<WikipediaFinding> FindAsync(
+            string concept, string? start, string? question, CancellationToken ct, ChooseArticle? choose = null)
         {
             Asked++;
             Question = question;
