@@ -6,8 +6,10 @@ import {
   dropPlan,
   fetchPlan,
   writeNext,
+  writeAfresh,
   type PlanProgress,
 } from "./ai";
+import { failureOf } from "./citations";
 import { money } from "./spending";
 
 const STATES = {
@@ -40,6 +42,8 @@ export function WriteJourney({
   const [threshold, setThreshold] = useState<string | null>(null);
   const stop = useRef(false);
   const retry = useRef(false);
+  /** The Concept being written again, by its id. */
+  const [again, setAgain] = useState<string | null>(null);
 
   useEffect(() => dialog.current?.showModal(), []);
 
@@ -97,6 +101,18 @@ export function WriteJourney({
     }
   }
 
+  /** The text it has stays until the new one is whole, and is kept as an earlier Version. */
+  async function writeAgain(conceptId: string) {
+    setAgain(conceptId);
+    await change(async () => {
+      const events = writeAfresh(id, conceptId, new AbortController().signal);
+      // Only the end matters here, as the card shows the text.
+      while (!(await events.next()).done);
+      return fetchPlan(id);
+    });
+    setAgain(null);
+  }
+
   async function resume(again: boolean) {
     if (!progress) return;
     const stopAt =
@@ -120,6 +136,8 @@ export function WriteJourney({
     progress?.concepts.filter((c) => c.state === "Written").length ?? 0;
   const total = progress?.concepts.length ?? 0;
   const failed = progress?.concepts.some((c) => c.state === "Failed") ?? false;
+  const without =
+    progress?.concepts.filter((c) => c.without.length > 0).length ?? 0;
   const more = progress !== null && hasMore(progress);
   const active = running
     ? progress?.concepts.find(
@@ -163,13 +181,43 @@ export function WriteJourney({
       )}
       {progress && (
         <>
-          <details className="plan-progress" open={!running && failed}>
+          {!running && without > 0 && (
+            <p>
+              {without === 1 ? "1 Concept was" : `${without} Concepts were`}{" "}
+              written without a Source that didn’t answer, so{" "}
+              {without === 1 ? "it has" : "they have"} less to go by. Writing
+              one again may cost money, and keeps the text it had.
+            </p>
+          )}
+          <details
+            className="plan-progress"
+            open={!running && (failed || without > 0)}
+          >
             <summary>Progress by Concept</summary>
             <ul>
               {progress.concepts.map((c) => (
                 <li key={c.name} data-state={c.state}>
                   <strong>{c.name}</strong> · {STATES[c.state]}
                   {c.problem && <small>{c.problem}</small>}
+                  {c.without.length > 0 && (
+                    <small>
+                      {c.without
+                        .map((s) => failureOf(s.sourceId, s.use))
+                        .join(", ")}
+                    </small>
+                  )}
+                  {!running && c.id && c.without.length > 0 && (
+                    <button
+                      type="button"
+                      className="button small"
+                      disabled={again !== null}
+                      onClick={() => void writeAgain(c.id!)}
+                    >
+                      {again === c.id
+                        ? `Writing ${c.name} again…`
+                        : `Write ${c.name} again`}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

@@ -357,7 +357,7 @@ const usesOf = (s: SectionView): [string, SourceUse | null | undefined][] =>
       ];
 
 /** Why a Source gave a Section nothing, when it should have. */
-const failureOf = (
+export const failureOf = (
   id: string,
   use: SourceUse | null | undefined,
 ): string | null => {

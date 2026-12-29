@@ -1201,7 +1201,8 @@ adds Cross-links that say something the map doesn't, the most useful first, with
 that would only say that two Concepts differ or are alike is left out. A relationship
 that needs explaining is offered as a Concept of its own, for you to add or leave out.
 
-**Progress by Concept** shows what is written, waiting or couldn't be written, and why. One failure doesn't stop the
+**Progress by Concept** shows what is written, waiting or couldn't be written, and why. A Concept whose Source didn't
+answer is written without it and counts as written. It is marked there, with a button to write it again. One failure doesn't stop the
 rest. Writing stops when the provider refuses, as when it is out of credit, or after two failures in a row. **Try again**
 goes back to what failed, and looks again for the steps of a Sequence not joined yet. The journey is called written only
 once the agreed coverage has finished Sections, each Concept has its one-line summary, and a Sequence has every step. A

@@ -195,6 +195,35 @@ public class JourneyPlanTests
     }
 
     [Fact]
+    public async Task A_Concept_written_without_its_Source_says_so_until_it_is_written_again()
+    {
+        await using var app = await RunningApp.StartAsync("--Wikipedia:Scripted", "true");
+        string url = await CreateAsync(app, new(Request with { Concept = "elements" }, Whole, ["wikipedia"]));
+        await FinishAsync(app, url);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var section = (await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Sections).SingleAsync())
+                .Concepts.Single(c => c.Name == "Lithium").Sections.Single();
+            section.Sources.Single(s => s.SourceId == "wikipedia").Use = SourceUse.TooSlow;
+            await db.SaveChangesAsync();
+        }
+
+        var progress = await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan");
+        var lithium = progress.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("without").GetArrayLength() > 0);
+        Assert.Equal(("Lithium", "Written"), (lithium.GetProperty("name").GetString(), lithium.GetProperty("state").GetString()));
+        Assert.Equal("TooSlow", lithium.GetProperty("without")[0].GetProperty("use").GetString());
+        // Wikipedia being down doesn't hold the journey open.
+        Assert.True(progress.GetProperty("finished").GetBoolean());
+
+        var again = await app.Client.PostAsync($"{url}/concepts/{lithium.GetProperty("id").GetString()}/refresh", null);
+        again.EnsureSuccessStatusCode();
+        await again.Content.ReadAsStringAsync();
+        progress = await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan");
+        Assert.All(progress.GetProperty("concepts").EnumerateArray(), c => Assert.Equal(0, c.GetProperty("without").GetArrayLength()));
+    }
+
+    [Fact]
     public async Task A_sequence_is_joined_step_by_step_and_a_proposal_waits_for_the_reader()
     {
         await using var app = await RunningApp.StartAsync();

@@ -1603,6 +1603,8 @@ export interface PlanProgress {
     name: string;
     state: "Pending" | "Writing" | "Failed" | "Written" | "Gone";
     problem: string | null;
+    /** Sources that didn't answer when it was written. */
+    without: { sourceId: string; use: SourceUse }[];
   }[];
   /** Agreed coverage with no finished Section. */
   missing: string[];
