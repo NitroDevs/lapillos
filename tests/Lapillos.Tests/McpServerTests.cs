@@ -615,6 +615,73 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_page_an_agent_cites_keeps_its_link_and_says_it_is_a_paraphrase_through_an_export_and_back()
+    {
+        const string Page = "https://example.org/colonies?id=7";
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Colonies" })));
+        string id = started.GetProperty("id").GetString()!;
+        string root = started.GetProperty("rootId").GetString()!;
+        static object Cited(int number, string source, string itemKey, bool paraphrased = false, string visibility = "public") =>
+            new { number, source, title = $"Page {number}", text = $"Words {number}.", itemKey, byline = "example.org", visibility, paraphrased };
+
+        var written = Json(await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId = id,
+            conceptId = root,
+            section = new
+            {
+                text = "Settled [1], traded [2], taxed [3], and noted [4] and [5].",
+                model = "claude-opus",
+                visibility = "public",
+                passages = new[]
+                {
+                    // Tidied as the app keeps an address: no fragment.
+                    Cited(1, "pages", Page + "#trade", paraphrased: true),
+                    Cited(2, "pages", "https://localhost/private"),
+                    Cited(3, "pages", "javascript:alert(1)"),
+                    // A Source whose links this server's settings allow, and there are no settings here.
+                    Cited(4, "websites", "https://example.org/unlisted"),
+                    Cited(5, "pages", "https://example.org/diary", visibility: "personal"),
+                },
+            },
+        })));
+
+        // What lost its link is kept, and the agent hears which and why.
+        Assert.Equal(
+            ["$.passages[1].itemKey", "$.passages[2].itemKey", "$.passages[3].itemKey"],
+            written.GetProperty("linksLeftOut").EnumerateArray().Select(p => p.GetProperty("path").GetString()!));
+        static void Check(JsonElement passages)
+        {
+            var all = passages.EnumerateArray().ToList();
+            Assert.Equal([Page, null, null, null, "https://example.org/diary"], all.Select(p => p.GetProperty("link").GetString()));
+            Assert.Equal([true, false, false, false, false], all.Select(p => p.TryGetProperty("paraphrased", out var said) && said.GetBoolean()));
+            Assert.Equal(["public", "public", "public", "public", "personal"], all.Select(p => p.GetProperty("visibility").GetString()));
+        }
+
+        Check((await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections"))[0].GetProperty("passages"));
+
+        // Read by a token without personal text, then exported whole and brought back.
+        string read = Text(await mcp.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root })));
+        Assert.Contains("Words 1.", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("Words 5.", read, StringComparison.Ordinal);
+        var file = JsonNode.Parse(await app.Client.GetStringAsync($"/api/journeys/{id}/export"))!;
+        var copy = Json(await mcp.CallToolAsync("import_journey", Args(new { journey = file })));
+        // Nothing is refused this time, as the export has no link the app wouldn't show.
+        Assert.False(copy.TryGetProperty("linksLeftOut", out _));
+        string copyId = copy.GetProperty("id").GetString()!;
+        Check((await GetJsonAsync(app.Client, $"/api/journeys/{copyId}/concepts/{copy.GetProperty("rootId").GetString()}/sections"))[0]
+            .GetProperty("passages"));
+
+        // A file made elsewhere says a link the app wouldn't, and the answer says so.
+        file["concepts"]![0]!["sections"]![0]!["passages"]![0]!["itemKey"] = "http://10.0.0.1/";
+        var changed = Json(await mcp.CallToolAsync("import_journey", Args(new { journey = file })));
+        Assert.Equal("$.concepts[0].sections[0].passages[0].itemKey",
+            Assert.Single(changed.GetProperty("linksLeftOut").EnumerateArray()).GetProperty("path").GetString());
+    }
+
+    [Fact]
     public async Task An_agent_rewrites_only_what_an_agent_wrote_for_this_Person()
     {
         var app = await StartAsync();

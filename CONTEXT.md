@@ -202,6 +202,11 @@ What a Knowledge Journey's owner wants it to help them understand, in one line o
 mind as it writes each Section and offers Related Topics. A journey without one explores organically, the default.
 _Avoid_: Mode, purpose
 
+**Journey Plan**:
+The map a Knowledge Journey is to have, agreed before anything is written: its Concepts and their Connections, the
+coverage they must reach and the limits they must fit. The server keeps it with the journey until every part is written.
+_Avoid_: Outline, queue, run
+
 **Passage**:
 A numbered piece of a Source, such as part of a Wikipedia article or a reference's abstract in Zotero, that the
 server fetches and gives the model before it writes. The model cites it by its number, and the server keeps only

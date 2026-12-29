@@ -24,7 +24,7 @@ import {
   type JourneyView,
   type RequestKind,
   type SectionView,
-} from "./ai";
+} from "./ai.ts";
 import {
   caughtUp,
   conceptFrom,
@@ -34,7 +34,7 @@ import {
   without,
 } from "./caughtUp.ts";
 
-export type { CrossLink, ExplorationStatus } from "./ai";
+export type { CrossLink, ExplorationStatus } from "./ai.ts";
 
 /** What can be asked about a Concept that has been written. */
 export type Asking = Exclude<RequestKind, "explore">;

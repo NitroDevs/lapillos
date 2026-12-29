@@ -168,7 +168,7 @@ The shorter `why` invites the reader to explore. Where a summary is missing, the
 or, for the start, the Goal. Neither changes the saved summary.
 
 A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
-visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt }`, in the shapes of the schema. Its
+visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt, paraphrased }`, in the shapes of the schema. Its
 text is checked as an import's is: at most 20,000 characters, with only the links its Sources may have. A Concept has
 500 Sections at most. An agent revises only what an agent wrote for the same Person; the app's own text, and other
 People's, it leaves as it is. A journey made by `import_journey` is the Person's, and its Concepts aren't marked as an
@@ -177,6 +177,46 @@ agent's.
 An Asset is personal until the journey's owner makes it public, so `list_assets`, `get_asset` and `search_document` show
 it, and `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
 app's.
+
+### Citing pages on the web
+
+Cite a page the agent read itself with `source` `pages`, the page's https address as `itemKey`, the site as `byline`, and
+its `title`. Set `paraphrased` to true when `text` is the agent's own words for what the page says. Leave it out for an
+excerpt, word for word. A reader sees which it is, and gets a link to the page.
+
+The server links only to https pages on the public web, with no port, user name or password, and takes off a `#fragment`.
+It doesn't open the page, so the address and the words are the agent's claim, as the Section's mark says. A Passage whose
+link isn't allowed is kept without it, and the answer's `linksLeftOut` gives its `path` and why, from `add_section`,
+`revise_section` and `import_journey`. Correct it with `revise_section`. Sources whose links depend on this server's
+settings, such as trusted websites, are reported the same way.
+
+Give each Passage the `visibility` its text deserves. A personal one in a public Section keeps its text off a public link,
+but **shows its title and address there**, as any personal Passage does. Mark the Section personal, or leave the address
+out, when the address itself is private, such as one with a token in it. An export keeps the address and `paraphrased`, and an import checks
+the address again.
+
+### Writing a whole journey
+
+An agent that writes a journey from a Goal does what the app's [plan](using-the-app.md#preview-a-journey-plan) does, in its
+own steps:
+
+1. **Plan before writing.** Agree with the Person on the starting Concept, the Goal, how to group and what must be covered.
+   Use an established list where there is one, and name it. Agree on limits: total Concepts, with the start and any
+   grouping or synthesis Concepts counted, depth from zero at the start, children for each parent, and Cross-links. They
+   are ceilings, never targets. If the coverage doesn't fit, offer wider limits or less coverage.
+2. **Build the map.** `start_journey` with the `goal`, then `add_concept` with parents before children. 409 `alreadyOnMap`
+   gives the id of the Concept that has the name: use it, and add no second one.
+3. **Write each Concept**, the start included, with `add_section`: what it is, a concrete example, and how it bears on
+   the Goal. Give a public `summary` with the first Section, and cite what each claim rests on.
+4. **Relate them once both ends are written.** Use `add_cross_link` for what the map doesn't already say, such as a
+   cause, a contrast or a dependency, the most useful first. In a sequence, join every step in its direction. Where a
+   relationship needs explaining, propose a Concept for it within the limits, with one parent and a Cross-link to the
+   other end.
+5. **Check the result.** Read `get_journey`: every item covered once, a Section and a summary on every Concept, the limits
+   kept, every step of a sequence joined. Then `export_journey`, and check that each Passage has its `link` and
+   says whether it is paraphrased. Report what is missing rather than calling the journey complete.
+
+To go on after an interruption, start from `get_journey`: a Concept that is explored is done.
 
 ### Assets in an agent's export
 

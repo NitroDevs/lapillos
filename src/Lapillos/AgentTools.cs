@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -19,9 +20,11 @@ public record VisitView(string ConceptId, string Name, DateTime At);
 public record ReadingNowView(string? LastReadId, IReadOnlyList<VisitView> Visits);
 
 /// <summary>What a write tool changed: the Concept or Section it added or wrote again, or the Cross-link it added.</summary>
+/// <param name="LinksLeftOut">The Passages of the Section kept without their link, as it isn't one the app may show, and why.</param>
 public record AgentWriteView(
     string? ConceptId = null, ConceptView? Concept = null, SectionView? Section = null, CrossLinkView? CrossLink = null,
-    int? Version = null);
+    int? Version = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProblemAt>? LinksLeftOut = null);
 
 /// <summary>Why a tool refused, as its result's text: what the api would answer, with every problem a check found.</summary>
 /// <param name="RetryAfter">For a limit: in how many seconds to try again.</param>
@@ -263,7 +266,8 @@ public static class AgentTools
     [Description(
         "Makes a new journey of the Person's from a whole journey file, as Import in the app does. Every problem is " +
         "reported with where it is. assetsLeftOut in the answer names the images and PDFs whose files were already missing " +
-        "where the journey was exported, which the new journey is without.")]
+        "where the journey was exported, which the new journey is without, and " +
+        "linksLeftOut the Passages kept without their link, and why.")]
     public static async Task<CallToolResult> ImportJourney(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, SourceAccess access, AssetStore store,
         [Description("The journey file, as get_schema describes it.")] JsonElement journey, CancellationToken ct = default)
@@ -288,7 +292,11 @@ public static class AgentTools
             await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
             await writer.ImportAsync(made, lastRead);
             return Answer(
-                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with { AssetsLeftOut = JourneyImport.LeftOut(export) },
+                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with
+                {
+                    AssetsLeftOut = JourneyImport.LeftOut(export),
+                    LinksLeftOut = JourneyImport.LinksLeftOut(export, JourneyImport.MayLink(sources)),
+                },
                 JourneyEndpoints.Json);
         }
         catch (ImportException e)
@@ -374,7 +382,9 @@ public static class AgentTools
         "Adds a Section to the end of a Concept's text, marked as written by this agent. The first makes an unexplored " +
         "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal. A " +
         "Passage from search_sources or search_document can be cited as { ref, number } instead, which the server fills in. " +
-        "One that cites a PDF kept with the journey is personal: only the owner may add it as public, through a token that " +
+        "For a page on the public web, give source \"pages\", its https address as itemKey and the site as byline, and set " +
+        "paraphrased when the text is your own words rather than an excerpt. linksLeftOut in the answer names each Passage " +
+        "kept without its link, and why. One that cites a PDF kept with the journey is personal: only the owner may add it as public, through a token that " +
         "includes personal text.")]
     public static async Task<CallToolResult> AddSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
@@ -398,7 +408,7 @@ public static class AgentTools
         Section checkedSection;
         try
         {
-            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), conceptId, DateTime.UtcNow, MayLink(sources));
+            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), conceptId, DateTime.UtcNow, JourneyImport.MayLink(sources));
         }
         catch (ImportException e)
         {
@@ -406,7 +416,8 @@ public static class AgentTools
         }
 
         return Written(await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer, summary?.Trim()));
+            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer, summary?.Trim()),
+            linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]
@@ -454,7 +465,7 @@ public static class AgentTools
         Section checkedSection;
         try
         {
-            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), $"section {sectionId}", DateTime.UtcNow, MayLink(sources));
+            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), $"section {sectionId}", DateTime.UtcNow, JourneyImport.MayLink(sources));
         }
         catch (ImportException e)
         {
@@ -462,7 +473,8 @@ public static class AgentTools
         }
 
         return Written(await writer.ReviseSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), sectionId, checkedSection, me.Writer));
+            journeyId, new(me.Person.Id, me.IncludesPersonal), sectionId, checkedSection, me.Writer),
+            linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
     [McpServerTool(Name = "revise_concept", Destructive = false)]
@@ -555,30 +567,32 @@ public static class AgentTools
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
     /// <param name="withPersonalItem">Whether the item of a personal Source the Concept was started from is in the answer.</param>
-    private static CallToolResult Written(AgentResult result, bool withPersonalItem = true) => result switch
-    {
-        { Change: AgentChange.Done } => Answer(new AgentWriteView(
-            result.Concept is { } c ? View.Id(c) : null,
-            result.Section is null && result.Concept is { } concept
-                ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
-                : null,
-            result.Section is { } s ? View.Of(s) : null,
-            result.Link is { } l ? View.Of(l) : null,
-            result.Section?.Version), JourneyEndpoints.Json),
-        { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
-            "This Concept is being written. Try again once it's done."),
-        { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",
-            $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
-        { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
-            "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
-        { Change: AgentChange.PersonalText } => PersonalText(),
-        { Change: AgentChange.OwnerOnly } => OwnerOnly(),
-        { Change: AgentChange.DocumentNotFound } => Refused(StatusCodes.Status404NotFound, DocumentCodes.NotFound,
-            "This journey keeps no such PDF as a Passage cites. Search one of its own, or leave out itemKey."),
-        { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
-            $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
-        _ => NotFound(),
-    };
+    private static CallToolResult Written(
+        AgentResult result, bool withPersonalItem = true, IReadOnlyList<ProblemAt>? linksLeftOut = null) => result switch
+        {
+            { Change: AgentChange.Done } => Answer(new AgentWriteView(
+                result.Concept is { } c ? View.Id(c) : null,
+                result.Section is null && result.Concept is { } concept
+                    ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                    : null,
+                result.Section is { } s ? View.Of(s) : null,
+                result.Link is { } l ? View.Of(l) : null,
+                result.Section?.Version,
+                linksLeftOut), JourneyEndpoints.Json),
+            { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
+                "This Concept is being written. Try again once it's done."),
+            { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",
+                $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
+            { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
+                "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
+            { Change: AgentChange.PersonalText } => PersonalText(),
+            { Change: AgentChange.OwnerOnly } => OwnerOnly(),
+            { Change: AgentChange.DocumentNotFound } => Refused(StatusCodes.Status404NotFound, DocumentCodes.NotFound,
+                "This journey keeps no such PDF as a Passage cites. Search one of its own, or leave out itemKey."),
+            { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
+                $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
+            _ => NotFound(),
+        };
 
     /// <summary>Lines that show on the map: one line each, within its limit, with no web address.</summary>
     private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
@@ -600,9 +614,6 @@ public static class AgentTools
         var filled = refs.Fill(section, me.TokenId, problems);
         return problems.Count > 0 ? throw new ImportException(problems[0].Message, problems[0].Path) { Problems = problems } : filled;
     }
-
-    private static Func<string, string?, bool> MayLink(SourceRegistry sources) =>
-        (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key);
 
     internal static (HttpContext Http, AgentCaller Me) Caller(IHttpContextAccessor accessor)
     {

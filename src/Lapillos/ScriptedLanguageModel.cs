@@ -129,6 +129,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
         string json = instructions == JourneyPlans.Rules ? JourneyPlans.Scripted(input)
+            : instructions == JourneyRelationships.Rules ? JourneyRelationships.Scripted(input)
             : instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)
             : instructions == CitationCheck.Rules ? CitationsJson(input)
             : JsonFor(input);

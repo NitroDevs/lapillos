@@ -11,6 +11,7 @@ import {
 } from "./address";
 import { AppPage } from "./AppPage";
 import {
+  fetchUnfinishedPlans,
   ConceptError,
   fetchJourney,
   findJourneys,
@@ -37,7 +38,7 @@ import {
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
 import { PlanJourney } from "./PlanJourney";
-import { savedRun, WriteJourney, type JourneyRun } from "./WriteJourney";
+import { WriteJourney } from "./WriteJourney";
 import { TryExample } from "./TryExample";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
@@ -415,8 +416,22 @@ function Start({
   const goalGiven = goal.trim() || undefined;
   const [previewing, setPreviewing] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [run, setRun] = useState(savedRun);
-  const [writing, setWriting] = useState(false);
+  const [plans, setPlans] = useState<
+    Awaited<ReturnType<typeof fetchUnfinishedPlans>>
+  >([]);
+  const [writing, setWriting] = useState<string | null>(null);
+  // Asked again once writing closes, as the plan may be finished or dropped.
+  useEffect(() => {
+    if (writing) return;
+    let left = false;
+    fetchUnfinishedPlans().then(
+      (found) => !left && setPlans(found),
+      () => {},
+    );
+    return () => {
+      left = true;
+    };
+  }, [writing]);
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -447,32 +462,30 @@ function Start({
           <h1>
             <label htmlFor="concept">What are you curious about?</label>
           </h1>
-          {!run && (
-            <div
-              className="creation-modes"
-              role="group"
-              aria-label="How to explore"
+          <div
+            className="creation-modes"
+            role="group"
+            aria-label="How to explore"
+          >
+            <button
+              type="button"
+              disabled={opening}
+              aria-pressed={!planning}
+              onClick={() => setPlanning(false)}
             >
-              <button
-                type="button"
-                disabled={opening}
-                aria-pressed={!planning}
-                onClick={() => setPlanning(false)}
-              >
-                Explore as I go
-                <span>Start with one Concept and choose what to follow.</span>
-              </button>
-              <button
-                type="button"
-                disabled={opening}
-                aria-pressed={planning}
-                onClick={() => setPlanning(true)}
-              >
-                Plan a journey
-                <span>Review a map, then let AI write each Concept.</span>
-              </button>
-            </div>
-          )}
+              Explore as I go
+              <span>Start with one Concept and choose what to follow.</span>
+            </button>
+            <button
+              type="button"
+              disabled={opening}
+              aria-pressed={planning}
+              onClick={() => setPlanning(true)}
+            >
+              Plan a journey
+              <span>Review a map, then let AI write each Concept.</span>
+            </button>
+          </div>
           <div className="seed" data-picture={picture ? true : undefined}>
             {picture && (
               <span className="picture">
@@ -564,15 +577,16 @@ function Start({
                 : "Optional. Leave blank to follow your curiosity."}
             </small>
           </div>
-          {run && (
+          {plans.map((p) => (
             <button
+              key={p.id}
               type="button"
               className="button small give-goal"
-              onClick={() => setWriting(true)}
+              onClick={() => setWriting(p.id)}
             >
-              Resume planned journey…
+              Resume planned journey: {p.name} ({p.written} of {p.total})
             </button>
-          )}
+          ))}
           {offered.length > 0 && (
             <details className="source-picker">
               <summary>
@@ -746,23 +760,19 @@ function Start({
             busy={previewing}
             setBusy={setPreviewing}
             sources={offered.filter((s) => wanted[s.id])}
-            onCreated={(next: JourneyRun) => {
+            onCreated={(id) => {
               setPlanning(false);
-              setRun(next);
-              setWriting(true);
+              setWriting(id);
             }}
           />
         )}
       </div>
-      {run && writing && (
+      {writing && (
         <WriteJourney
-          run={run}
-          onChange={setRun}
+          key={writing}
+          id={writing}
           onOpen={onOpen}
-          onClose={(keep) => {
-            setWriting(false);
-            if (!keep) setRun(null);
-          }}
+          onClose={() => setWriting(null)}
         />
       )}
       {browsing && (

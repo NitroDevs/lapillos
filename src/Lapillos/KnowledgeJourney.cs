@@ -893,6 +893,27 @@ public partial class KnowledgeJourney
         }
     }
 
+    /// <summary>Adds a Concept proposed once the planned ones were written, and accepted by the reader.</summary>
+    public Concept AddPlanned(Concept parent, string name, string why, DateTime now)
+    {
+        UpdatedAt = now;
+        return Add(name, why, parent, ConceptOrigin.Suggested, now);
+    }
+
+    /// <summary>
+    /// Joins two explored Concepts by name with a relationship found across the map. Nothing changes when either isn't
+    /// explored, the label isn't one short line, or the two are joined already.
+    /// </summary>
+    public void LinkPlanned(string? from, string? label, string? to, DateTime now)
+    {
+        if (from is not null && to is not null && MapLimits.Line(label, MapLimits.Label) is { Length: > 0 } line
+            && FindOnMap(from) is { ExploredAt: not null } one && FindOnMap(to) is { ExploredAt: not null } other)
+        {
+            Link(one, line, other, now);
+            UpdatedAt = now;
+        }
+    }
+
     private Concept Add(
         string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, Guid? readerId = null,
         ConceptAnchor? anchor = null, Bridge? bridge = null, string? hopLabel = null, LooseTopic? loose = null)
@@ -1308,6 +1329,10 @@ public class Passage(int number, string title, string? heading, string text, str
     /// Source is held back whatever this says.
     /// </summary>
     public Visibility Visibility { get; set; }
+    /// <summary>
+    /// Its text is an agent's own words for what the item says, as the agent said when it cited it, rather than an excerpt.
+    /// </summary>
+    public bool Paraphrased { get; init; }
 
     /// <summary>
     /// Whether another Passage is the same text of the same item, wherever it is cited. A Source that gives its items no
@@ -1325,6 +1350,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 
     /// <summary>The same Passage of an item known by another key, as a journey's own PDF is once imported.</summary>
@@ -1336,6 +1362,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 
     /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
@@ -1347,5 +1374,6 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 }

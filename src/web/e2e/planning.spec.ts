@@ -101,11 +101,20 @@ test("write the approved map, pause and resume from saved Concepts", async ({
   const { id } = await response.json();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(page.getByText("Writing paused")).toBeVisible();
-  await page.reload();
-  await page.getByRole("button", { name: /Resume planned journey/ }).click();
+  // The server keeps the plan, so a browser that has never seen it can go on.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /Resume planned journey: Glass/ })
+    .click();
   await expect(page.getByText("Journey written")).toBeVisible({
     timeout: 20000,
   });
+  // A relationship that needs a Concept of its own waits for the reader.
+  await page.getByRole("button", { name: "Leave out Common thread" }).click();
+  await expect(page.getByText("Worth a Concept of its own?")).toHaveCount(0);
+  await page.getByText("Progress by Concept").click();
+  await expect(page.getByText("Origins · Written")).toBeVisible();
   await page.getByRole("button", { name: "Open journey" }).click();
   await expect(page).toHaveURL(new RegExp(id));
   const saved = await (await page.request.get(`/api/journeys/${id}`)).json();
@@ -121,4 +130,87 @@ test("write the approved map, pause and resume from saved Concepts", async ({
       ),
     ),
   );
+});
+
+test("edit the topics, raise a limit and compare groupings before approving", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare types of glass");
+  await page.getByRole("slider", { name: "Children" }).press("Home");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  const dialog = page.getByRole("dialog", { name: "Glass" });
+  await expect(dialog.getByRole("alert")).toContainText("Allow 2 children");
+  let calls = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/journeys/plan")) calls++;
+  });
+  await dialog
+    .getByRole("button", { name: "Use the limits this plan needs" })
+    .click();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Edit topics" }).click();
+  await dialog.getByLabel("Name of Origins").fill("Early glass");
+  await dialog.getByLabel("Name of Origins").press("Enter");
+  await expect(dialog.getByLabel("Name of Early glass")).toBeEnabled();
+  await dialog.getByRole("button", { name: "Remove Examples" }).click();
+  await expect(dialog.getByLabel("Name of Examples")).toHaveCount(0);
+  await dialog.getByLabel("New topic", { exact: true }).fill("Early glass");
+  // The map can't hold a name twice.
+  const add = dialog.getByRole("button", { name: "Add topic" });
+  await expect(add).toBeDisabled();
+  await dialog.getByLabel("New topic", { exact: true }).fill("Safety glass");
+  await dialog
+    .getByLabel("New topic goes under")
+    .selectOption({ label: "Applications" });
+  await add.click();
+  await expect(dialog.getByLabel("Name of Safety glass")).toBeVisible();
+  await dialog.getByLabel("Name of Safety glass").fill("Early glass");
+  await dialog.getByLabel("Name of Safety glass").press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("on the map twice");
+  expect(calls).toBe(0);
+});
+
+test("the same topics are grouped another way, side by side", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare types of glass");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  const dialog = page.getByRole("dialog", { name: "Glass" });
+  await dialog.getByText("Group the same topics another way").click();
+  const again = page.waitForRequest((r) =>
+    r.url().endsWith("/api/journeys/plan"),
+  );
+  await dialog.getByRole("button", { name: "Preview By time period" }).click();
+  expect((await again).postDataJSON()).toMatchObject({
+    grouping: "By time period",
+    inventory: ["Origins", "Applications", "Examples"],
+  });
+  // What is removed after regrouping leaves the agreed coverage too, so the plan can still be approved.
+  await dialog.getByRole("button", { name: "Edit topics" }).click();
+  await dialog.getByRole("button", { name: "Remove Examples" }).click();
+  await expect(dialog.getByLabel("Name of Examples")).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Create and write journey" }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Done editing topics" }).click();
+  const compare = dialog.getByRole("group", { name: "Groupings to compare" });
+  await expect(
+    compare.getByRole("button", { name: "By time period" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await compare.getByRole("button", { name: "By question" }).click();
+  await expect(
+    compare.getByRole("button", { name: "By question" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

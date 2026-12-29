@@ -228,7 +228,7 @@ public sealed class AgentPassageRefs(TimeProvider time)
             }
 
             if (p.Source is not null || p.Title is not null || p.Text is not null || p.ItemKey is not null || p.Locator is not null
-                || p.Heading is not null || p.Byline is not null || p.Handle is not null || p.RetrievedAt is not null)
+                || p.Heading is not null || p.Byline is not null || p.Handle is not null || p.RetrievedAt is not null || p.Paraphrased)
             {
                 problems.Add(new($"$.passages[{i}]", "A Passage cited by ref gives only its ref, its number and, if it likes, its visibility."));
                 continue;

@@ -48,6 +48,9 @@ const CloseIcon = () => (
   </svg>
 );
 
+/** Said of text that isn't the item's own words, so that nobody quotes it as such. */
+const PARAPHRASED = "In an agent’s words, not an excerpt:";
+
 const isRecord = (passage: PassageView) => passage.presentation === "Record";
 
 /** A Record's lines as a small table, its Summary as text below, as a Plex film or album is drawn. */
@@ -166,6 +169,15 @@ export function CitationNote({
         <p className="kept-back">{keptBack(passage)}</p>
       ) : isRecord(passage) ? (
         <RecordBody text={passage.text} />
+      ) : passage.paraphrased ? (
+        <>
+          <small>{PARAPHRASED}</small>
+          <p className="paraphrase">
+            {excerpt.cutBefore && "… "}
+            {excerpt.text}
+            {excerpt.cutAfter && " …"}
+          </p>
+        </>
       ) : (
         <q>
           {excerpt.cutBefore && "… "}
@@ -323,6 +335,7 @@ export function SourceList({
                   <RecordBody text={passage.text} />
                 ) : (
                   <blockquote>
+                    {passage.paraphrased && <small>{PARAPHRASED}</small>}
                     {passage.text.split(/\n{2,}/).map((paragraph, i) => (
                       <p key={i}>{paragraph}</p>
                     ))}

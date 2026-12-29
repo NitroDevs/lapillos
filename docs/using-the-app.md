@@ -70,6 +70,10 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - **Compact**, beside Age, stacks each long run of Concepts downward, where four or more follow one another with nothing
   else explored between them, so that the whole map fits at a larger size. It shows only on a map with such a run, and
   this browser remembers it for every journey. Nothing about the journey changes.
+- **−** on the edge of a stone hides the branch that grew from it, as B does for the stone pointed to. The stone then says
+  how many Concepts it hides, such as **+12**, which shows them again. Related Topics not explored yet aren't counted.
+  Following a Cross-link or a name in a Chat to a hidden Concept shows its branch, and a Cross-link to one is drawn to the
+  stone it is behind. This lasts while the map is open, and changes nothing about the journey.
 - ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Share is
   open, are that field's or window's own.
 - The MiniMap, bottom right while a Concept is open, moves the map where you click or drag in it. Zoomed right out, a
@@ -1162,34 +1166,55 @@ In the web app:
 
 ## Preview a journey plan
 
-Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint. Check proposed identifications before approving. Expand **Sources for writing** to change what the writer can consult. Choose **Plan a journey** to try a grouping
-or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
-Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
+Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint.
+Check proposed identifications before approving. Expand **Sources for writing** to change what the writer can consult.
+Choose **Plan a journey** to try a grouping or let the model suggest one. **Preview plan** makes a Model Call subject to
+the writing limits and Daily cap. Each new preview may cost money. The planning cost shown covers every preview being
+compared.
 
-The start counts as one Concept at depth zero. **Children** limits the number of direct Connections
-from each parent. Cross-links have a separate limit. Review the topic tree and open the explanations for
-grouping, writing suggestions and limitations. Planning uses the model alone and can miss items in
-its own inventory. **Edit settings** returns to the same form. Changing Sources affects writing only.
-**Return to preview** reopens the plan without another call while the planning inputs stay the same.
-Leaving planning mode or reloading discards the preview.
+The start counts as one Concept at depth zero. **Children** limits the number of direct Connections from each parent.
+Cross-links have a separate limit. A limit left at **Recommended** is for the model to choose, with its reasons. One you
+set is kept: a plan that can't fit it says what it needs, and **Use the limits this plan needs** raises them. The limits
+are ceilings, so a small subject gets a small map.
+
+Review the topic tree and open the explanations for grouping, writing suggestions and limitations. Where the subject has
+an established list, the plan names it, with how many items it has beside how many the plan covers. Planning uses the model
+alone, which names that list from memory and can miss items, so check it.
+
+- **Edit topics** renames, moves, adds and removes topics. Each change is checked at once for missing coverage, names used
+  twice and limits, without asking the AI. Removing a topic takes it out of the agreed coverage too.
+- **Group the same topics another way** lists other groupings with what each gains and loses. Previewing one keeps the
+  same coverage and puts the plans side by side to compare. It asks the AI, so it may cost money.
+
+**Edit settings** returns to the same form. Changing Sources affects writing only. **Return to preview** reopens the plan
+without another call while the planning inputs stay the same. Leaving planning mode or reloading discards the preview.
 
 ### Write an approved plan
 
 Once there are no missing inventory items or limit conflicts, choose a Section length and review the selected Sources.
 The estimate uses the planning model's prices and approximate token counts, shown under **How this is estimated**.
-An unknown price is shown as unknown. **Create and write journey** saves the whole tree first, then asks the
-current model to write one Concept at a time using the selected Sources. The model can suggest Cross-links
-within the approved count. Writing the plan adds no extra Related Topics.
+An unknown price is shown as unknown. **Create and write journey** saves the whole tree and its plan, then asks the
+current model to write one Concept at a time using the selected Sources. Writing the plan adds no extra Related Topics.
 
-**Pause at USD** is optional. Before each Concept, the server checks what the Owner has already spent on
-this journey. With a threshold set it also pauses if a previous call has no price. A Concept already underway
-and background citation checks can take the total past the threshold. The separate planning call counts
-toward the Daily cap but is outside the journey total.
+Once every Concept has been tried, one more Model Call looks at the whole map. It joins the steps of a Sequence, and
+adds Cross-links that say something the map doesn't, the most useful first, within the approved limit. A relationship
+that needs explaining is offered as a Concept of its own, for you to add or leave out.
 
-**Pause** or close the dialog to stop after the current Concept. The server keeps finished Sections and the
-map. The queue and settings stay in this browser tab across reloads. Choose **Resume planned journey…** on
-the start page in that tab to continue. Completed Concepts are skipped. Closing the tab loses the queue,
-but the journey stays in the Library and can be explored by hand. **Stop and keep map** discards the queue.
+**Progress by Concept** shows what is written, waiting or couldn't be written, and why. One failure doesn't stop the
+rest. Writing stops when the provider refuses, as when it is out of credit, or after two failures in a row. **Try again**
+goes back to what failed, and looks again for the steps of a Sequence not joined yet. The journey is called written only
+once the agreed coverage has finished Sections, each Concept has its one-line summary, and a Sequence has every step. A
+Connection between two steps joins them, whichever grew from the other. Until then the dialog lists what is missing.
+Exploring a planned Concept from the map counts too.
+
+**Pause at USD** is optional and can be changed while paused. Before each step, the server checks what the Owner has
+already spent on this journey. With a threshold set it also pauses if a previous call has no price. A Concept already
+underway and background citation checks can take the total past the threshold. The separate planning call counts toward the
+Daily cap but is outside the journey total.
+
+**Pause** or close the dialog to stop after the current step. The server keeps the plan with the journey, so choose
+**Resume planned journey** on the start page in any browser to continue. Completed Concepts are skipped. **Stop and keep
+map** forgets the plan and keeps the journey, which can be explored by hand either way. An export doesn't carry the plan.
 
 ## A journey's goal
 

@@ -27,6 +27,8 @@ public enum RequestKind
     /// Adds a Section on how a Concept bears on those that merging another into it joined it to.
     /// </summary>
     TieTogether,
+    /// <summary>Looks across a whole planned journey for relationships, once its Concepts are written.</summary>
+    Relationships,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

@@ -108,59 +108,22 @@ that use the same `.bib` file.
 
 ### Generate a complete Knowledge Journey
 
-**First priority of these two ideas.** Finish this before starting vector retrieval. From a starting Concept and
-Goal, build a coherent map with written Sections and meaningful Cross-links that the reader can keep exploring.
-Keep organic exploration available.
+Built: [planning](using-the-app.md#preview-a-journey-plan), [writing the plan](using-the-app.md#write-an-approved-plan)
+and [the Agent's workflow](mcp-server.md#writing-a-whole-journey), with the reasons in
+[ADR 0035](adr/0035-a-journey-plan-is-kept-by-the-server.md). Finish the evaluation before starting vector retrieval.
 
-**First experiment.** Use the [existing MCP tools](mcp-server.md) before building controls in the app.
-Have an Agent propose the inventory, parent for each Concept and intended Cross-links before writing.
-Use `start_journey`, `add_concept` and `add_section`, then `add_cross_link` between explored Concepts.
-Read the map back and inspect it in the app. Compare a Goal alone with a short set of planning rules for
-each example. Record omissions, duplicates, unsupported claims, useful Cross-links, map readability, elapsed
-time and any usage and cost the external Agent reports.
+**Left: evaluate it with real models**, in the app and through an Agent, with the same starting Concept, Goal and
+limits. Separate structural checks from editorial review. Record omissions, duplicates, factual spot checks, useful
+Cross-links, readability, recovery, elapsed time, and measured Cost beside the estimate.
 
-Try three built-in approaches. Let the Agent recommend one from the Goal and let the reader override it.
-Each gives a way to check the result. The reader can also choose how to group the Concepts.
+- **Complete collection.** The chemical elements, all 118 against
+  [IUPAC](https://iupac.org/what-we-do/periodic-table-of-elements/), by chemical family and by use.
+- **Sequence.** The US presidency. Check every succession in order, with Cleveland's and Trump's nonconsecutive
+  presidencies apart, and compare grouping by era and by power.
+- **Field overview.** Mathematics, against a selection agreed from [MSC2020](https://msc2020.org/).
+- **Thirteen colonies.** All thirteen, with synthesis, stone summaries and evidence that can be traced.
 
-- **Complete collection.** Start with the definition of a chemical element. Check all 118 elements against
-  [IUPAC](https://iupac.org/what-we-do/periodic-table-of-elements/). Generate separate journeys from the same
-  inventory by chemical family and by industrial use or effects on health and the environment. Use meaningful
-  intermediate Concepts to limit width. Where uses overlap, choose one parent and add Cross-links for the rest.
-  Flag elements without a documented use instead of inventing one.
-- **Sequence.** Start with the history of the US presidency. Connect the office directly to presidencies
-  that changed it. Check every succession in order using Connections or labelled Cross-links, distinguishing
-  Cleveland's and Trump's nonconsecutive presidencies. Compare readability with a single chronological branch.
-- **Field overview.** Start at mathematics. Agree on the major areas using [MSC2020](https://msc2020.org/)
-  as a reference. Check coverage against that selection and explain the primary relationships across branches.
-
-**In the app.** First propose an editable plan from the starting Concept and Goal. Recommend grouping, depth,
-width, size and detail with reasons, reserving space for synthesis. Respect any limits the reader already set.
-Show the Cost of planning separately. Preview the proposed map, coverage, estimated Cost and any conflicts before writing.
-Let the reader adjust the plan and optional spending ceiling. Try fuller Sections with a concrete example and
-an explanation of how it bears on the Goal. Keep a short summary for every stone, including the start.
-
-After planning the branches, look for relationships across them. Keep a simple relationship as a Cross-link.
-When the explanation warrants its own Concept, offer it within the agreed limits. A reader could also explore
-an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
-
-**Evidence from Agents.** In the thirteen colonies experiment, 45 paraphrases from 25 external pages kept their
-titles but lost the page URLs. Preserve URL checks. Distinguish paraphrases from excerpts, tell the Agent when
-a locator cannot be retained and verify provenance after export and import across the Sources actually used.
-
-Count depth from zero at the start, width as direct children per Concept, and intermediate groups toward the
-total Concept limit. Bound Cross-links separately. Treat limits as ceilings. If the inventory cannot fit,
-offer revised limits or narrower coverage. Respect the Daily cap and a per-run spending limit.
-
-The reader could keep an Unexplored map or write the entire journey. Show progress, allow cancellation
-and resume without duplicating completed work. Defer Cross-links until both endpoints are explored.
-Count a full run as complete only when the agreed inventory is covered, each planned Concept has a finished
-Section, and the map passes the selected approach's checks. Report gaps and failed work explicitly.
-Review evidence and citations, then verify the journey can be reopened, explored and exported.
-
-### Navigating large maps
-
-For any journey, let readers collapse branches, see how many Concepts are hidden, and reveal a hidden Concept
-when following a link or search result. Keep the underlying map intact.
+A reader could also explore an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
 
 ### Historical Timeline
 

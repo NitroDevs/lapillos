@@ -49,17 +49,27 @@ public partial class JourneyWriter(
     /// <param name="began">How it began: from a typed name on the home screen, unless said.</param>
     public async Task<KnowledgeJourney> StartAsync(
         string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
-        string? goal = null, JourneyBeginning? began = null, IReadOnlyList<PlannedConcept>? planned = null)
+        string? goal = null, JourneyBeginning? began = null,
+        (PlanRequest Request, ProposedMap Map, bool Detailed, decimal? StopAt)? planned = null)
     {
         var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal, began);
-        if (planned is not null)
+        if (planned is { } approved)
         {
-            journey.AddPlannedConcepts(planned, DateTime.UtcNow);
+            journey.AddPlannedConcepts(approved.Map.Concepts, DateTime.UtcNow);
         }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
         db.Add(journey);
         await db.SaveChangesAsync();
+        if (planned is var (request, map, detailed, stopAt))
+        {
+            // The plan names its Concepts by the ids they were just given.
+            db.Add(new JourneyPlan(journey.Id, JourneyPlans.StateOf(journey, request, map, detailed, stopAt)));
+            await db.SaveChangesAsync();
+        }
+
+        await transaction.CommitAsync();
         return journey;
     }
 
@@ -1185,8 +1195,9 @@ public partial class JourneyWriter(
             var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
             if (plan is not null)
             {
+                // The whole map's relationships are weighed together once it is written, within the limit agreed.
                 topics = [];
-                links = [.. links.Take(plan.MaxCrossLinks - crossLinks)];
+                links = [];
             }
             journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject, about.OtherNames);
             newConcepts = [.. journey.Concepts.Skip(concepts)];

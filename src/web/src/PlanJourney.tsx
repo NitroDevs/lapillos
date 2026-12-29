@@ -1,13 +1,21 @@
 import { keepPicture, type ChosenPicture } from "./picture";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  checkPlan,
   ConceptError,
   planJourney,
   createPlannedJourney,
   type JourneyPlan,
+  type PlanSetup,
   type SourceManifest,
 } from "./ai";
-import { rememberRun, type JourneyRun } from "./WriteJourney";
+import {
+  addTopic,
+  branchOf,
+  moveTopic,
+  removeTopic,
+  renameTopic,
+} from "./planEdits";
 import { money } from "./spending";
 
 const limits = [
@@ -17,24 +25,50 @@ const limits = [
   ["maxCrossLinks", "Cross-links", 15, 0, 200],
 ] as const;
 
-function PlanLimit({ limit }: { limit: (typeof limits)[number] }) {
-  const [name, label, initial, min, max] = limit;
-  const [value, setValue] = useState<number>(initial);
+/** A limit is the model's to recommend until the reader moves its slider. */
+function PlanLimit({
+  limit,
+  set,
+  onSet,
+}: {
+  limit: (typeof limits)[number];
+  set: number | undefined;
+  onSet: (value: number | undefined) => void;
+}) {
+  const [, label, initial, min, max] = limit;
+  const [value, setValue] = useState<number>(set ?? initial);
+  const open = set === undefined;
   return (
-    <label>
-      <span className="plan-limit">
-        {label}
-        <strong aria-hidden="true">{value}</strong>
-      </span>
-      <input
-        type="range"
-        name={name}
-        value={value}
-        min={min}
-        max={max}
-        onChange={(e) => setValue(e.currentTarget.valueAsNumber)}
-      />
-    </label>
+    <div className="plan-limit-choice">
+      <label>
+        <span className="plan-limit">
+          {label}
+          <strong aria-hidden="true">{open ? "Recommended" : value}</strong>
+        </span>
+        <input
+          type="range"
+          value={value}
+          min={min}
+          max={max}
+          data-open={open || undefined}
+          aria-valuetext={open ? "Recommended by the model" : undefined}
+          onChange={(e) => {
+            setValue(e.currentTarget.valueAsNumber);
+            onSet(e.currentTarget.valueAsNumber);
+          }}
+        />
+      </label>
+      {!open && (
+        <button
+          type="button"
+          className="button inline"
+          aria-label={`Let the model recommend ${label}`}
+          onClick={() => onSet(undefined)}
+        >
+          Recommend
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -51,7 +85,7 @@ export function PlanJourney({
   concept: string;
   goal: string;
   sources: SourceManifest[];
-  onCreated: (run: JourneyRun) => void;
+  onCreated: (id: string) => void;
   busy: boolean;
   setBusy: (value: boolean) => void;
 }) {
@@ -63,15 +97,24 @@ export function PlanJourney({
   const [threshold, setThreshold] = useState("");
   const [saveError, setSaveError] = useState("");
   const [error, setError] = useState("");
-  const [plan, setPlan] = useState<JourneyPlan | null>(null);
+  // The first plan, then the same coverage grouped other ways, to compare.
+  const [plans, setPlans] = useState<JourneyPlan[]>([]);
+  const [shown, setShown] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const plan = plans[shown] ?? null;
+  const planned = plan !== null;
   const [original, setOriginal] = useState<string>();
   const [settings, setSettings] = useState("");
-  const key = JSON.stringify([concept, goal, picture?.preview, settings]);
-  const current = plan && key === original;
+  /** The limits the reader set. The model recommends the rest. */
+  const [own, setOwn] = useState<
+    Partial<Record<(typeof limits)[number][0], number>>
+  >({});
+  const key = JSON.stringify([concept, goal, picture?.preview, settings, own]);
+  const current = planned && key === original;
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
-    if (plan) dialog.current?.showModal();
-  }, [plan]);
+    if (planned && !dialog.current?.open) dialog.current?.showModal();
+  }, [planned, plans]);
 
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,9 +137,7 @@ export function PlanJourney({
           goal,
           approach,
           ...(grouping.trim() && { grouping: grouping.trim() }),
-          ...Object.fromEntries(
-            limits.map(([key]) => [key, Number(data.get(key))]),
-          ),
+          ...own,
         },
         request.signal,
       );
@@ -104,9 +145,11 @@ export function PlanJourney({
         const snapshot = JSON.stringify([...data]);
         setSettings(snapshot);
         setOriginal(
-          JSON.stringify([concept, goal, picture?.preview, snapshot]),
+          JSON.stringify([concept, goal, picture?.preview, snapshot, own]),
         );
-        setPlan(next);
+        setPlans([next]);
+        setShown(0);
+        setEditing(false);
       }
     } catch (e) {
       if (!request.signal.aborted)
@@ -130,18 +173,11 @@ export function PlanJourney({
         plan,
         sources.map((s) => s.id),
         picture !== null,
-      );
-      const byName = new Map(j.concepts.map((c) => [c.name, c.id]));
-      const next = {
-        id: j.id,
-        ids: [j.rootId, ...plan.map.concepts.map((c) => byName.get(c.name)!)],
-        maxCrossLinks: plan.map.crossLinks,
         detailed,
-        stopAt: threshold ? Number(threshold) : null,
-      };
-      rememberRun(next);
+        threshold ? Number(threshold) : null,
+      );
       await keepPicture(j, picture);
-      onCreated(next);
+      onCreated(j.id);
     } catch (e) {
       setSaveError(
         e instanceof ConceptError ? e.message : "Could not save the plan.",
@@ -149,6 +185,57 @@ export function PlanJourney({
       setSaving(false);
     }
   }
+  /** Shows a changed plan once the server has checked it, which asks the AI nothing. */
+  async function change(request: PlanSetup, map: JourneyPlan["map"]) {
+    if (!plan || (request === plan.request && map === plan.map)) return;
+    setSaveError("");
+    setBusy(true);
+    try {
+      const checked = await checkPlan(request, map);
+      setPlans((all) =>
+        all.map((p, i) =>
+          i === shown ? { ...p, request, map, preview: checked } : p,
+        ),
+      );
+    } catch (e) {
+      setSaveError(
+        e instanceof ConceptError ? e.message : "Could not check the plan.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function regroup(by: string) {
+    if (!plan || pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    setBusy(true);
+    setSaveError("");
+    try {
+      const next = await planJourney(
+        {
+          ...plan.request,
+          approach: plan.map.approach,
+          grouping: by,
+          inventory: plan.map.inventory,
+        },
+        request.signal,
+      );
+      if (request.signal.aborted) return;
+      setPlans([...plans, next]);
+      setShown(plans.length);
+    } catch (e) {
+      if (!request.signal.aborted)
+        setSaveError(
+          e instanceof ConceptError ? e.message : "Could not group it so.",
+        );
+    } finally {
+      setBusy(false);
+      pending.current = null;
+    }
+  }
+
   const inputTokens = sources.length ? 8500 : 2500;
   const outputTokens = detailed ? 1400 : 1000;
   const estimate = plan?.price
@@ -193,7 +280,12 @@ export function PlanJourney({
               />
             </label>
             {limits.map((limit) => (
-              <PlanLimit key={limit[0]} limit={limit} />
+              <PlanLimit
+                key={limit[0]}
+                limit={limit}
+                set={own[limit[0]]}
+                onSet={(value) => setOwn((o) => ({ ...o, [limit[0]]: value }))}
+              />
             ))}
           </fieldset>
           <p>
@@ -267,12 +359,14 @@ export function PlanJourney({
                   ["Concepts", plan.map.concepts.length + 1],
                   ["Depth", plan.preview.depth],
                   ["Most children", plan.preview.width],
-                  ["Suggested Cross-links", plan.map.crossLinks],
+                  ["Cross-links at most", plan.request.maxCrossLinks ?? 0],
                   [
                     "Planning cost",
                     plan.planningCost === null
                       ? "Unknown"
-                      : money(plan.planningCost),
+                      : money(
+                          plans.reduce((n, p) => n + (p.planningCost ?? 0), 0),
+                        ),
                   ],
                 ].map(([title, value]) => (
                   <div key={title}>
@@ -292,19 +386,126 @@ export function PlanJourney({
                       Missing from the map: {plan.preview.missing.join(", ")}
                     </p>
                   )}
+                  {plan.preview.conflicts.some((c) =>
+                    c.startsWith("Allow"),
+                  ) && (
+                    <button
+                      type="button"
+                      className="button small"
+                      disabled={busy}
+                      onClick={() => {
+                        const { request, map, preview: needs } = plan;
+                        const most = (limit: number | undefined, n: number) =>
+                          Math.max(limit ?? 0, n);
+                        void change(
+                          {
+                            ...request,
+                            maxConcepts: most(
+                              request.maxConcepts,
+                              map.concepts.length + 1,
+                            ),
+                            maxDepth: most(request.maxDepth, needs.depth),
+                            maxWidth: most(request.maxWidth, needs.width),
+                            maxCrossLinks: most(
+                              request.maxCrossLinks,
+                              needs.crossLinks,
+                            ),
+                          },
+                          map,
+                        );
+                      }}
+                    >
+                      Use the limits this plan needs
+                    </button>
+                  )}
                 </div>
               )}
               <h3>Proposed topics</h3>
               <p>
                 <strong>{plan.map.approach}</strong> · {plan.map.grouping}
               </p>
-              <Branches
-                parent={plan.request.concept}
-                concepts={plan.map.concepts}
-              />
+              {plan.map.reference && (
+                <p>
+                  Coverage follows {plan.map.reference}
+                  {plan.map.referenceCount
+                    ? `, which has ${plan.map.referenceCount} items. The plan lists ${plan.map.inventory.length}`
+                    : ""}
+                  . The model names this from memory, so check it.
+                </p>
+              )}
+              {plans.length > 1 && (
+                <div
+                  className="writing-actions"
+                  role="group"
+                  aria-label="Groupings to compare"
+                >
+                  {plans.map((p, i) => (
+                    <button
+                      type="button"
+                      className="button small"
+                      key={i}
+                      aria-pressed={i === shown}
+                      onClick={() => setShown(i)}
+                    >
+                      {p.map.grouping}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {editing ? (
+                <EditTopics
+                  root={plan.request.concept}
+                  map={plan.map}
+                  busy={busy}
+                  onChange={(map) => {
+                    if (map === plan.map) return;
+                    // Coverage agreed for a regrouping changes with the topics, or what was removed would stay missing.
+                    const { request } = plan;
+                    void change(
+                      request.inventory
+                        ? { ...request, inventory: map.inventory }
+                        : request,
+                      map,
+                    );
+                  }}
+                />
+              ) : (
+                <Branches
+                  parent={plan.request.concept}
+                  concepts={plan.map.concepts}
+                />
+              )}
+              <button
+                type="button"
+                className="button small"
+                disabled={saving}
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? "Done editing topics" : "Edit topics"}
+              </button>
+              {plan.map.alternatives.length > 0 && (
+                <details>
+                  <summary>Group the same topics another way</summary>
+                  {plan.map.alternatives.map((a) => (
+                    <p key={a.grouping}>
+                      <strong>{a.grouping}</strong> · {a.tradeOff}{" "}
+                      <button
+                        type="button"
+                        className="button small"
+                        disabled={busy || saving}
+                        onClick={() => void regroup(a.grouping)}
+                      >
+                        Preview {a.grouping}
+                      </button>
+                    </p>
+                  ))}
+                  <small>Each preview may cost money.</small>
+                </details>
+              )}
               <details>
                 <summary>Why this structure?</summary>
                 <p>{plan.map.reason}</p>
+                {plan.map.limits && <p>{plan.map.limits.reason}</p>}
               </details>
               <details>
                 <summary>Writing suggestions</summary>
@@ -385,7 +586,7 @@ export function PlanJourney({
                     Writing estimate{" "}
                     {estimate === null ? "unknown" : money(estimate)}
                   </span>
-                  <button className="button primary" disabled={saving}>
+                  <button className="button primary" disabled={saving || busy}>
                     {saving ? "Saving…" : "Create and write journey"}
                   </button>
                 </>
@@ -433,6 +634,112 @@ function Branches({
           <Branches parent={c.name} concepts={concepts} />
         </li>
       ))}
+    </ul>
+  );
+}
+
+/** Changes the topics before anything is written. Each change is checked, and costs nothing. */
+function EditTopics({
+  root,
+  map,
+  busy,
+  onChange,
+}: {
+  root: string;
+  map: JourneyPlan["map"];
+  busy: boolean;
+  onChange: (map: JourneyPlan["map"]) => void;
+}) {
+  const [name, setName] = useState("");
+  const [under, setUnder] = useState(root);
+  const places = [root, ...map.concepts.map((c) => c.name)];
+  const taken = places.some(
+    (p) => p.toLowerCase() === name.trim().toLowerCase(),
+  );
+  const add = () => {
+    onChange(addTopic(map, name, places.includes(under) ? under : root));
+    setName("");
+  };
+  return (
+    <ul className="edit-topics">
+      {map.concepts.map((c, i) => {
+        const own = branchOf(map.concepts, c.name);
+        return (
+          <li key={`${c.name} ${i}`}>
+            <input
+              aria-label={`Name of ${c.name}`}
+              defaultValue={c.name}
+              maxLength={60}
+              disabled={busy}
+              onKeyDown={(e) => {
+                // Enter would otherwise approve the plan.
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
+              onBlur={(e) =>
+                onChange(renameTopic(map, c.name, e.currentTarget.value))
+              }
+            />
+            <select
+              aria-label={`${c.name} goes under`}
+              value={c.parent}
+              disabled={busy}
+              onChange={(e) =>
+                onChange(moveTopic(map, c.name, e.currentTarget.value))
+              }
+            >
+              {places
+                .filter((p) => !own.has(p))
+                .map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+            </select>
+            <button
+              type="button"
+              className="button small"
+              aria-label={`Remove ${c.name}`}
+              disabled={busy}
+              onClick={() => onChange(removeTopic(map, c.name))}
+            >
+              Remove
+            </button>
+          </li>
+        );
+      })}
+      <li>
+        <input
+          aria-label="New topic"
+          placeholder="Add a topic"
+          value={name}
+          maxLength={60}
+          disabled={busy}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            if (name.trim() && !taken) add();
+          }}
+        />
+        <select
+          aria-label="New topic goes under"
+          value={places.includes(under) ? under : root}
+          disabled={busy}
+          onChange={(e) => setUnder(e.currentTarget.value)}
+        >
+          {places.map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="button small"
+          disabled={busy || !name.trim() || taken}
+          onClick={add}
+        >
+          Add topic
+        </button>
+      </li>
     </ul>
   );
 }

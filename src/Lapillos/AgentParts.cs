@@ -16,18 +16,25 @@ namespace Lapillos;
 /// rather than leak or hide by surprise. With one, what the search gave unless it says. A Passage of a personal Source is
 /// kept back whatever it says.
 /// </param>
-/// <param name="ItemKey">What its Source knows the item by. For code, <c>owner/repo@commit:path</c>, as an export has it.</param>
+/// <param name="ItemKey">
+/// What its Source knows the item by. For code, <c>owner/repo@commit:path</c>, as an export has it. For a page on the public
+/// web, whose Source is <c>pages</c>, its https address.
+/// </param>
 /// <param name="Locator">Which part or version was read. For code, the lines, such as <c>L10-L24</c>.</param>
 /// <param name="RetrievedAt">When it was read. Now, when left out.</param>
 /// <param name="Ref">
 /// A Passage <c>search_sources</c> gave this token within the hour, cited by its ref with only a number and, if wanted, a
 /// visibility. Nothing else may be given with it.
 /// </param>
+/// <param name="Paraphrased">
+/// True when <paramref name="Text"/> is the agent's own words for what the item says. False for an excerpt, word for word.
+/// </param>
 public record AgentPassagePart(
     int Number, string? Source = null, string? Title = null, string? Text = null,
     [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
     string? Heading = null, string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
-    Presentation Presentation = Presentation.Prose, DateTime? RetrievedAt = null, string? Ref = null);
+    Presentation Presentation = Presentation.Prose, DateTime? RetrievedAt = null, string? Ref = null,
+    bool Paraphrased = false);
 
 /// <summary>A Section an agent writes, or writes again, through the MCP server.</summary>
 /// <param name="Text">Markdown, citing its Passages as [1], with no links, images or raw HTML. At most 20,000 characters.</param>
@@ -92,8 +99,8 @@ public static partial class JourneyImport
         var asPart = new JourneyExport.SectionPart(
             0, part.Text ?? "", part.Model ?? "", now, SourceUse.Off, null, [],
             [.. passages.Select(p => new JourneyExport.PassagePart(
-                p.Number, p.Source ?? "", p.Title ?? "", p.Heading, p.Text ?? "", p.RetrievedAt ?? now, p.Locator, p.ItemKey, p.Byline,
-                p.Handle, p.Presentation, Visibility: p.Visibility ?? Visibility.Personal))],
+                p.Number, p.Source ?? "", p.Title ?? "", p.Heading, p.Text ?? "", p.RetrievedAt ?? now, p.Locator, KeyOf(p), p.Byline,
+                p.Handle, p.Presentation, Visibility: p.Visibility ?? Visibility.Personal, Paraphrased: p.Paraphrased))],
             null, SourceUse.Off, part.Provider, sources, Visibility: part.Visibility ?? Visibility.Personal);
         Section? section = null;
         if (problems.Count == 0)
@@ -105,6 +112,19 @@ public static partial class JourneyImport
         return problems.Count > 0
             ? throw new ImportException(problems[0].Message, problems[0].Path) { Problems = problems }
             : section!;
+    }
+
+    /// <summary>A page's address tidied as the app keeps one, where it is one the app may link to.</summary>
+    private static string? KeyOf(AgentPassagePart p) =>
+        SourceCatalog.IdOf(p.Source) == GivenPages.Id ? GivenPages.AddressOf(p.ItemKey) ?? p.ItemKey : p.ItemKey;
+
+    /// <summary>The Passages of a Section an agent sent that were kept without their link, and why. Null when there are none.</summary>
+    internal static IReadOnlyList<ProblemAt>? LinksLeftOut(AgentSectionPart part, Func<string, string?, bool> mayLink)
+    {
+        var problems = LinksLeftOut(
+            (part.Passages ?? []).Select(p => new JourneyExport.PassagePart(p.Number, p.Source ?? "", "", null, "", default, ItemKey: KeyOf(p))),
+            "$.", mayLink).ToList();
+        return problems.Count > 0 ? problems : null;
     }
 
     /// <summary>An anchor an agent gives a Concept, checked as an imported one is.</summary>

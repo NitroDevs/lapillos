@@ -1,211 +1,297 @@
 import { useEffect, useRef, useState } from "react";
-import { ConceptError, fetchJourney, writePlannedConcept } from "./ai";
+import {
+  answerProposal,
+  changePlan,
+  ConceptError,
+  dropPlan,
+  fetchPlan,
+  writeNext,
+  type PlanProgress,
+} from "./ai";
 import { money } from "./spending";
 
-export interface JourneyRun {
-  id: string;
-  ids: string[];
-  maxCrossLinks: number;
-  detailed: boolean;
-  stopAt: number | null;
-}
+const STATES = {
+  Pending: "Waiting",
+  Writing: "Being written",
+  Failed: "Couldn’t be written",
+  Written: "Written",
+  Gone: "No longer on the map",
+};
 
-// Keep only the queue and its limits in this tab. The server owns the map and completion state.
-const storageKey = "lapillos.plannedJourney";
-export function rememberRun(run: JourneyRun | null) {
-  try {
-    if (run) sessionStorage.setItem(storageKey, JSON.stringify(run));
-    else sessionStorage.removeItem(storageKey);
-  } catch {
-    // Storage may be disabled. Keep writing from React state rather than creating a second map.
-  }
-}
+/** Whether a step may still do something without the reader. */
+const hasMore = (p: PlanProgress) =>
+  p.busy || !p.linked || p.concepts.some((c) => c.state === "Pending");
 
-export function savedRun(): JourneyRun | null {
-  try {
-    const saved = sessionStorage.getItem(storageKey);
-    return saved ? (JSON.parse(saved) as JourneyRun) : null;
-  } catch {
-    return null;
-  }
-}
-
+/** Drives a plan the server keeps, one step at a time, so that any browser can go on with it. */
 export function WriteJourney({
-  run,
+  id,
   onOpen,
-  onChange,
   onClose,
 }: {
-  run: JourneyRun;
+  id: string;
   onOpen: (id: string) => void;
-  onChange: (updated: JourneyRun) => void;
-  onClose: (keep: boolean) => void;
+  onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [progress, setProgress] = useState(0);
-  const [active, setActive] = useState("");
-  const [paused, setPaused] = useState(false);
-  const [done, setDone] = useState(false);
+  const [progress, setProgress] = useState<PlanProgress | null>(null);
+  const [running, setRunning] = useState(true);
+  const [pausing, setPausing] = useState(false);
   const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [threshold, setThreshold] = useState(run.stopAt?.toString() ?? "");
+  const [threshold, setThreshold] = useState<string | null>(null);
   const stop = useRef(false);
+  const retry = useRef(false);
+
+  useEffect(() => dialog.current?.showModal(), []);
 
   useEffect(() => {
-    dialog.current?.showModal();
-    let left = false;
+    if (!running) return;
+    const leaving = new AbortController();
+    const { signal } = leaving;
     async function write() {
-      const journey = await fetchJourney(run.id);
-      if (left) return;
-      if (journey.access !== "owner")
-        throw new ConceptError("Only the owner can resume this plan.");
-      const concepts = new Map(journey.concepts.map((c) => [c.id, c]));
-      let count = 0;
-      for (const id of run.ids) {
-        if (left) return;
-        const c = concepts.get(id);
-        if (!c)
-          throw new ConceptError(
-            "The planned map has changed. Open the journey to review it.",
-          );
-        if (c.status !== "Reading") {
-          if (stop.current) {
-            setPaused(true);
-            return;
-          }
-          setActive(c.name);
-          await writePlannedConcept(
-            run.id,
-            id,
-            run.maxCrossLinks,
-            run.detailed,
-            run.stopAt,
-          );
-          if (left) return;
+      let now = await fetchPlan(id);
+      while (!signal.aborted) {
+        setProgress(now);
+        if (stop.current || now.stopped || !(retry.current || hasMore(now)))
+          break;
+        if (now.busy) {
+          // Only reads while another request writes, as each step asked for counts toward the writing limit.
+          await new Promise((r) => setTimeout(r, 2000));
+          if (signal.aborted) return;
+          now = await fetchPlan(id);
+          if (now.busy) continue;
         }
-        setProgress(++count);
+        const again = retry.current;
+        retry.current = false;
+        now = await writeNext(id, again);
       }
-      const final = await fetchJourney(run.id);
-      if (left) return;
-      if (
-        !run.ids.every((id) =>
-          final.concepts.some((c) => c.id === id && c.status === "Reading"),
-        )
-      ) {
-        throw new ConceptError("Some planned Concepts are still unfinished.");
-      }
-      rememberRun(null);
-      setDone(true);
     }
-    void write().catch((e) => {
-      if (left) return;
-      setError(
-        e instanceof ConceptError ? e.message : "Writing was interrupted.",
-      );
-      setPaused(true);
-    });
+    void write()
+      .catch((e) => {
+        if (!signal.aborted)
+          setError(
+            e instanceof ConceptError ? e.message : "Writing was interrupted.",
+          );
+      })
+      .finally(() => {
+        if (signal.aborted) return;
+        setRunning(false);
+        setPausing(false);
+      });
     return () => {
-      left = true;
+      leaving.abort();
     };
-  }, [run, attempt]);
+  }, [id, running]);
 
-  function close(keep: boolean) {
-    if (!keep) rememberRun(null);
-    onClose(keep);
+  /** Does one thing beside the writing, and says what went wrong. */
+  async function change(act: () => Promise<PlanProgress | void>) {
+    setError("");
+    try {
+      const now = await act();
+      if (now) setProgress(now);
+      return true;
+    } catch (e) {
+      setError(
+        e instanceof ConceptError ? e.message : "That couldn’t be saved.",
+      );
+      return false;
+    }
   }
+
+  async function resume(again: boolean) {
+    if (!progress) return;
+    const stopAt =
+      threshold === null
+        ? progress.stopAt
+        : threshold
+          ? Number(threshold)
+          : null;
+    if (
+      stopAt !== progress.stopAt &&
+      !(await change(() => changePlan(id, progress.detailed, stopAt)))
+    )
+      return;
+    stop.current = false;
+    retry.current = again;
+    setError("");
+    setRunning(true);
+  }
+
+  const written =
+    progress?.concepts.filter((c) => c.state === "Written").length ?? 0;
+  const total = progress?.concepts.length ?? 0;
+  const failed = progress?.concepts.some((c) => c.state === "Failed") ?? false;
+  const more = progress !== null && hasMore(progress);
+  const active = running
+    ? progress?.concepts.find(
+        (c) => c.state === "Writing" || c.state === "Pending",
+      )
+    : undefined;
 
   return (
     <dialog
       className="dialog plan-journey"
       aria-labelledby="writing-title"
       ref={dialog}
-      onCancel={() => close(!done)}
+      onCancel={onClose}
     >
       <h2 id="writing-title">
-        {done
-          ? "Journey written"
-          : paused
-            ? "Writing paused"
-            : "Writing your journey"}
+        {running
+          ? "Writing your journey"
+          : progress?.finished
+            ? "Journey written"
+            : more || !progress
+              ? "Writing paused"
+              : "Journey written, with gaps"}
       </h2>
       <progress
         aria-label="Concepts written"
-        max={run.ids.length}
-        value={progress}
+        max={total || 1}
+        value={written}
       />
       <p role="status">
-        {progress} of {run.ids.length} Concepts written
-        {!paused && !done && active ? ` · ${active}` : ""}
+        {written} of {total} Concepts written
+        {pausing
+          ? " · Pausing after this step"
+          : active
+            ? ` · ${active.name}`
+            : running && progress && !progress.linked && total === written
+              ? " · Looking for relationships"
+              : ""}
       </p>
-      {error && <p role="alert">{error}</p>}
-      {paused && (
-        <label>
-          Pause at USD (optional)
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
-            placeholder="No threshold"
-          />
-        </label>
+      {(error || (!running && progress?.stopped)) && (
+        <p role="alert">{error || progress?.stopped}</p>
       )}
-      {!done && (
-        <p>
-          The map is saved in your Library. Closing pauses after the current
-          Concept. Resume from the start page in this tab.
-          {run.stopAt !== null ? ` Pause threshold ${money(run.stopAt)}.` : ""}
-        </p>
+      {progress && (
+        <>
+          <details className="plan-progress" open={!running && failed}>
+            <summary>Progress by Concept</summary>
+            <ul>
+              {progress.concepts.map((c) => (
+                <li key={c.name} data-state={c.state}>
+                  <strong>{c.name}</strong> · {STATES[c.state]}
+                  {c.problem && <small>{c.problem}</small>}
+                </li>
+              ))}
+            </ul>
+          </details>
+          {!running && progress.missing.length > 0 && (
+            <p>Not covered yet: {progress.missing.join(", ")}</p>
+          )}
+          {!running && progress.linked && progress.gaps.length > 0 && (
+            <p>
+              Steps not joined yet:{" "}
+              {progress.gaps.map((g) => `${g.from} to ${g.to}`).join(", ")}
+            </p>
+          )}
+          {!running && progress.proposals.length > 0 && (
+            <section>
+              <h3>Worth a Concept of its own?</h3>
+              <ul>
+                {progress.proposals.map((p) => (
+                  <li key={p.name}>
+                    <strong>{p.name}</strong> · {p.why}
+                    <small>
+                      Under {p.parent}, {p.label} {p.other}
+                    </small>
+                    <div className="writing-actions">
+                      <button
+                        className="button small"
+                        onClick={() =>
+                          void change(() => answerProposal(id, p.name, true))
+                        }
+                      >
+                        Add {p.name}
+                      </button>
+                      <button
+                        className="button small"
+                        onClick={() =>
+                          void change(() => answerProposal(id, p.name, false))
+                        }
+                      >
+                        Leave out {p.name}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <p>
+            Spent on this journey:{" "}
+            {progress.spent === null ? "unknown" : money(progress.spent)}.
+            Cross-links: {progress.crossLinks} of at most{" "}
+            {progress.maxCrossLinks}.
+          </p>
+          {!running && !progress.finished && (
+            <label>
+              Pause at USD (optional)
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={threshold ?? progress.stopAt?.toString() ?? ""}
+                onChange={(e) => setThreshold(e.target.value)}
+                placeholder="No threshold"
+              />
+            </label>
+          )}
+          {!progress.finished && (
+            <p>
+              The map and the plan are saved. Closing pauses after the current
+              Concept. Resume from the start page, in any browser.
+            </p>
+          )}
+        </>
       )}
       <div className="writing-actions">
-        {done || paused ? (
-          <button
-            className="button primary"
-            onClick={() => {
-              close(!done);
-              onOpen(run.id);
-            }}
-          >
-            Open journey
-          </button>
-        ) : (
+        {running ? (
           <button
             className="button"
+            disabled={pausing}
             onClick={() => {
               stop.current = true;
-              setActive("Pausing after this Concept");
+              setPausing(true);
             }}
           >
             Pause
           </button>
+        ) : (
+          <button
+            className="button primary"
+            onClick={() => {
+              onClose();
+              onOpen(id);
+            }}
+          >
+            Open journey
+          </button>
         )}
-        {paused && (
+        {!running && (more || !progress) && (
           <button
             className="button"
-            disabled={threshold !== "" && !(Number(threshold) >= 0.01)}
-            onClick={() => {
-              const updated = {
-                ...run,
-                stopAt: threshold ? Number(threshold) : null,
-              };
-              rememberRun(updated);
-              onChange(updated);
-              stop.current = false;
-              setPaused(false);
-              setError("");
-              setActive("");
-              setAttempt((a) => a + 1);
-            }}
+            disabled={!!threshold && !(Number(threshold) >= 0.01)}
+            onClick={() => void resume(false)}
           >
             Resume
           </button>
         )}
-        <button className="button" onClick={() => close(!done)}>
+        {!running &&
+          progress &&
+          (failed || (progress.linked && progress.gaps.length > 0)) && (
+            <button className="button" onClick={() => void resume(true)}>
+              Try again
+            </button>
+          )}
+        <button className="button" onClick={onClose}>
           Close
         </button>
-        {paused && (
-          <button className="button" onClick={() => close(false)}>
+        {!running && progress && !progress.finished && (
+          <button
+            className="button"
+            onClick={() =>
+              void change(() => dropPlan(id)).then((ok) => ok && onClose())
+            }
+          >
             Stop and keep map
           </button>
         )}

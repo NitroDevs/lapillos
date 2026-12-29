@@ -38,7 +38,8 @@ export type RequestKind =
   | "chat"
   | "chatTopic"
   | "bridge"
-  | "tieTogether";
+  | "tieTogether"
+  | "relationships";
 
 /** What each kind of request is called in Costs. */
 export const KIND_LABELS: Record<RequestKind, string> = {
@@ -54,6 +55,7 @@ export const KIND_LABELS: Record<RequestKind, string> = {
   chatTopic: "Topics named from a Chat",
   bridge: "Bridges",
   tieTogether: "Tying merged topics together",
+  relationships: "Relationships across a map",
 };
 
 /** What one Person's own requests have cost, in every journey. */

@@ -1,0 +1,165 @@
+using System.Collections.Concurrent;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>Changes to the plan a journey is written from, each saved with what it changes on the map.</summary>
+public partial class JourneyWriter
+{
+    /// <summary>The journeys whose relationships are being looked for, so that no two requests pay for the same look.</summary>
+    private readonly ConcurrentDictionary<Guid, bool> _relating = [];
+
+    public bool IsRelating(Guid journeyId) => _relating.ContainsKey(journeyId);
+
+    /// <returns>Whether nobody else is looking. If so, <see cref="StopRelating"/> must follow.</returns>
+    public bool TryStartRelating(Guid journeyId) => _relating.TryAdd(journeyId, true);
+
+    public void StopRelating(Guid journeyId) => _relating.TryRemove(journeyId, out _);
+
+    /// <summary>The journey with its plan, both as they are now. Nothing unless the Person owns it and it has one.</summary>
+    public async Task<(KnowledgeJourney Journey, JourneyPlan Plan)?> FindPlanAsync(Guid journeyId, Guid ownerId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        return await db.Plans.AsNoTracking().SingleOrDefaultAsync(p => p.JourneyId == journeyId) is { } plan
+            && await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner) is { } journey
+            ? (journey, plan)
+            : null;
+    }
+
+    /// <summary>Changes the plan, and the map with it. It counts as finished once nothing agreed remains.</summary>
+    public async Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Action<KnowledgeJourney, JourneyPlan> change)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId) is not { } plan
+                || await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner) is not { } journey)
+            {
+                return false;
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            change(journey, plan);
+            journey.JoinWaiting(plan, clock.GetUtcNow().UtcDateTime);
+            plan.FinishedAt = journey.IsFinished(plan.State) ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Adds a Concept the reader accepted, to be written next and joined to its other endpoint after.</summary>
+    /// <returns>Whether it could be added: the map may have it by now, or lack a place for it.</returns>
+    public async Task<bool> AcceptProposalAsync(Guid journeyId, Guid ownerId, string name)
+    {
+        Concept? added = null;
+        PlanProposal? accepted = null;
+        // Its id exists only once it is saved, and the plan names it by that.
+        await ChangePlanAsync(journeyId, ownerId, (journey, plan) =>
+        {
+            accepted = plan.State.Proposals.FirstOrDefault(p => p.Name == name);
+            // Checked again, as another accepted since may have taken the last place.
+            if (accepted is not null && JourneyRelationships.Fits(journey, plan.State, accepted)
+                && journey.FindOnMap(accepted.Parent) is { } parent)
+            {
+                added = journey.AddPlanned(parent, accepted.Name, accepted.Why, DateTime.UtcNow);
+            }
+
+            plan.State = plan.State with { Proposals = [.. plan.State.Proposals.Where(p => p.Name != name)] };
+        });
+        if (added is null || accepted is null)
+        {
+            return false;
+        }
+
+        return await ChangePlanAsync(journeyId, ownerId, (_, plan) => plan.State = plan.State with
+        {
+            Stones = [.. plan.State.Stones, new(added.Id, added.Name)],
+            Links = [.. plan.State.Links, new(added.Id, accepted.Other, accepted.Label)],
+        });
+    }
+
+    /// <summary>
+    /// Writes the line that says what an explored Concept of a plan is, when its text was written and that then failed. From
+    /// public text alone, as the line shows on public links.
+    /// </summary>
+    /// <returns>Why it couldn't be written, or nothing.</returns>
+    public async Task<FailedEvent?> SummarizePlannedAsync(Guid journeyId, Guid personId, int conceptId)
+    {
+        ConceptRequest? basis = null;
+        int shown = 0;
+        using var starting = new Starting(_writing);
+        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        {
+            if (concept is { Status: ExplorationStatus.Reading, Summary.Length: 0 } && !_writing.ContainsKey(concept.Id))
+            {
+                starting.Mark(concept.Id, RequestKind.Explore);
+                basis = journey.RequestFor(concept, RequestKind.Refresh);
+                shown = concept.Sections.Count(s => s.Visibility == Visibility.Public);
+            }
+        });
+        if (basis is null)
+        {
+            return null;
+        }
+
+        if (await TextOfAsync(journeyId, personId, conceptId) is not { } text)
+        {
+            return new("It has no public text to summarize.");
+        }
+
+        ConcurrentQueue<ModelUsage> used = [];
+        try
+        {
+            using var limit = work.Within(TimeLimit);
+            if (await ConceptGenerator.SummaryAsync(model.ForRequest(used.Enqueue), basis, text, limit.Token) is not { } summary)
+            {
+                return new("Its summary couldn’t be written.");
+            }
+
+            await ChangeAsync(journeyId, personId, conceptId, (_, concept) =>
+            {
+                // Text marked personal meanwhile must not show through the line.
+                if (concept.Summary.Length == 0 && concept.Sections.Count(s => s.Visibility == Visibility.Public) >= shown)
+                {
+                    concept.Summary = summary;
+                }
+            });
+            return null;
+        }
+        catch (Exception e)
+        {
+            return Failed(e, RequestKind.Explore);
+        }
+        finally
+        {
+            await RecordAsync(personId, journeyId, conceptId, RequestKind.Explore, used);
+        }
+    }
+
+    /// <summary>Forgets the plan and keeps the map.</summary>
+    public async Task<bool> DropPlanAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            return await db.Plans
+                .Where(p => p.JourneyId == journeyId && db.Journeys.Any(j => j.Id == journeyId && j.OwnerId == ownerId))
+                .ExecuteDeleteAsync() > 0;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+}

@@ -9,6 +9,7 @@ const MAP_KEYS: [keys: string[], what: string][] = [
   [["Esc"], "Step back: to the open Concept, then the whole map"],
   [["Backspace"], "Back to the Concept read before"],
   [["F"], "Show the whole map"],
+  [["B"], "Collapse the branch pointed to, or show it again"],
   [["C"], "Show or hide Cross-links"],
   [["A"], "Show or hide how long ago each Concept was explored"],
   [["?"], "Show this list"],

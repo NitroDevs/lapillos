@@ -36,6 +36,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<KnowledgeJourney> Journeys => Set<KnowledgeJourney>();
 
+    public DbSet<JourneyPlan> Plans => Set<JourneyPlan>();
+
     public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
     public DbSet<Passkey> Passkeys => Set<Passkey>();
 
@@ -390,6 +392,17 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             link.HasIndex(l => l.ToJourneyId).IsUnique();
             link.HasIndex(l => l.FromJourneyId);
             link.HasIndex(l => l.FromConceptId);
+        });
+        model.Entity<JourneyPlan>(plan =>
+        {
+            plan.ToTable("JourneyPlans");
+            plan.HasKey(p => p.JourneyId);
+            // It goes with its journey.
+            plan.HasOne<KnowledgeJourney>().WithOne().HasForeignKey<JourneyPlan>(p => p.JourneyId).OnDelete(DeleteBehavior.Cascade);
+            // Read and replaced whole, never searched by what is in it.
+            plan.Property(p => p.State).HasConversion(
+                s => JsonSerializer.Serialize(s, JsonSerializerOptions.Web),
+                s => JsonSerializer.Deserialize<PlanState>(s, JsonSerializerOptions.Web)!);
         });
         AgentTokenModel.Configure(model);
         model.Entity<JourneyAsset>(asset =>

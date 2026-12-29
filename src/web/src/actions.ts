@@ -111,6 +111,8 @@ export interface StoneActions {
   /** Opens Build a bridge on Between two, starting from this topic: "Another way to…". Missing where the reader can't
    * add to the journey. */
   bridgeFrom?: (conceptId: string) => void;
+  /** Collapses the branch that grew from a Concept, or shows it again. */
+  toggleBranch: (conceptId: string) => void;
   /** The Bridge the reader is pointing at or on, whose stones light up together. */
   litBridgeId: string | null;
   /** The Bridges none of whose stones is explored yet, drawn as a way across the map. */

@@ -12,7 +12,7 @@ public class ConceptGeneratorTests
     [Fact]
     public async Task Planned_writing_distinguishes_the_approved_questions_for_the_same_Concept()
     {
-        var request = Explore with { Concept = "Chrysler Building", Plan = new(0) };
+        var request = Explore with { Concept = "Chrysler Building", Plan = new() };
         var crown = new FakeModel();
         var height = new FakeModel();
         await Run(crown, request with { PlannedQuestion = "What distinguishes its crown?" });
