@@ -119,17 +119,12 @@ test("a branch hides behind its stone, and following a Cross-link shows it again
   );
 });
 
-test("a map of 143 Concepts collapses to its branches and opens up again", async ({
+test("a map of 143 Concepts starts collapsed to its branches and opens up again", async ({
   page,
 }) => {
   // The start, 2 branches and 70 leaves on each.
   await openBranches(page, 2, 70);
-  await expect(
-    page.locator('button.pebble:not([aria-hidden="true"])'),
-  ).toHaveCount(143);
   for (const branch of ["Branch 1", "Branch 2"]) {
-    await stone(page, branch).focus();
-    await page.keyboard.press("b");
     await expect(
       node(page, branch).getByRole("button", { name: "Show 70 Concepts" }),
     ).toBeVisible();
@@ -145,4 +140,21 @@ test("a map of 143 Concepts collapses to its branches and opens up again", async
     .click();
   await expect(stone(page, "Leaf 1.70")).toHaveCount(1);
   await expect(stone(page, "Leaf 2.70")).toHaveCount(0);
+});
+
+test("the toolbar folds before the reading card switches to mobile", async ({
+  page,
+}) => {
+  await openBranches(page, 2, 2);
+  const options = page.getByRole("button", { name: /^Map options/ });
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await options.click();
+  await expect(
+    page.getByRole("checkbox", { name: /^Cross-links/ }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(options).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: /^Cross-links/ }),
+  ).toBeVisible();
 });
