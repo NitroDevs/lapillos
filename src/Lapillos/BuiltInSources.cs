@@ -8,7 +8,7 @@ public sealed class WikipediaSource(IWikipedia wikipedia) : IMediaSource
     public static SourceManifest Manifest { get; } = new(
         Id, "Wikipedia", "Wikipedia", [SourceRole.Complements], [Presentation.Prose, Presentation.Image],
         [WikipediaClient.Host], WikipediaClient.ImageHosts, new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere),
-        $"Text from Wikipedia, {WikipediaClient.Licence}.", TimeSpan.FromSeconds(3), Concurrency: 1)
+        $"Text from Wikipedia, {WikipediaClient.Licence}.", TimeSpan.FromSeconds(5) + ArticleChoice.Wait, Concurrency: 1)
     {
         // The revision that was read, so that a citation leads to exactly that text.
         Link = p => long.TryParse(p.Locator, out long revision) ? WikipediaClient.RevisionUrl(revision) : WikipediaClient.ArticleUrl(p.Title),
@@ -20,7 +20,7 @@ public sealed class WikipediaSource(IWikipedia wikipedia) : IMediaSource
 
     public async Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct)
     {
-        var found = await wikipedia.FindAsync(query.Concept, query.Start, query.Question, ct);
+        var found = await wikipedia.FindAsync(query.Concept, query.Start, query.Question, ct, ArticleChoice.For(query));
         return new(found.Passages, found.Failure, found.ImageFile);
     }
 

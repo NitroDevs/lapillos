@@ -57,17 +57,24 @@ always personal.
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default. Before
 each piece of text, the server searches English Wikipedia for the Concept, leaves out disambiguation pages, and gives
 the model the best match's article in short numbered passages, with a few other matches' introductions, about 12,000
-characters at most. It also searches for the Concept together with where the journey started, to tell meanings of a name
-apart: Georgia under Thirteen colonies is the state, and Mercury under Chemical elements the metal. For a name that is no
-article's, such as "Trade and Communication", the article about both is the best match. A very general name, such as
-"Change", can still find the wrong one. The model cites a passage by its number, and the server removes any number it did not hand out.
+characters at most. It also searches for the Concept together with where the journey started.
+
+When the name leaves open which article is meant, the model that writes chooses among those found, 12 at most, from their
+titles and openings, the route to the Concept and the journey's [Goal](using-the-app.md): Jupiter in a journey on Roman
+religion is the god, not the planet. It may also find that none will do, and then the text is written without Wikipedia. This is
+one more small call to the AI, counted in Costs with the text. If it takes over 4 seconds or fails, the likeliest article by name
+is used. A name can still be read wrongly, so give the journey a Goal that says what you mean.
+[ADR 0036](adr/0036-the-model-chooses-the-wikipedia-article.md) gives the reasons.
+
+The model cites a passage by its number, and the server removes any number it did not hand out.
 It can also check that the passage supports the sentence, if that is turned on:
 [Checking citations](using-the-app.md#checking-citations).
 Select a number to see the part of the passage closest to the sentence. That part is picked by shared words, in the
 browser, so it can miss: the whole passage is under Sources, below the text, with every article cited, its address, and
 a link to it as it was read. The last line says what was really used.
 
-When Wikipedia says it is too busy, it is asked up to twice more, within a second. If it has not answered within 3 seconds, the text is written from the model alone. The last line then says why:
+When Wikipedia says it is too busy, it is asked up to twice more, within a second. If its searches have not
+answered within 3 seconds, the text is written from the model alone. The last line then says why:
 it took too long, couldn't be reached, or asked the app to slow down. The server's log has the details. Wikipedia is
 asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It also asks clients to say who they are:
 the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,

@@ -107,44 +107,72 @@ public class WikipediaClientTests
             query = new { pages = pages.Select((p, i) => new { pageid = p.Id, title = p.Title, index = i + 1, lastrevid = p.Id, extract = p.Text }) },
         });
 
-    /// <summary>The introductions are cut from Wikipedia's own, as its search gave them in December 2026.</summary>
-    public static TheoryData<string, string, string, string, int> Meanings => new()
+    /// <summary>The introductions are cut from Wikipedia's own. The planet's tells of Roman religion too.</summary>
+    private static readonly string Jupiters = Found(
+        (1, "Jupiter", "Jupiter is the fifth planet from the Sun. It was named after Jupiter, the chief deity of ancient Roman religion."),
+        (2, "Jupiter (god)", "In ancient Roman religion and mythology, Jupiter is the god of the sky and thunder."));
+
+    private static readonly string RomanReligion = Found((3, "Religion in ancient Rome", "Religion in ancient Rome consisted of varying practices."));
+
+    private static ChooseArticle Choosing(int? answer, List<ArticleCandidate> offered) => (found, _) =>
     {
-        // A namesake that tells of the start, though only the name's own search found it.
-        {
-            "Georgia", "Thirteen colonies",
-            Found((1, "Georgia (country)", "Georgia is a country in the Caucasus."), (2, "Georgia (U.S. state)", "Georgia was the last of the original Thirteen Colonies.")),
-            Found((3, "Thirteen Colonies", "The Thirteen Colonies were British colonies.")), 2
-        },
-        // The name's own article stays, though others tell more of the start.
-        {
-            "New Hampshire", "Thirteen colonies", Found((1, "New Hampshire", "New Hampshire is a state in New England.")),
-            Found((2, "New England Colonies", "The New England Colonies, of the Thirteen Colonies, included New Hampshire.")), 1
-        },
-        // No article has the name, and what it finds shares only its words.
-        {
-            "Trade and Communication", "Thirteen colonies",
-            Found((1, "Nusantao Maritime Trading and Communication Network", "It is a trade and communication network of the Neolithic.")),
-            Found((2, "Thirteen Colonies", "The Thirteen Colonies were British colonies.")), 2
-        },
-        { "Roasting", "Coffee", Found((1, "Roasting", "Roasting is a cooking method.")), Found((2, "Coffee roasting", "Roasting coffee changes it.")), 2 },
-        // An article under another name is the right one, and a film of the name is not.
-        {
-            "Heart attack", "Human heart", Found((1, "Myocardial infarction", "A myocardial infarction, commonly known as a heart attack, is damage.")),
-            Found((2, "Heart Attack (2014 film)", "Heart Attack is a film about a human."), (3, "Heart", "The human heart pumps blood.")), 1
-        },
-        { "Zzxq", "Coffee", Found(), Found((2, "Coffee", "Coffee is a drink.")), 2 },
+        offered.AddRange(found);
+        return Task.FromResult(answer);
     };
 
     [Theory]
-    [MemberData(nameof(Meanings))]
-    public async Task The_article_fits_both_the_name_and_the_journey(string concept, string start, string byName, string near, int best)
+    [InlineData(1, "Jupiter", 1)]
+    [InlineData(3, "Jupiter (god)", 2)]
+    [InlineData(null, "Jupiter", 1)]
+    public async Task A_name_with_several_meanings_is_chosen_between(int? answer, string title, int id)
     {
-        var wikipedia = new Answers(byName, near, "{}");
+        var wikipedia = new Answers(Jupiters, RomanReligion, "{}");
+        List<ArticleCandidate> offered = [];
 
-        await Client(wikipedia).FindAsync(concept, start, null, CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("Jupiter", "Roman religion", null, CancellationToken.None, Choosing(answer, offered));
 
-        Assert.Contains($"pageids={best}&", wikipedia.Asked[2].Query + "&");
+        Assert.Equal(["Jupiter", "Religion in ancient Rome", "Jupiter (god)"], offered.Select(o => o.Title));
+        Assert.Contains("fifth planet", offered[0].Opening);
+        Assert.Contains($"pageids={id}&", wikipedia.Asked[2].Query + "&");
+        Assert.Equal(title, found.Passages[0].Title);
+    }
+
+    [Fact]
+    public async Task When_no_article_is_about_the_Concept_none_is_used()
+    {
+        var wikipedia = new Answers(Jupiters, RomanReligion, "{}");
+
+        var found = await Client(wikipedia).FindAsync("Jupiter", "Roman religion", null, CancellationToken.None, Choosing(0, []));
+
+        Assert.Null(found.Failure);
+        Assert.Empty(found.Passages);
+        Assert.Equal(2, wikipedia.Asked.Count);
+    }
+
+    /// <summary>Concept, what its name finds, what it finds with the start, and whether to ask.</summary>
+    public static TheoryData<string, string, string, bool> Names => new()
+    {
+        // The only article of exactly that name.
+        { "New Hampshire", Found((1, "New Hampshire", "A state."), (2, "New Hampshire primary", "A vote.")), Found((3, "New England Colonies", "Colonies.")), false },
+        // Another article has the name too.
+        { "Jupiter", Jupiters, RomanReligion, true },
+        // The title says that the name has other meanings, or the page that lists them was found.
+        { "Crema", Found((1, "Crema (dairy product)", "A cream.")), Found((3, "Espresso", "Coffee.")), true },
+        { "Mercury", Search.Replace("(planet)", "(x) y").Replace("(element)", "(x) y").Replace("(mythology)", "(x) y"), Found((3, "Metal", "A metal.")), true },
+        // Something narrower comes first with the start, and no article has the name at all.
+        { "Roasting", Found((1, "Roasting", "A cooking method.")), Found((2, "Coffee roasting", "It changes coffee.")), true },
+        { "Heart attack", Found((1, "Myocardial infarction", "Commonly known as a heart attack.")), Found((3, "Heart", "It pumps.")), true },
+    };
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task Only_a_name_that_leaves_it_open_is_asked_about(string concept, string byName, string near, bool asked)
+    {
+        List<ArticleCandidate> offered = [];
+
+        await Client(new Answers(byName, near, "{}")).FindAsync(concept, "Start", null, CancellationToken.None, Choosing(1, offered));
+
+        Assert.Equal(asked, offered.Count > 0);
     }
 
     private const string Busy = """{ "error": { "code": "cirrussearch-too-busy-error" } }""";
@@ -173,6 +201,17 @@ public class WikipediaClientTests
     }
 
     [Fact]
+    public async Task The_name_is_looked_for_near_the_start_when_its_own_search_fails()
+    {
+        string nearStart = Found((3, "Religion in ancient Rome", "Practices."), (4, "Mercury (mythology)", "Mercury is a Roman god."));
+        var wikipedia = new Answers(Busy, Busy, Busy, nearStart, "{}");
+
+        var found = await Client(wikipedia).FindAsync("Mercury", "Roman religion", null, CancellationToken.None);
+
+        Assert.Equal("Mercury (mythology)", found.Passages[0].Title);
+    }
+
+    [Fact]
     public async Task Wikipedia_busy_for_long_is_unreachable()
     {
         var wikipedia = new Answers(Busy);
@@ -190,7 +229,7 @@ public class WikipediaClientTests
             """;
         var wikipedia = new Answers(Search, nearStart, Article(PlanetArticle));
 
-        var found = await Client(wikipedia).FindAsync("Mercury", "Blacksmiths", null, CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("Mercury", "Roman religion", null, CancellationToken.None);
 
         Assert.Equal("Mercury (planet)", found.Passages[0].Title);
         Assert.Contains("Vulcan (mythology)", found.Passages.Select(p => p.Title));
