@@ -1507,8 +1507,32 @@ export interface PictureUpload {
   data: string;
 }
 
+/** Limits left out are for the model to recommend. */
+export interface PlanSetup {
+  concept: string;
+  goal: string;
+  approach: string;
+  grouping?: string;
+  maxConcepts?: number;
+  maxDepth?: number;
+  maxWidth?: number;
+  maxCrossLinks?: number;
+  picture?: PictureUpload;
+  /** Coverage agreed already, to group another way. */
+  inventory?: string[];
+}
+
+/** What a plan needs, beside its limits. */
+export interface PlanCheck {
+  depth: number;
+  width: number;
+  crossLinks: number;
+  missing: string[];
+  conflicts: string[];
+}
+
 export interface JourneyPlan {
-  request: { concept: string; maxCrossLinks: number };
+  request: PlanSetup;
   price: { input: number; output: number } | null;
   map: {
     approach: string;
@@ -1519,48 +1543,127 @@ export interface JourneyPlan {
     inventory: string[];
     concepts: { name: string; parent: string; why: string }[];
     notes: string[];
+    /** The established list the inventory follows. Empty for none. */
+    reference: string;
+    referenceCount: number | null;
+    limits: { reason: string } | null;
+    alternatives: { grouping: string; tradeOff: string }[];
   };
-  preview: {
-    depth: number;
-    width: number;
-    missing: string[];
-    conflicts: string[];
-  };
+  preview: PlanCheck;
   planningCost: number | null;
 }
 
 export const planJourney = async (
-  json: Record<string, string | number | PictureUpload>,
+  json: PlanSetup,
   signal: AbortSignal,
 ): Promise<JourneyPlan> =>
   (await answer("/api/journeys/plan", { method: "POST", json, signal })).json();
+
+/** Checks a plan the reader changed. The AI isn't asked. */
+export const checkPlan = async (
+  request: PlanSetup,
+  map: JourneyPlan["map"],
+): Promise<PlanCheck> =>
+  (
+    await answer("/api/journeys/plan/check", {
+      method: "POST",
+      json: { request, map, sources: [] },
+    })
+  ).json();
 
 export const createPlannedJourney = async (
   { request, map }: JourneyPlan,
   sources: string[],
   fromPicture: boolean,
+  detailed: boolean,
+  stopAt: number | null,
 ): Promise<JourneyView> =>
   (
     await answer("/api/journeys/planned", {
       method: "POST",
-      json: { request, map, sources, fromPicture },
+      json: { request, map, sources, fromPicture, detailed, stopAt },
     })
   ).json();
 
-export async function writePlannedConcept(
-  journeyId: string,
-  conceptId: string,
-  maxCrossLinks: number,
+export interface PlanProposal {
+  name: string;
+  parent: string;
+  why: string;
+  other: string;
+  label: string;
+}
+
+/** How far writing a plan has come. The server works it out from the map as it is. */
+export interface PlanProgress {
+  name: string;
+  concepts: {
+    id: string | null;
+    name: string;
+    state: "Pending" | "Writing" | "Failed" | "Written" | "Gone";
+    problem: string | null;
+  }[];
+  /** Agreed coverage with no finished Section. */
+  missing: string[];
+  /** Steps of a sequence the map doesn't show. */
+  gaps: { from: string; to: string }[];
+  proposals: PlanProposal[];
+  crossLinks: number;
+  maxCrossLinks: number;
+  /** Whether relationships across the whole map were looked for. */
+  linked: boolean;
+  finished: boolean;
+  detailed: boolean;
+  stopAt: number | null;
+  spent: number | null;
+  /** Why writing stopped at the last step, if it did. */
+  stopped: string | null;
+  /** The next Concept is being written by an earlier request. */
+  busy: boolean;
+}
+
+/** Plans of the reader's with something left to do, the latest first. */
+export const fetchUnfinishedPlans = async (): Promise<
+  { id: string; name: string; written: number; total: number }[]
+> => (await answer("/api/journeys/plans")).json();
+
+const planPath = (id: string) => `/api/journeys/${id}/plan`;
+
+export const fetchPlan = async (id: string): Promise<PlanProgress> =>
+  (await answer(planPath(id))).json();
+
+/** Does the plan's next step: a Concept, or the relationships once all are written. */
+export const writeNext = async (
+  id: string,
+  retry: boolean,
+): Promise<PlanProgress> =>
+  (
+    await answer(`${planPath(id)}/next`, { method: "POST", json: { retry } })
+  ).json();
+
+export const changePlan = async (
+  id: string,
   detailed: boolean,
   stopAt: number | null,
-) {
-  await answer(
-    `/api/journeys/${journeyId}/concepts/${conceptId}/write-planned`,
-    {
+): Promise<PlanProgress> =>
+  (
+    await answer(planPath(id), { method: "PUT", json: { detailed, stopAt } })
+  ).json();
+
+export const answerProposal = async (
+  id: string,
+  name: string,
+  accept: boolean,
+): Promise<PlanProgress> =>
+  (
+    await answer(`${planPath(id)}/proposals`, {
       method: "POST",
-      json: { maxCrossLinks, detailed, stopAt },
-    },
-  );
+      json: { name, accept },
+    })
+  ).json();
+
+/** Forgets the plan and keeps the map. */
+export async function dropPlan(id: string): Promise<void> {
+  await answer(planPath(id), { method: "DELETE" });
 }
 
 /**

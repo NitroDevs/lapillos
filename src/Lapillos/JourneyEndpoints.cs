@@ -444,8 +444,16 @@ public static class JourneyEndpoints
         var journeys = app.MapGroup("/api/journeys");
         journeys.MapPost("plan", JourneyPlans.PreviewAsync).LimitWriting();
         journeys.MapPost("planned", JourneyGeneration.CreateAsync);
-        journeys.MapPost("{id:guid}/concepts/{conceptId}/write-planned", JourneyGeneration.WriteAsync)
+        // Checks a plan the reader edited. The model isn't asked.
+        journeys.MapPost("plan/check", JourneyPlans.Recheck);
+        journeys.MapGet("plans", JourneyGeneration.UnfinishedAsync);
+        journeys.MapGet("{id:guid}/plan", JourneyGeneration.ProgressAsync).RequireJourney(JourneyAccess.Owner);
+        journeys.MapPut("{id:guid}/plan", JourneyGeneration.ChangeAsync).RequireJourney(JourneyAccess.Owner);
+        journeys.MapDelete("{id:guid}/plan", JourneyGeneration.DropAsync).RequireJourney(JourneyAccess.Owner);
+        journeys.MapPost("{id:guid}/plan/next", JourneyGeneration.NextAsync)
             .RequireJourney(JourneyAccess.Owner, heedLock: true).LimitWriting();
+        journeys.MapPost("{id:guid}/plan/proposals", JourneyGeneration.ProposalAsync)
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,

@@ -787,7 +787,7 @@ public partial class ConceptGenerator(
         Already offered: {List(request.Offered)}
         Linkable: {List(Linkable(request))}
 
-        Give exactly {count} relatedTopics and at most {MaxCrossLinks} crossLinks.
+        Give exactly {count} relatedTopics and at most {(request.Plan is null ? MaxCrossLinks : 0)} crossLinks.
         """;
 
     private const string WritingAim = """

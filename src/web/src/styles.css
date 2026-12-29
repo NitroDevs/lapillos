@@ -6446,6 +6446,34 @@ i.key-line.tree-cross {
   width: 100%;
   accent-color: var(--link);
 }
+.plan-limit-choice {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+.plan-limit-choice > label {
+  width: 100%;
+}
+.plan-journey input[type="range"][data-open] {
+  opacity: 0.55;
+}
+.plan-progress li small,
+.plan-journey section li small {
+  display: block;
+}
+.plan-progress li[data-state="Failed"] {
+  font-weight: 600;
+}
+.plan-journey ul.edit-topics {
+  padding: 0;
+  list-style: none;
+}
+.edit-topics li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
 .writing-actions {
   display: flex;
   flex-wrap: wrap;

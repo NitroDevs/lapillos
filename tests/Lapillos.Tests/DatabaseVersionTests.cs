@@ -69,6 +69,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [39] = "D2248BFBC9CCD4C16611524C1B0347DB778D50A6D38940F09096304B61D1B192",
         // Journeys.ListedToken and ListedAt.
         [40] = "FE2AC5951220E665517F5B090C017FC4B0914BDBCE9FD32A1D545DE466606740",
+        // JourneyPlans.
+        [41] = "894B0B79DCF375CAEAFF1881E49385E538A8917ED5C8F1AE0F76B36BC6787827",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

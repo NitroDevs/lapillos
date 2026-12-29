@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227234519_Version40";
+    public override string LastMigrationId => "20261229013050_Version41";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -581,6 +581,23 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("JourneyLinks");
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyPlan", b =>
+            {
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("FinishedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("JourneyId");
+
+                b.ToTable("JourneyPlans");
             });
 
         modelBuilder.Entity("Lapillos.JourneyReading", b =>
@@ -1502,6 +1519,15 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany()
                     .HasForeignKey("ToJourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyPlan", b =>
+            {
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithOne()
+                    .HasForeignKey("Lapillos.JourneyPlan", "JourneyId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
