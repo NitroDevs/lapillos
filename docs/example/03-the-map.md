@@ -3,7 +3,7 @@ name: The map
 parent: Lapillos
 why: How you see where you have been and what is left
 summary: Every topic is a stone, joined to the one it grew from. Zoom out for the whole journey, or in to read.
-written: 2026-12-27
+written: 2026-12-29
 model: claude-opus-5-6
 also: Whole map, MiniMap
 picture: map.webp | The whole map of a journey about coffee
@@ -16,6 +16,8 @@ Each stone is a topic, and the lines are the paths you took. The colour follows 
 **Keyboard.** The arrow keys point at a stone, Enter opens it, and Escape steps back. Press ? for every key.
 
 **Age.** Turn on **Age** to see how long ago you explored each topic, in place of its summary. It is a good way to find what you may have forgotten.
+
+**Hiding a branch.** Choose **−** on the edge of a stone, or press B, to hide what grew from it. The stone then shows how many topics it hides, such as **+12**. Choose that to bring them back. Nothing about the journey changes.
 
 **Compact.** A journey that runs deep makes a tall map. **Compact** stacks each long run of topics downward, so that the whole map fits at a larger size. It is offered only when a map has such a run.
 

@@ -27,7 +27,7 @@ test("the example journey opens as a copy to read and explore", async ({
     await page.request.get(`/api/journeys/${id}`)
   ).json();
   for (const [name, text] of [
-    ["Planning a journey", "Check the proposed questions"],
+    ["Planning a journey", "takes topics the plan has to cover"],
     ["Installing Lapillos", "Add to Home Screen"],
   ] as const) {
     const topic = concepts.find((c: { name: string }) => c.name === name);
