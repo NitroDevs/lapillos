@@ -95,6 +95,11 @@ public record ConceptRequest(
 {
     public PlannedWriting? Plan { get; init; }
     public string? PlannedQuestion { get; init; }
+    /// <summary>
+    /// The items of Sources that this Concept, those on the map and those offered from it are tied to. A topic that is one
+    /// of them is there already, whatever it is called: "Dune" is the Start "Dune (1984 film)".
+    /// </summary>
+    public IReadOnlyList<ConceptAnchor> Tied { get; init; } = [];
     /// <summary>Whether what is written draws on PDFs kept with the journey.</summary>
     public bool DrawsOnDocuments => Documents is { Count: > 0 };
 }

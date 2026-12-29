@@ -123,6 +123,11 @@ public sealed partial class FilmsTvSource(
     /// without asking again.
     /// </summary>
     private static readonly TimeSpan KeepNear = TimeSpan.FromMinutes(10);
+    /// <summary>
+    /// How long, when a part of it couldn't be found: long enough for the topics being written now, and no longer than that
+    /// for everyone after them.
+    /// </summary>
+    private static readonly TimeSpan KeepPartly = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// How long the whole search may take, just under <see cref="SourceManifest.Wait"/>, so that what was found by then is
@@ -154,6 +159,10 @@ public sealed partial class FilmsTvSource(
 
     private readonly RequestWindow searches = new(SearchesAMinute, TimeSpan.FromMinutes(1), time);
     private readonly MemoryCache nearby = new(new MemoryCacheOptions { SizeLimit = 1_000 });
+    private readonly TimeProvider clock = time ?? TimeProvider.System;
+
+    /// <summary>What was found near an item, and until when that will do.</summary>
+    private sealed record Near(IReadOnlyList<SourceItem> Items, DateTimeOffset Until);
 
     public void Dispose() => nearby.Dispose();
 
@@ -518,11 +527,13 @@ public sealed partial class FilmsTvSource(
                 return null;
             }
 
-            var names = await wikidata.NamesAsync(
-                [.. item.Of(FilmFacts.InstanceOf).Take(1).Concat(item.Of(FilmFacts.Occupation).Take(1)).Where(WikidataClient.IsId)], limited);
-            string kind = KindOf(item, names);
+            string kind = KindOf(item, new Dictionary<string, string>());
             if (item.Article is null)
             {
+                // Only a name that needs telling apart waits for what the item is called.
+                var names = await wikidata.NamesAsync(
+                    [.. item.Of(FilmFacts.InstanceOf).Take(1).Concat(item.Of(FilmFacts.Occupation).Take(1)).Where(WikidataClient.IsId)], limited);
+                kind = KindOf(item, names);
                 string apart = $"{name} ({(IsWork(item) && FirstYearOf(item) is { } year ? $"{year} " : "")}{Named(item, FilmFacts.Occupation, names, 1).FirstOrDefault() ?? kind})";
                 name = apart.Length <= MapLimits.StartName ? apart : name;
             }
@@ -567,22 +578,26 @@ public sealed partial class FilmsTvSource(
             return [];
         }
 
-        if (nearby.TryGetValue(id, out IReadOnlyList<SourceItem>? known) && known is not null)
+        if (nearby.TryGetValue(id, out Near? known) && known is not null && clock.GetUtcNow() < known.Until)
         {
-            return known;
+            return known.Items;
         }
 
-        var near = await InTimeAsync("find what is near an item", async Task<IReadOnlyList<SourceItem>> (limited) =>
+        var (near, whole) = await InTimeAsync("find what is near an item", async Task<(IReadOnlyList<SourceItem> Items, bool Whole)> (limited) =>
             (await wikidata.ItemsAsync([id], limited)).GetValueOrDefault(id) switch
             {
-                null => [],
+                null => ([], true),
                 var item when IsWork(item) => await NearWorkAsync(item, limited, ct),
-                _ => WorksOf(await wikidata.TiesAsync([id], limited), id, MaxNear, "film or show they made", "film or show tied to it"),
+                _ => (WorksOf(await wikidata.TiesAsync([id], limited), id, MaxNear, "film or show they made", "film or show tied to it"), true),
             }, ct);
-        return nearby.Set(id, near, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = KeepNear, Size = 1 });
+        nearby.Set(
+            id, new Near(near, clock.GetUtcNow() + (whole ? KeepNear : KeepPartly)),
+            new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = KeepNear, Size = 1 });
+        return near;
     }
 
-    private async Task<IReadOnlyList<SourceItem>> NearWorkAsync(WikidataItem work, CancellationToken limited, CancellationToken left)
+    /// <returns>Whether that is all, or the other works by its maker couldn't be found.</returns>
+    private async Task<(IReadOnlyList<SourceItem> Items, bool Whole)> NearWorkAsync(WikidataItem work, CancellationToken limited, CancellationToken left)
     {
         // The closest first, as only so many are given, and a name's first part in the work is the one said.
         (string Property, string Part, int Most)[] parts =
@@ -598,6 +613,7 @@ public sealed partial class FilmsTvSource(
 
         var naming = wikidata.NamesAsync([.. named.Select(p => p.Id)], limited);
         IReadOnlyList<SourceItem> others = [];
+        bool whole = true;
         // As for the text, the query service may only have part of the time, so that the names are still given when it hangs.
         using var tying = CancellationTokenSource.CreateLinkedTokenSource(limited);
         tying.CancelAfter((deadline ?? Deadline) * TiesShare);
@@ -609,12 +625,13 @@ public sealed partial class FilmsTvSource(
         }
         catch (Exception e) when (!left.IsCancellationRequested)
         {
+            whole = false;
             log.LogWarning("Found what is near a film without others by its maker ({Failure}): {Reason}", FailureOf(e), e.Message);
         }
 
         var names = await naming;
-        return [.. named.Where(p => names.ContainsKey(p.Id)).Take(MaxNear - others.Count)
-            .Select(p => ItemOf(p.Id, names[p.Id], p.Part, null)).Concat(others).DistinctBy(i => i.Key)];
+        return ([.. named.Where(p => names.ContainsKey(p.Id)).Take(MaxNear - others.Count)
+            .Select(p => ItemOf(p.Id, names[p.Id], p.Part, null)).Concat(others).DistinctBy(i => i.Key)], whole);
     }
 
     /// <summary>The works tied to an item, what it made first and then the best known.</summary>

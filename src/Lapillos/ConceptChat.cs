@@ -664,7 +664,7 @@ public partial class ConceptChat(
             }
         }
 
-        var (chosen, anchor) = await SettingsFromAsync(journey, concept, grant, ct);
+        var (chosen, anchor) = await SettingsFromAsync(journey, concept, name, grant, ct);
         var started = await writer.StartAsync(
             name, personId, chosen, reader, anchor, journey.OwnerId == personId ? journey.Goal : null, new(StartWay.Chat));
         var link = new JourneyLink
@@ -692,10 +692,10 @@ public partial class ConceptChat(
     /// <see cref="TopicJourneys.CarriedItemAsync"/> finds it. That Source then comes first, as for a journey started at an item.
     /// </summary>
     private async Task<(List<string> Sources, ConceptAnchor? Anchor)> SettingsFromAsync(
-        KnowledgeJourney journey, Concept concept, SourceGrant grant, CancellationToken ct)
+        KnowledgeJourney journey, Concept concept, string name, SourceGrant grant, CancellationToken ct)
     {
         var chosen = TopicJourneys.UsableSources(journey, registry, grant);
-        return await TopicJourneys.CarriedItemAsync(concept, chosen, grant, registry, log, ct) is var (scope, _)
+        return await TopicJourneys.CarriedItemAsync(concept, chosen, grant, registry, log, ct, about: name) is var (scope, _)
             ? ([scope.SourceId, .. chosen.Where(id => id != scope.SourceId)], scope)
             : (chosen, null);
     }

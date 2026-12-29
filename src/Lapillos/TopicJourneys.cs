@@ -1,11 +1,14 @@
 namespace Lapillos;
 
 /// <summary>What the New journey form starts with when a journey is started from a topic on the map.</summary>
-/// <param name="Name">The topic's name, for the Start's.</param>
+/// <param name="Name">
+/// The topic's name, for the Start's, or the name of the item it is tied to where that is found by search, such as "Dune (1984
+/// film)", since a topic is often called "Dune" and the Start has no route to say which.
+/// </param>
 /// <param name="Sources">The Sources of the topic's journey that the Person may use, in that journey's order.</param>
 /// <param name="Item">
-/// The item of an explorable Source that the topic, or its nearest tied ancestor, is tied to, which the new Start is tied
-/// to while its Source is among those chosen. Empty when there is none, or it can't be read now.
+/// The item of a Source that the new Start is tied to while its Source is among those chosen, as
+/// <see cref="TopicJourneys.CarriedItemAsync"/> finds it. Empty when there is none.
 /// </param>
 public record TopicJourneyForm(string Name, IReadOnlyList<string> Sources, TopicJourneyItem? Item);
 
@@ -53,7 +56,8 @@ public static class TopicJourneys
             var sources = UsableSources(journey, registry, grant);
             var item = await CarriedItemAsync(concept, sources, grant, registry, logs.CreateLogger(typeof(TopicJourneys)), ct);
             return Results.Json(new TopicJourneyForm(
-                concept.Name, sources, item is var (anchor, found) ? new TopicJourneyItem(anchor.SourceId, anchor.ItemKey, found.Name) : null),
+                NameOf(concept, item, registry), sources,
+                item is var (anchor, found) ? new TopicJourneyItem(anchor.SourceId, anchor.ItemKey, found?.Name ?? concept.Name) : null),
                 JourneyEndpoints.Json);
         })
             .RequireJourney(JourneyAccess.Read);
@@ -74,24 +78,24 @@ public static class TopicJourneys
                 return TopicGone();
             }
 
-            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? concept.Name : request.Name, MapLimits.StartName)
-                is not { Length: > 0 } name)
-            {
-                return JourneyEndpoints.StartNameInvalid();
-            }
-
             var log = logs.CreateLogger(typeof(TopicJourneys));
             var grant = access.For(me);
             // A reader's journey can't use personal Sources, unless one is open to everyone.
             List<string> chosen = request.Sources is null
                 ? [.. UsableSources(journey, registry, grant)]
                 : [.. registry.Usable(request.Sources).Where(grant.MayUse)];
-            ConceptAnchor? anchor = null;
-            if (await CarriedItemAsync(concept, chosen, grant, registry, log, ct) is var (carried, _))
+            var item = await CarriedItemAsync(concept, chosen, grant, registry, log, ct);
+            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? NameOf(concept, item, registry) : request.Name, MapLimits.StartName)
+                is not { Length: > 0 } name)
+            {
+                return JourneyEndpoints.StartNameInvalid();
+            }
+
+            var anchor = item?.Anchor;
+            if (anchor is not null)
             {
                 // Its Source comes first, as for a journey started at an item.
-                anchor = carried;
-                chosen = [carried.SourceId, .. chosen.Where(s => s != carried.SourceId)];
+                chosen = [anchor.SourceId, .. chosen.Where(s => s != anchor.SourceId)];
             }
 
             var from = request.KnowsWhereItCameFrom
@@ -145,13 +149,26 @@ public static class TopicJourneys
     /// <summary>
     /// The item a journey started from the Concept is tied to: the one the Concept, or its nearest tied ancestor, is tied
     /// to, when its Source is among those chosen, the Person may use the item, and the Source still has it. Null otherwise.
+    /// <para>
+    /// An item found by search, such as a film, is one thing and not a place to look within, as a repository is. So only the
+    /// Concept's own tie is carried, and only to a Start about the same thing: a journey on a film's composer is not
+    /// written from the film.
+    /// </para>
     /// </summary>
-    internal static async Task<(ConceptAnchor Anchor, SourceItem Item)?> CarriedItemAsync(
+    /// <param name="about">What the new Start is about, when that may be something else than the Concept, as words from a Chat are.</param>
+    /// <returns>Without the item, only its tie, when the Source can't be read now: it is most likely still there.</returns>
+    internal static async Task<(ConceptAnchor Anchor, SourceItem? Item)?> CarriedItemAsync(
         Concept concept, IReadOnlyCollection<string> chosen, SourceGrant grant, SourceRegistry? registry, ILogger log,
-        CancellationToken ct)
+        CancellationToken ct, string? about = null)
     {
         if (KnowledgeJourney.ScopeOf(concept) is not { } scope || !chosen.Contains(scope.SourceId)
             || registry?.Find(scope.SourceId) is not IExplorableSource explorable || !grant.MayUseItem(scope.SourceId, scope.ItemKey))
+        {
+            return null;
+        }
+
+        if (explorable is ISearchableSource
+            && (concept.Anchor is null || (about is not null && !string.Equals(about, concept.Name, StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
@@ -162,10 +179,14 @@ public static class TopicJourneys
         }
         catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning(e, "The item a new journey would be tied to couldn't be read");
-            return null;
+            log.LogWarning(e, "The item a new journey is tied to couldn't be read");
+            return (scope, null);
         }
     }
+
+    /// <summary>What a Start is called unless the reader says: see <see cref="TopicJourneyForm"/>.</summary>
+    private static string NameOf(Concept concept, (ConceptAnchor Anchor, SourceItem? Item)? carried, SourceRegistry registry) =>
+        carried is { Item: { } item, Anchor.SourceId: var id } && registry.Find(id) is ISearchableSource ? item.Name : concept.Name;
 
     /// <summary>The journey, with the topic, when the Person may read it and the topic is on its map.</summary>
     private static async Task<(KnowledgeJourney Journey, Concept Concept)?> FindAsync(LapillosDb db, Guid id, Guid personId, string conceptId)

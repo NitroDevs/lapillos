@@ -201,7 +201,7 @@ public class FilmsTvItemsTests
     // The item itself.
 
     [Theory]
-    [InlineData("Q114819", "Dune (1984 film)", "film")]
+    [InlineData("Q114819", "Dune (1984 film)", "film or show")]
     [InlineData("Q7", "Small Film (1961 film)", "film")]
     [InlineData("Q8", "Small Show (2011 television series)", "television series")]
     [InlineData("Q9", "Ann Other (film director)", "person")]
@@ -217,6 +217,16 @@ public class FilmsTvItemsTests
         var item = await Source(web).ItemAsync($"wikidata:{id}", CancellationToken.None);
 
         Assert.Equal((name, kind), (item!.Name, item.Kind));
+    }
+
+    [Fact]
+    public async Task An_item_with_an_article_is_named_without_asking_what_kind_of_thing_it_is()
+    {
+        var web = Dunes();
+        web.NamesDown = true;
+
+        Assert.Equal("Dune (1984 film)", (await Source(web).ItemAsync("wikidata:Q114819", CancellationToken.None))!.Name);
+        Assert.Single(web.Asked);
     }
 
     [Theory]
@@ -310,6 +320,42 @@ public class FilmsTvItemsTests
         Assert.Equal([new ConceptAnchor(FilmsTvSource.Id, "wikidata:Q2071"), null], topics.Select(t => t.Anchor));
     }
 
+    [Fact]
+    public async Task What_the_map_has_already_is_neither_shown_as_near_nor_offered_under_another_name()
+    {
+        var model = new ConceptGeneratorTests.FakeModel { Json = ConceptGeneratorTests.Connections(["Dune", "Blue Velvet", "Sandworm"]) };
+        var generator = new ConceptGenerator(model, new SourceRegistry([Source(Dunes())]));
+        var lynch = new ConceptAnchor(FilmsTvSource.Id, "wikidata:Q2071");
+        // David Lynch, reached from the Start "Dune (1984 film)".
+        var request = Explore() with { Concept = "David Lynch", Anchor = lynch, Scope = lynch, OnMap = ["Dune (1984 film)"], Tied = [Explore().Anchor!, lynch] };
+
+        var events = await RunAsync(generator, request);
+
+        Assert.DoesNotContain("Dune (film", model.JsonInput);
+        Assert.Equal(["Blue Velvet", "Sandworm"], events.OfType<RelatedTopicsEvent>().Single().Topics.Select(t => t.Name));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Without_all_that_is_near_it_is_looked_for_again_sooner(bool whole)
+    {
+        var web = Dunes();
+        if (!whole)
+        {
+            web.Down.Add(QueryHost);
+        }
+
+        var clock = new Clock();
+        var source = Source(web, clock);
+        await source.NeighboursAsync("wikidata:Q114819", CancellationToken.None);
+        web.Down.Clear();
+        clock.Now += TimeSpan.FromMinutes(3);
+
+        Assert.Equal(6, (await source.NeighboursAsync("wikidata:Q114819", CancellationToken.None)).Count);
+        Assert.Equal(whole ? 1 : 2, web.Asked.Count(u => u.Host == QueryHost));
+    }
+
     [Theory]
     [InlineData(RequestKind.Explore, true)]
     [InlineData(RequestKind.Explore, false)]
@@ -400,6 +446,74 @@ public class FilmsTvItemsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync(app, TiedTo(file, "wikipedia", "Harbor Lights"))).StatusCode);
         // A Source from a newer build may have items this one can't know.
         Assert.Equal(HttpStatusCode.OK, (await ImportAsync(app, TiedTo(file, "from-the-future", "any key"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_journey_from_a_tied_topic_is_tied_and_named_as_its_item_and_one_from_a_topic_below_is_neither()
+    {
+        await using var app = await RunningApp.StartAsync("--Sources:FilmsTv:Scripted", "true");
+        var (id, start, _) = await StartAsync(app, "wikidata:Q900000000010");
+        await ExploreAsync(app, id, start);
+        string below = (await ConceptAsync(app, id, "Obsidian")).GetProperty("id").GetString()!;
+
+        var own = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{start}/journey");
+        Assert.Equal(
+            ("Harbor Lights (1961 film)", "wikidata:Q900000000010"),
+            (own.GetProperty("name").GetString(), own.GetProperty("item").GetProperty("itemKey").GetString()));
+        var form = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{below}/journey");
+        Assert.Equal(("Obsidian", JsonValueKind.Null), (form.GetProperty("name").GetString(), form.GetProperty("item").ValueKind));
+
+        var started = await StartOfAsync(app, await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{below}/journey", new { }));
+        Assert.Equal(JsonValueKind.Null, started.GetProperty("anchor").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_tie_is_kept_when_the_item_cant_be_read_now_and_isnt_given_to_what_a_chat_leads_to()
+    {
+        var wikidata = new SometimesDown();
+        await using var app = await RunningApp.StartAsync(
+            services => services.Replace(ServiceDescriptor.Singleton<IWikidata>(wikidata)), "--Sources:FilmsTv:Scripted", "true");
+        var (id, start, _) = await StartAsync(app, "wikidata:Q900000000010");
+        await ExploreAsync(app, id, start);
+        string at = $"/api/journeys/{id}/concepts/{start}";
+
+        string said = await (await app.Client.PostAsJsonAsync($"{at}/chat", new { message = "Who made it?" })).Content.ReadAsStringAsync();
+        string? entry = said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonSerializer.Deserialize<JsonElement>(l))
+            .Single(e => e.GetProperty("type").GetString() == "replied").GetProperty("reply").GetProperty("id").GetString();
+        var led = await StartOfAsync(app, await app.Client.PostAsJsonAsync($"{at}/chat/journey", new { words = "Vangelis", entry }));
+        Assert.Equal(("Vangelis", JsonValueKind.Null), (led.GetProperty("name").GetString(), led.GetProperty("anchor").ValueKind));
+
+        wikidata.Down = true;
+        var form = await app.Client.GetFromJsonAsync<JsonElement>($"{at}/journey");
+        Assert.Equal("wikidata:Q900000000010", form.GetProperty("item").GetProperty("itemKey").GetString());
+        var again = await StartOfAsync(app, await app.Client.PostAsJsonAsync($"{at}/journey", new { }));
+        Assert.Equal(
+            ("Harbor Lights (1961 film)", "wikidata:Q900000000010"),
+            (again.GetProperty("name").GetString(), again.GetProperty("anchor").GetProperty("itemKey").GetString()));
+    }
+
+    /// <summary>The Start of the journey that starting one from another answered with.</summary>
+    private static async Task<JsonElement> StartOfAsync(RunningApp app, HttpResponseMessage answer)
+    {
+        var link = (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link");
+        return (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{link.GetProperty("journey").GetString()}")).GetProperty("concepts")[0];
+    }
+
+    /// <summary>The scripted data, which can go out of reach.</summary>
+    private sealed class SometimesDown : IWikidata
+    {
+        public bool Down { get; set; }
+
+        private ScriptedWikidata Wikidata => Down ? throw new HttpRequestException("Down.") : new();
+
+        public Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct, int most = WikidataClient.Candidates) =>
+            Wikidata.SearchAsync(name, ct, most);
+
+        public Task<IReadOnlyList<WikidataTie>> TiesAsync(IReadOnlyList<string> ids, CancellationToken ct) => Wikidata.TiesAsync(ids, ct);
+
+        public Task<IReadOnlyDictionary<string, WikidataItem>> ItemsAsync(IReadOnlyList<string> ids, CancellationToken ct) => Wikidata.ItemsAsync(ids, ct);
+
+        public Task<IReadOnlyDictionary<string, string>> NamesAsync(IReadOnlyList<string> ids, CancellationToken ct) => Wikidata.NamesAsync(ids, ct);
     }
 
     [Fact]

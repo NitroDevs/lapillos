@@ -21,11 +21,15 @@ others are read ahead and kept in memory. Wikidata is asked over the network, wi
   still may mean several things, even where an article has exactly that title.
 - **A tied Concept is never looked up by name.** When its item can't be read in time, the text is written without this
   Source, and says so. Looking for the name instead could write about the wrong film.
+- **A journey started from a topic takes only the topic's own tie**, and the item's title for a name. From a repository a new
+  journey takes the nearest tie above, since that is a place to look within. A film is one thing: a journey on its composer
+  would have been written from the film.
+- **A topic that is an item the map has already is left out**, whatever each is called. "Dune" is the Start "Dune (1984 film)".
 - **Topics are tied only to what is near the item**: who made a film and is in it, its genres, movements and series, what it is
   based on, and other works by its first director. A journey that only ticks Films and TV ties nothing, as each name would
   take a search. Nor is a topic tied when two things near the item have its name.
 - **What is near never delays the text.** It is asked for when the text starts and used after it ends, as a picture is, and gets
-  4 seconds. When it fails, the topics come without ties. What was found is kept ten minutes, so that topics are tied to what
+  4 seconds. When it fails, the topics come without ties. What was found is kept ten minutes, or two when a part of it is missing, so that topics are tied to what
   the model was shown.
 - **`Match` and `Neighbours` became asynchronous** for every such Source. Keeping what is near from the item's own lookup
   would have needed state carried between two calls.

@@ -521,7 +521,11 @@ public partial class KnowledgeJourney
         Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null,
         // The newest first, as only so many are read.
         Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)],
-        Documents: documents);
+        Documents: documents)
+        {
+            Tied = [.. Concepts.Where(c => c == concept || c.Status != ExplorationStatus.Unexplored || c.Parent == concept)
+                .Select(c => c.Anchor).OfType<ConceptAnchor>()],
+        };
 
     /// <summary>
     /// The pages one Section of a Concept is written afresh from: the Concept's own, then those added to the topics that

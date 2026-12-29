@@ -290,6 +290,8 @@ public partial class ConceptGenerator(
                 count = 0;
             }
             var near = explorable is null ? null : await (nearLookup ?? NearAsync(request, explorable, ct));
+            // What the map has already is no topic to suggest.
+            near = near is null ? null : [.. near.Where(i => !request.Tied.Contains(new(explorable!.Manifest.Id, i.Key)))];
             string json = await writer.GetJsonAsync(
                 ConnectingRules, ConnectingTask(request, text, count) + Nearby(explorable, near), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
@@ -401,7 +403,8 @@ public partial class ConceptGenerator(
     /// <summary>
     /// The topics, each tied to the item its name matches in an explorable Source the journey uses: within the part of
     /// the Source the Concept is tied to, if it is, and anywhere in the Source otherwise, so that a journey that only
-    /// draws on code still finds its way to it. Only items the one who asks may use are tied.
+    /// draws on code still finds its way to it. Only items the one who asks may use are tied. A topic that is an item the map
+    /// has a Concept tied to already, under another name, is left out.
     /// </summary>
     /// <param name="failed">A Source that failed a moment ago, which isn't asked.</param>
     private async Task<List<RelatedTopic>> TiedAsync(
@@ -432,7 +435,7 @@ public partial class ConceptGenerator(
                 : t)];
         }
 
-        return topics;
+        return [.. topics.Where(t => t.Anchor is null || !request.Tied.Contains(t.Anchor))];
     }
 
     private static async Task<RelatedTopic> NameAsync(ILanguageModel model, ConceptRequest request, CancellationToken ct)
