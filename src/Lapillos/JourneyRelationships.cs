@@ -58,7 +58,7 @@ public static class JourneyRelationships
     internal static string Input(KnowledgeJourney journey, PlanState plan)
     {
         var outline = ConceptChat.OutlineOf(journey, OutlineRoom);
-        string steps = string.Join('\n', journey.Gaps(plan).Select((g, i) => $"{i + 1}. {g.From} -> {g.To}"));
+        string steps = string.Join('\n', journey.Gaps(plan).Select((g, i) => $"{i + 1}. {Now(g.From)} -> {Now(g.To)}"));
         return $"""
             Goal: {ConceptGenerator.Fenced(journey.Goal ?? "")}
             Cross-links that may still be added: {Math.Max(0, plan.MaxCrossLinks - journey.CrossLinks.Count)}
@@ -78,6 +78,8 @@ public static class JourneyRelationships
             {(steps.Length == 0 ? "(none)" : ConceptGenerator.Fenced(steps))}
             </material>
             """;
+
+        string Now(string name) => journey.Agreed(plan, name)?.Name ?? name;
     }
 
     /// <summary>
@@ -92,34 +94,50 @@ public static class JourneyRelationships
         // One without a reason is a guess.
         var rest = (found.Links ?? []).OfType<Candidate>()
             .Where(l => l.Value >= LeastValue && !string.IsNullOrWhiteSpace(l.Basis)).OrderByDescending(l => l.Value);
-        foreach (var link in steps.Concat(rest))
+        foreach (var link in steps)
         {
-            if (journey.CrossLinks.Count >= plan.State.MaxCrossLinks)
+            if (journey.CrossLinks.Count < plan.State.MaxCrossLinks)
             {
-                break;
+                journey.LinkPlanned(Now(link.From), link.Label, Now(link.To), now);
             }
-
-            journey.LinkPlanned(link.From, link.Label, link.To, now);
         }
 
-        int room = Math.Min(MostProposals, plan.State.MaxConcepts - journey.Concepts.Count);
+        // A step still open keeps its place, and its pair, for the next try: a Cross-link the other way would block it.
+        var open = journey.Gaps(plan.State).Select(g => (From: journey.Agreed(plan.State, g.From), To: journey.Agreed(plan.State, g.To))).ToList();
+        foreach (var link in rest)
+        {
+            var (from, to) = (journey.FindOnMap(link.From ?? ""), journey.FindOnMap(link.To ?? ""));
+            if (LinksLeft(journey, plan.State) > 0 && !open.Contains((from, to)) && !open.Contains((to, from)))
+            {
+                journey.LinkPlanned(link.From, link.Label, link.To, now);
+            }
+        }
+
         // Each proposal needs a Cross-link of its own.
-        room = Math.Min(room, plan.State.MaxCrossLinks - journey.CrossLinks.Count);
+        int room = Math.Min(MostProposals, LinksLeft(journey, plan.State));
         plan.State = plan.State with
         {
             LinkedAt = now,
             Proposals = [.. (found.Proposals ?? []).OfType<PlanProposal>().Where(p => Fits(journey, plan.State, p))
-                .DistinctBy(p => Concept.KeyOf(p.Name)).Take(Math.Max(0, room))],
+                .DistinctBy(p => Concept.KeyOf(p.Name)).Take(Math.Max(0, Math.Min(room, plan.State.MaxConcepts - journey.Concepts.Count)))],
         };
+
+        string? Now(string? name) => name is null ? null : journey.Agreed(plan.State, name)?.Name;
     }
 
-    private static bool Fits(KnowledgeJourney journey, PlanState plan, PlanProposal p)
+    /// <summary>How many Cross-links may still be drawn beside those a Sequence's steps and accepted Concepts wait for.</summary>
+    private static int LinksLeft(KnowledgeJourney journey, PlanState plan) =>
+        plan.MaxCrossLinks - journey.CrossLinks.Count - journey.Gaps(plan).Length - plan.Links.Length;
+
+    /// <summary>Whether a proposal can be added to the map as it is now, within the limits agreed.</summary>
+    public static bool Fits(KnowledgeJourney journey, PlanState plan, PlanProposal p)
     {
         if (string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Why) || string.IsNullOrWhiteSpace(p.Label)
             || p.Parent is null || p.Other is null
             || !MapLimits.Fits(p.Name, MapLimits.Name) || !MapLimits.Fits(p.Why, MapLimits.Why) || !MapLimits.Fits(p.Label, MapLimits.Label)
             || journey.FindAnyOnMap(p.Name) is not null
-            || journey.FindOnMap(p.Parent) is not { } parent || journey.FindOnMap(p.Other) is not { } other || parent == other)
+            || journey.FindOnMap(p.Parent) is not { } parent || journey.FindOnMap(p.Other) is not { ExploredAt: not null } other
+            || parent == other || journey.Concepts.Count >= plan.MaxConcepts || LinksLeft(journey, plan) <= 0)
         {
             return false;
         }

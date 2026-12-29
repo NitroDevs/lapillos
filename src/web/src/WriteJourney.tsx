@@ -20,7 +20,7 @@ const STATES = {
 
 /** Whether a step may still do something without the reader. */
 const hasMore = (p: PlanProgress) =>
-  !p.linked || p.concepts.some((c) => c.state === "Pending");
+  p.busy || !p.linked || p.concepts.some((c) => c.state === "Pending");
 
 /** Drives a plan the server keeps, one step at a time, so that any browser can go on with it. */
 export function WriteJourney({
@@ -53,8 +53,13 @@ export function WriteJourney({
         setProgress(now);
         if (stop.current || now.stopped || !(retry.current || hasMore(now)))
           break;
-        if (now.busy) await new Promise((r) => setTimeout(r, 2000));
-        if (signal.aborted) return;
+        if (now.busy) {
+          // Only reads while another request writes, as each step asked for counts toward the writing limit.
+          await new Promise((r) => setTimeout(r, 2000));
+          if (signal.aborted) return;
+          now = await fetchPlan(id);
+          if (now.busy) continue;
+        }
         const again = retry.current;
         retry.current = false;
         now = await writeNext(id, again);

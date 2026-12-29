@@ -190,7 +190,9 @@ link isn't allowed is kept without it, and the answer's `linksLeftOut` gives its
 `revise_section` and `import_journey`. Correct it with `revise_section`. Sources whose links depend on this server's
 settings, such as trusted websites, are reported the same way.
 
-Give each Passage the `visibility` its text deserves. An export keeps the address and `paraphrased`, and an import checks
+Give each Passage the `visibility` its text deserves. A personal one in a public Section keeps its text off a public link,
+but **shows its title and address there**, as any personal Passage does. Mark the Section personal, or leave the address
+out, when the address itself is private, such as one with a token in it. An export keeps the address and `paraphrased`, and an import checks
 the address again.
 
 ### Writing a whole journey

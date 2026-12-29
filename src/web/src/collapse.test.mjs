@@ -31,6 +31,10 @@ test("what is hidden goes behind the outermost collapsed stone", () => {
   });
 });
 
+test("a collapsed stone hides nothing once its branch has gone", () => {
+  assert.equal(hiddenBehind(map, new Set(["c"])).size, 0);
+});
+
 test("revealing a Concept opens every branch above it and no other", () => {
   const collapsed = new Set(["a", "b", "d"]);
   assert.deepEqual([...revealing(map, collapsed, "c")], ["d"]);

@@ -51,7 +51,7 @@ public static class JourneyPlans
         200 Concepts. Give all four in limits with the reason. Keep to any that are supplied. Count the start at depth zero and include it and meaningful groups in maxConcepts.
         When the coverage can't fit the supplied limits, still return the best complete tree.
         alternatives: one or two other groupings of the same inventory, each with what it would show and what it would hide.
-        A Sequence needs a Cross-link for each step that isn't from a parent to its child: count these in crossLinks.
+        A Sequence needs a Cross-link for each step that isn't between a parent and its child: count these in crossLinks.
         MaxWidth limits direct children. Leave room for synthesis where it helps. Avoid padding.
         Recommend a number of meaningful crossLinks and a level of writing detail with reasons in detail.
         """;
@@ -134,6 +134,11 @@ public static class JourneyPlans
                 }
                 request = named;
             }
+            if (map is not null && request.Inventory is { } agreed)
+            {
+                // What the reader agreed holds, in its order, whatever the model lists. An item it left off the map is missing.
+                map = map with { Inventory = agreed };
+            }
             if (map is not null && Settle(request, map) is var settled && Check(settled, map) is { } preview)
             {
                 request = settled;
@@ -200,11 +205,15 @@ public static class JourneyPlans
             [], [], []);
     }
 
+    /// <summary>More than any grouping or reference needs. Both are kept with the plan.</summary>
+    private const int MostText = 1000;
+
     public static Preview? Check(PlanRequest request, ProposedMap map)
     {
         if (map.Approach is not ("Collection" or "Sequence" or "Overview")
             || (request.Approach != "Automatic" && request.Approach != map.Approach)
             || map.Inventory is not { Length: > 0 } || map.Concepts is null || map.Notes is null
+            || map.Grouping?.Length > MostText || map.Reference?.Length > MostText
             || map.Notes.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(map.Grouping)
             || string.IsNullOrWhiteSpace(map.Reason) || string.IsNullOrWhiteSpace(map.Detail) || map.CrossLinks < 0)
         {
@@ -257,9 +266,10 @@ public static class JourneyPlans
             }
         }
 
-        // Each step from an item to the next needs a Cross-link, unless the later one hangs from the earlier.
+        // Each step from an item to the next needs a Cross-link, unless one of the two hangs from the other.
         int steps = map.Approach != "Sequence" ? 0 : map.Inventory.OfType<string>().Zip(map.Inventory.OfType<string>().Skip(1),
-            (from, to) => parents.GetValueOrDefault(Concept.KeyOf(to)) != Concept.KeyOf(from)).Count(needed => needed);
+            (from, to) => parents.GetValueOrDefault(Concept.KeyOf(to)) != Concept.KeyOf(from)
+                && parents.GetValueOrDefault(Concept.KeyOf(from)) != Concept.KeyOf(to)).Count(needed => needed);
         int depth = depths.Values.Max(), width = widths.Values.DefaultIfEmpty().Max(), crossLinks = Math.Max(map.CrossLinks, steps);
         if (map.Concepts.Length + 1 > (request.MaxConcepts ?? 200))
         {

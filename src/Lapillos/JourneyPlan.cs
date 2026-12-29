@@ -73,24 +73,51 @@ public static class PlanProgressRules
         {
             null => StoneState.Gone,
             { IsWriting: true } => StoneState.Writing,
-            { ExploredAt: not null } => StoneState.Written,
+            // Its line on the map is part of what was agreed, and is written after its text.
+            { ExploredAt: not null, Summary.Length: > 0 } => StoneState.Written,
             _ => plan.Failures.Any(f => f.Id == stone.Id) ? StoneState.Failed : StoneState.Pending,
         };
 
     /// <summary>What was agreed and has no finished text, by the map as it is, not by what was meant to be written.</summary>
     public static string[] Missing(this KnowledgeJourney journey, PlanState plan) =>
-        [.. plan.Inventory.Where(name => journey.FindOnMap(name) is not { ExploredAt: not null })];
+        [.. plan.Inventory.Where(name => journey.Agreed(plan, name) is not { ExploredAt: not null })];
+
+    /// <summary>The Concept an agreed name stands for now, even if it was renamed since.</summary>
+    public static Concept? Agreed(this KnowledgeJourney journey, PlanState plan, string name) =>
+        plan.Stones.FirstOrDefault(s => Concept.KeyOf(s.Name) == Concept.KeyOf(name)) is { } stone
+            ? journey.Find(stone) : journey.FindOnMap(name);
 
     /// <summary>
-    /// The steps of a Sequence the map doesn't show: each needs a Connection or a Cross-link that leads from the earlier to
-    /// the later. None for another approach.
+    /// The steps of a Sequence the map doesn't show: each needs a Cross-link from the earlier to the later, or a Connection
+    /// between them, whichever grew from the other, as two joined by one can't have a Cross-link too. None for another
+    /// approach.
     /// </summary>
     public static PlanGap[] Gaps(this KnowledgeJourney journey, PlanState plan) =>
         plan.Approach != "Sequence" ? [] : [.. plan.Inventory.Zip(plan.Inventory.Skip(1), (from, to) => new PlanGap(from, to))
-            .Where(step => journey.FindOnMap(step.From) is not { } from || journey.FindOnMap(step.To) is not { } to
-                || (to.Parent != from && !journey.CrossLinks.Exists(l => l.From == from && l.To == to)))];
+            .Where(step => journey.Agreed(plan, step.From) is not { ExploredAt: not null } from
+                || journey.Agreed(plan, step.To) is not { ExploredAt: not null } to
+                || (to.Parent != from && from.Parent != to && !journey.CrossLinks.Exists(l => l.From == from && l.To == to)))];
 
     public static bool IsFinished(this KnowledgeJourney journey, PlanState plan) =>
         plan is { LinkedAt: not null, Links.Length: 0 } && journey.Missing(plan).Length == 0 && journey.Gaps(plan).Length == 0
-        && plan.Stones.All(s => journey.StateOf(plan, s) == StoneState.Written);
+        // One taken off the map since is missing if it was agreed coverage, and only a grouping otherwise.
+        && plan.Stones.All(s => journey.StateOf(plan, s) is StoneState.Written or StoneState.Gone);
+
+    /// <summary>Whether a Cross-link that waited for its Concept can be settled: that was explored, or is gone.</summary>
+    public static bool HasSettled(this KnowledgeJourney journey, PlanState plan, PlanLink link) =>
+        plan.Stones.FirstOrDefault(s => s.Id == link.FromId) is not { } stone || journey.Find(stone) is not { ExploredAt: null };
+
+    /// <summary>
+    /// Draws the Cross-links that waited for a Concept, however that came to be explored. Its place within the limit was
+    /// checked when the reader accepted it, so it is drawn even if others were added by hand since.
+    /// </summary>
+    public static void JoinWaiting(this KnowledgeJourney journey, JourneyPlan plan, DateTime now)
+    {
+        foreach (var link in plan.State.Links.Where(l => journey.HasSettled(plan.State, l)))
+        {
+            var stone = plan.State.Stones.FirstOrDefault(s => s.Id == link.FromId);
+            journey.LinkPlanned(stone is null ? null : journey.Find(stone)?.Name, link.Label, link.To, now);
+            plan.State = plan.State with { Links = [.. plan.State.Links.Where(l => l != link)] };
+        }
+    }
 }

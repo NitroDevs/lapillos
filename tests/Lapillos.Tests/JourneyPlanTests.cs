@@ -270,6 +270,176 @@ public class JourneyPlanTests
         Assert.Equal(3, (await app.Client.GetFromJsonAsync<JsonElement>(url)).GetProperty("concepts").GetArrayLength());
     }
 
+    private static KnowledgeJourney Explored(params PlannedConcept[] concepts)
+    {
+        var journey = KnowledgeJourney.Start("Elements", People.Owner, DateTime.UtcNow);
+        journey.AddPlannedConcepts(concepts, DateTime.UtcNow);
+        foreach (var concept in journey.Concepts)
+        {
+            journey.AddSection(concept, "Text", "test", DateTime.UtcNow);
+            concept.Summary = "A summary";
+        }
+
+        return journey;
+    }
+
+    private static PlanState Sequence(int maxCrossLinks, params string[] inventory) =>
+        new("Sequence", "", "", inventory, [], 10, 3, 4, maxCrossLinks, false, null, [], [], []);
+
+    [Fact]
+    public void A_step_whose_later_item_is_the_parent_is_joined_already()
+    {
+        var map = new ProposedMap("Sequence", "By era", "Why", "Detail", 0, ["First", "Elements"], [new("First", "Elements", "?")], []);
+        Assert.Equal(0, JourneyPlans.Check(Request, map)!.CrossLinks);
+        Assert.Empty(Explored(map.Concepts).Gaps(Sequence(0, "First", "Elements")));
+    }
+
+    [Fact]
+    public void A_step_the_model_left_out_keeps_its_place_and_its_pair_for_the_next_try()
+    {
+        var journey = Explored(new("A", "Elements", "?"), new("B", "Elements", "?"), new("C", "Elements", "?"));
+        var plan = new JourneyPlan(journey.Id, Sequence(2, "A", "B"));
+        var asked = journey.Gaps(plan.State);
+        JourneyRelationships.Apply(journey, plan, new([],
+            [new("B", "comes after", "A", "It does", 5), new("A", "recalls", "C", "It does", 4), new("B", "recalls", "C", "It does", 3)], []), asked, DateTime.UtcNow);
+        Assert.Equal("C", Assert.Single(journey.CrossLinks).To.Name);
+        JourneyRelationships.Apply(journey, plan, new([new(1, "leads to")], [], []), asked, DateTime.UtcNow);
+        Assert.Empty(journey.Gaps(plan.State));
+    }
+
+    [Fact]
+    public void A_proposal_must_still_fit_the_limits_when_it_is_accepted()
+    {
+        var journey = Explored(new("A", "Elements", "?"), new("B", "Elements", "?"));
+        var proposal = new PlanProposal("Shared", "Elements", "Why?", "A", "explains");
+        var plan = new PlanState("Overview", "", "", ["A"], [], 4, 2, 3, 1, false, null, [], [], []);
+        Assert.True(JourneyRelationships.Fits(journey, plan, proposal));
+        Assert.False(JourneyRelationships.Fits(journey, plan with { MaxWidth = 2 }, proposal));
+        Assert.False(JourneyRelationships.Fits(journey, plan with { MaxConcepts = 3 }, proposal));
+        // One accepted before waits for the last Cross-link.
+        Assert.False(JourneyRelationships.Fits(journey, plan with { Links = [new(1, "A", "explains")] }, proposal));
+    }
+
+    [Fact]
+    public void Grouping_and_reference_have_a_limit()
+    {
+        string tooMuch = new('a', 1001);
+        Assert.Null(JourneyPlans.Check(Request, Map with { Grouping = tooMuch }));
+        Assert.Null(JourneyPlans.Check(Request, Map with { Reference = tooMuch }));
+    }
+
+    [Fact]
+    public async Task Regrouping_keeps_the_agreed_coverage_and_its_order()
+    {
+        await using var app = await RunningApp.StartAsync();
+        string[] agreed = ["Examples", "Origins", "Uses"];
+        var response = await app.Client.PostAsJsonAsync("/api/journeys/plan", Request with { Inventory = agreed });
+        response.EnsureSuccessStatusCode();
+        var plan = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(agreed, plan.GetProperty("map").GetProperty("inventory").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal("Uses", Assert.Single(plan.GetProperty("preview").GetProperty("missing").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task What_is_explored_by_hand_finishes_the_plan_and_draws_the_accepted_Cross_link()
+    {
+        await using var app = await RunningApp.StartAsync();
+        string url = await CreateAsync(app, new(Request with { Concept = "elements", MaxConcepts = 6, MaxWidth = 4, MaxCrossLinks = 4 }, Whole, []));
+        var done = await FinishAsync(app, url);
+        string name = Assert.Single(done.GetProperty("proposals").EnumerateArray()).GetProperty("name").GetString()!;
+        var accepted = await (await app.Client.PostAsJsonAsync($"{url}/plan/proposals", new ProposalAnswer(name, true))).Content.ReadFromJsonAsync<JsonElement>();
+        string id = accepted.GetProperty("concepts").EnumerateArray().Last().GetProperty("id").GetString()!;
+        Assert.Single((await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys/plans")).EnumerateArray());
+
+        await (await app.Client.PostAsync($"{url}/concepts/{id}/explore", null)).Content.ReadAsStringAsync();
+        Assert.Empty((await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys/plans")).EnumerateArray());
+        Assert.True((await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan")).GetProperty("finished").GetBoolean());
+        Assert.Contains("ties together", (await app.Client.GetFromJsonAsync<JsonElement>(url)).GetProperty("crossLinks")
+            .EnumerateArray().Select(l => l.GetProperty("label").GetString()));
+    }
+
+    [Fact]
+    public void A_grouping_taken_off_the_map_does_not_keep_the_plan_open()
+    {
+        var journey = Explored(new PlannedConcept("A", "Elements", "?"));
+        var plan = new PlanState("Overview", "", "", ["A"], [new(98, "Group"), new(0, "A")], 4, 2, 3, 1, false, null, [], [], [], DateTime.UtcNow);
+        Assert.Equal(StoneState.Gone, journey.StateOf(plan, plan.Stones[0]));
+        Assert.True(journey.IsFinished(plan));
+        Assert.False(journey.IsFinished(plan with { Inventory = ["A", "Group"] }));
+    }
+
+    [Fact]
+    public async Task A_Concept_whose_summary_failed_is_not_complete_and_only_that_is_written_again()
+    {
+        var model = new NoSummary(new ScriptedLanguageModel());
+        await using var app = await RunningApp.StartAsync(s => s.AddSingleton<ILanguageModel>(model));
+        string url = await CreateAsync(app, new(Request with { Concept = "elements" }, Whole, []));
+        model.Fails = true;
+        var failed = await NextAsync(app, url);
+        Assert.Equal("Failed", States(failed)[0]);
+        model.Fails = false;
+        Assert.False((await FinishAsync(app, url)).GetProperty("finished").GetBoolean());
+
+        int texts = model.Texts;
+        var done = await NextAsync(app, url, retry: true);
+        Assert.True(done.GetProperty("finished").GetBoolean());
+        Assert.Equal(texts, model.Texts);
+        Assert.All((await app.Client.GetFromJsonAsync<JsonElement>(url)).GetProperty("concepts").EnumerateArray(),
+            c => Assert.False(string.IsNullOrWhiteSpace(c.GetProperty("summary").GetString())));
+    }
+
+    [Fact]
+    public async Task Two_requests_pay_for_one_look_across_the_map()
+    {
+        var model = new NoSummary(new ScriptedLanguageModel());
+        await using var app = await RunningApp.StartAsync(s => s.AddSingleton<ILanguageModel>(model));
+        string url = await CreateAsync(app, new(Request with { Concept = "elements" }, Whole, []));
+        for (int i = 0; i < 3; i++)
+        {
+            await NextAsync(app, url);
+        }
+
+        model.Hold = new();
+        var first = NextAsync(app, url);
+        await model.Looking.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True((await NextAsync(app, url)).GetProperty("busy").GetBoolean());
+        Assert.True((await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan")).GetProperty("busy").GetBoolean());
+        model.Hold.SetResult();
+        Assert.False((await first).GetProperty("busy").GetBoolean());
+        Assert.Equal(1, model.Looks);
+    }
+
+    /// <summary>Fails what follows a Concept's text when told to, and can hold the look across the map.</summary>
+    private sealed class NoSummary(ScriptedLanguageModel inner) : ILanguageModel
+    {
+        public bool Fails { get; set; }
+        public int Texts { get; private set; }
+        public int Looks { get; private set; }
+        public TaskCompletionSource? Hold { get; set; }
+        public TaskCompletionSource Looking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Name => inner.Name;
+
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
+
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct)
+        {
+            Texts++;
+            return inner.StreamTextAsync(instructions, input, ct);
+        }
+
+        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        {
+            if (input.Contains("Required steps:", StringComparison.Ordinal))
+            {
+                Looks++;
+                Looking.TrySetResult();
+                await (Hold?.Task ?? Task.CompletedTask);
+            }
+
+            return Fails ? throw new LanguageModelException("No summary today.") : await inner.GetJsonAsync(instructions, input, jsonSchema, ct);
+        }
+    }
+
     [Fact]
     public async Task Invalid_scope_does_not_reach_the_model()
     {

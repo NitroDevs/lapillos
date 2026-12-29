@@ -13,8 +13,8 @@ had failed, and nothing could say whether the journey was complete.
   step, as for any writing, and closing the page stops the spending.
 - **A failure is recorded and passed over.** Writing stops at a refusal from the provider, or two failures in a row, since
   the next would most likely fail too.
-- **Complete means checked.** Every agreed item has a finished Section, and a Sequence has each step joined in its
-  direction. Otherwise the gaps are listed.
+- **Complete means checked.** Every agreed item has a finished Section, and a Sequence has each step joined, by a
+  Cross-link in its direction or by a Connection. Otherwise the gaps are listed.
 - **Relationships are found once, over the whole map.** Written Concept by Concept, a model sees only what came before, and
   uses up the Cross-links on the first ones. One call at the end ranks them all, and keeps those with enough value and
   something in the text to rest on. One that needs explaining is proposed as a Concept for the owner to accept.

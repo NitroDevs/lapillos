@@ -196,6 +196,15 @@ test("the same topics are grouped another way, side by side", async ({
     grouping: "By time period",
     inventory: ["Origins", "Applications", "Examples"],
   });
+  // What is removed after regrouping leaves the agreed coverage too, so the plan can still be approved.
+  await dialog.getByRole("button", { name: "Edit topics" }).click();
+  await dialog.getByRole("button", { name: "Remove Examples" }).click();
+  await expect(dialog.getByLabel("Name of Examples")).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Create and write journey" }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Done editing topics" }).click();
   const compare = dialog.getByRole("group", { name: "Groupings to compare" });
   await expect(
     compare.getByRole("button", { name: "By time period" }),

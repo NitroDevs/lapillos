@@ -457,7 +457,17 @@ export function PlanJourney({
                   root={plan.request.concept}
                   map={plan.map}
                   busy={busy}
-                  onChange={(map) => void change(plan.request, map)}
+                  onChange={(map) => {
+                    if (map === plan.map) return;
+                    // Coverage agreed for a regrouping changes with the topics, or what was removed would stay missing.
+                    const { request } = plan;
+                    void change(
+                      request.inventory
+                        ? { ...request, inventory: map.inventory }
+                        : request,
+                      map,
+                    );
+                  }}
                 />
               ) : (
                 <Branches

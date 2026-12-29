@@ -18,9 +18,11 @@ export function hiddenBehind(
 ): Map<string, string> {
   const hidden = new Map<string, string>();
   if (!collapsed.size) return hidden;
+  // With no stones left beyond it, a collapsed one has no button to open it again, so its topics fold as any others do.
+  const sizes = branchSizes(concepts);
   for (const id of Object.keys(concepts))
     for (const up of above(concepts, id))
-      if (collapsed.has(up)) hidden.set(id, up);
+      if (collapsed.has(up) && sizes.has(up)) hidden.set(id, up);
   return hidden;
 }
 

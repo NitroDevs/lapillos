@@ -1203,7 +1203,9 @@ that needs explaining is offered as a Concept of its own, for you to add or leav
 **Progress by Concept** shows what is written, waiting or couldn't be written, and why. One failure doesn't stop the
 rest. Writing stops when the provider refuses, as when it is out of credit, or after two failures in a row. **Try again**
 goes back to what failed, and looks again for the steps of a Sequence not joined yet. The journey is called written only
-once the agreed coverage has finished Sections and a Sequence has every step. Until then the dialog lists what is missing.
+once the agreed coverage has finished Sections, each Concept has its one-line summary, and a Sequence has every step. A
+Connection between two steps joins them, whichever grew from the other. Until then the dialog lists what is missing.
+Exploring a planned Concept from the map counts too.
 
 **Pause at USD** is optional and can be changed while paused. Before each step, the server checks what the Owner has
 already spent on this journey. With a threshold set it also pauses if a previous call has no price. A Concept already

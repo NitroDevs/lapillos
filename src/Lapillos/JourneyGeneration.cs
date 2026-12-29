@@ -28,6 +28,8 @@ public static class JourneyGeneration
 {
     /// <summary>One Concept failing may be its own trouble. Two in a row are likely the provider's.</summary>
     private const int FailuresInARow = 2;
+    /// <summary>How many plans the start page offers to go on with.</summary>
+    private const int MostUnfinished = 5;
 
     public static async Task<IResult> CreateAsync(ApprovedJourney input, CurrentPerson me, SourceRegistry registry,
         SourceAccess access, JourneyWriter writer)
@@ -51,15 +53,38 @@ public static class JourneyGeneration
         return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
     }
 
+    /// <summary>
+    /// The plan, caught up with what happened on the map outside it: the reader may have explored its last Concept by hand,
+    /// or left while one was written.
+    /// </summary>
+    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan)?> CurrentAsync(Guid id, CurrentPerson me, JourneyWriter writer)
+    {
+        var found = await writer.FindPlanAsync(id, me.Id);
+        if (found is not var (journey, plan) || plan.FinishedAt is not null
+            || !(journey.IsFinished(plan.State) || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
+        {
+            return found;
+        }
+
+        // Every change settles the plan too.
+        await writer.ChangePlanAsync(id, me.Id, (_, _) => { });
+        return await writer.FindPlanAsync(id, me.Id);
+    }
+
     public static async Task<IResult> UnfinishedAsync(CurrentPerson me, JourneyWriter writer, LapillosDb db, CancellationToken ct)
     {
         var ids = await db.Plans.Where(p => p.FinishedAt == null)
             .Join(db.Journeys.Where(j => j.OwnerId == me.Id && j.ArchivedAt == null), p => p.JourneyId, j => j.Id, (_, j) => j)
-            .OrderByDescending(j => j.UpdatedAt).Select(j => j.Id).Take(5).ToListAsync(ct);
+            .OrderByDescending(j => j.UpdatedAt).Select(j => j.Id).ToListAsync(ct);
         List<UnfinishedPlan> plans = [];
         foreach (var id in ids)
         {
-            if (await writer.FindPlanAsync(id, me.Id) is var (journey, plan))
+            if (plans.Count == MostUnfinished)
+            {
+                break;
+            }
+
+            if (await CurrentAsync(id, me, writer) is var (journey, plan) && plan.FinishedAt is null)
             {
                 plans.Add(new(id.ToString(), journey.Root.Name,
                     plan.State.Stones.Count(s => journey.StateOf(plan.State, s) == StoneState.Written), plan.State.Stones.Length));
@@ -94,7 +119,7 @@ public static class JourneyGeneration
         string? problem = null;
         if (answer.Accept)
         {
-            problem = await writer.AcceptProposalAsync(id, me.Id, answer.Name) ? null : "The map has changed, so this Concept can’t be added.";
+            problem = await writer.AcceptProposalAsync(id, me.Id, answer.Name) ? null : "The map has changed or has no room left, so this Concept can’t be added.";
         }
         else
         {
@@ -117,7 +142,7 @@ public static class JourneyGeneration
             });
         }
 
-        if (await writer.FindPlanAsync(id, me.Id) is not var (journey, plan))
+        if (await CurrentAsync(id, me, writer) is not var (journey, plan))
         {
             return Results.NotFound();
         }
@@ -132,7 +157,7 @@ public static class JourneyGeneration
 
         if (plan.State.Stones.FirstOrDefault(s => journey.StateOf(plan.State, s) == StoneState.Pending) is { } next)
         {
-            return Answer(await WriteAsync(id, next, plan.State, me, access, writer, db, ct));
+            return Answer(await WriteAsync(id, next, journey.Find(next), plan.State, me, access, writer, db, ct));
         }
 
         // Written by an earlier request that was interrupted, and still going.
@@ -141,48 +166,61 @@ public static class JourneyGeneration
             return Answer(await ViewAsync(id, me, writer, db, null, ct, busy: true));
         }
 
-        string? stopped = plan.State.LinkedAt is null ? await RelateAsync(journey, plan.State, me, writer, model, spending, ct) : null;
+        string? stopped = null;
+        if (plan.State.LinkedAt is null && writer.TryStartRelating(id))
+        {
+            try
+            {
+                // Another request may have finished looking since the plan was read.
+                if (await writer.FindPlanAsync(id, me.Id) is var (now, latest) && latest.State.LinkedAt is null)
+                {
+                    stopped = await RelateAsync(now, latest.State, me, writer, model, spending, ct);
+                }
+            }
+            finally
+            {
+                writer.StopRelating(id);
+            }
+        }
+
         return Answer(await ViewAsync(id, me, writer, db, stopped, ct));
     }
 
-    private static async Task<PlanProgress?> WriteAsync(Guid id, PlanStone stone, PlanState state, CurrentPerson me,
+    private static async Task<PlanProgress?> WriteAsync(Guid id, PlanStone stone, Concept? explored, PlanState state, CurrentPerson me,
         SourceAccess access, JourneyWriter writer, LapillosDb db, CancellationToken ct)
     {
-        var answer = await writer.AskAsync(id, me.Id, stone.Id, RequestKind.Explore, grant: access.For(me), plan: new(state.Detailed));
-        if (answer.Events is null)
-        {
-            // Explored by hand, or begun by another tab, since the plan was read.
-            return await ViewAsync(id, me, writer, db, null, ct, busy: true);
-        }
-
         FailedEvent? failed = null;
-        await foreach (var item in answer.Events.ReadAllAsync(ct))
+        if (explored is { ExploredAt: not null })
         {
-            failed = item as FailedEvent ?? failed;
+            // Only its summary is left.
+            failed = await writer.SummarizePlannedAsync(id, me.Id, explored.Id);
+        }
+        else
+        {
+            var answer = await writer.AskAsync(id, me.Id, stone.Id, RequestKind.Explore, grant: access.For(me), plan: new(state.Detailed));
+            if (answer.Events is null)
+            {
+                // Explored by hand, or begun by another tab, since the plan was read.
+                return await ViewAsync(id, me, writer, db, null, ct, busy: true);
+            }
+
+            await foreach (var item in answer.Events.ReadAllAsync(ct))
+            {
+                failed = item as FailedEvent ?? failed;
+            }
         }
 
         string? stopped = null;
         await writer.ChangePlanAsync(id, me.Id, (journey, plan) =>
         {
             var now = plan.State;
-            if (failed is not null && journey.Find(stone) is not { ExploredAt: not null })
+            if (failed is not null && journey.StateOf(now, stone) != StoneState.Written)
             {
                 now = now with { Failures = [.. now.Failures.Where(f => f.Id != stone.Id), new(stone.Id, failed.Message)] };
                 int at = Array.FindIndex(now.Stones, s => s.Id == stone.Id);
                 bool again = now.Stones.Take(at).TakeLast(FailuresInARow - 1)
                     .Count(s => journey.StateOf(now, s) == StoneState.Failed) == FailuresInARow - 1;
                 stopped = failed.Code is not null || again ? failed.Message : null;
-            }
-
-            // What waited for this one can be joined now.
-            foreach (var link in now.Links.Where(l => l.FromId == stone.Id && journey.Concepts.Find(c => c.Id == l.FromId) is { ExploredAt: not null }))
-            {
-                if (journey.CrossLinks.Count < now.MaxCrossLinks)
-                {
-                    journey.LinkPlanned(stone.Name, link.Label, link.To, DateTime.UtcNow);
-                }
-
-                now = now with { Links = [.. now.Links.Where(l => l != link)] };
             }
 
             plan.State = now;
@@ -228,7 +266,7 @@ public static class JourneyGeneration
     private static async Task<PlanProgress?> ViewAsync(
         Guid id, CurrentPerson me, JourneyWriter writer, LapillosDb db, string? stopped, CancellationToken ct, bool busy = false)
     {
-        if (await writer.FindPlanAsync(id, me.Id) is not var (journey, plan))
+        if (await CurrentAsync(id, me, writer) is not var (journey, plan))
         {
             return null;
         }
@@ -241,6 +279,7 @@ public static class JourneyGeneration
                 journey.StateOf(state, s) == StoneState.Failed ? state.Failures.First(f => f.Id == s.Id).Message : null))],
             journey.Missing(state), journey.Gaps(state), state.Proposals, journey.CrossLinks.Count, state.MaxCrossLinks,
             state.LinkedAt is not null, journey.IsFinished(state), state.Detailed, state.StopAt,
-            await SpentAsync(db, id, me.Id, ct), stopped, busy);
+            await SpentAsync(db, id, me.Id, ct), stopped,
+            busy || writer.IsRelating(id) || state.Stones.Any(s => journey.StateOf(state, s) == StoneState.Writing));
     }
 }
