@@ -1522,6 +1522,8 @@ export interface PlanSetup {
   picture?: PictureUpload;
   /** Coverage agreed already, to group another way. */
   inventory?: string[];
+  /** What the plan must cover at least. */
+  mustInclude?: string[];
 }
 
 /** What a plan needs, beside its limits. */

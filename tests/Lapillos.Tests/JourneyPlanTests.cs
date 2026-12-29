@@ -422,6 +422,32 @@ public class JourneyPlanTests
     }
 
     [Fact]
+    public async Task What_the_reader_requires_is_missing_until_the_plan_has_it()
+    {
+        await using var app = await RunningApp.StartAsync();
+        // The scripted plan has Origins, Applications and Examples, whatever it is asked.
+        async Task<JsonElement> PlanAsync(params string[] wanted)
+        {
+            var response = await app.Client.PostAsJsonAsync("/api/journeys/plan", Request with { MustInclude = wanted });
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var plan = await PlanAsync("Uses", "origins", "uses", "elements");
+        Assert.Equal(["Uses"], plan.GetProperty("preview").GetProperty("missing").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["Origins", "Applications", "Examples", "Uses"],
+            plan.GetProperty("map").GetProperty("inventory").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(0, plan.GetProperty("preview").GetProperty("conflicts").GetArrayLength());
+        Assert.Equal(0, (await PlanAsync("Examples")).GetProperty("preview").GetProperty("missing").GetArrayLength());
+
+        foreach (string[] wrong in new string[][] { [], [""], [new('a', 61)] })
+        {
+            var refused = await app.Client.PostAsJsonAsync("/api/journeys/plan", Request with { MustInclude = wrong });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task What_is_explored_by_hand_finishes_the_plan_and_draws_the_accepted_Cross_link()
     {
         await using var app = await RunningApp.StartAsync();

@@ -132,6 +132,77 @@ test("write the approved map, pause and resume from saved Concepts", async ({
   );
 });
 
+test("a topic the reader requires is missing until the plan has it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare types of glass");
+  const preview = page.getByRole("button", { name: "Preview plan" });
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Glass" });
+  await expect(
+    dialog.getByText(/nothing has checked that none is missing/),
+  ).toBeVisible();
+  await dialog.getByText("Edit settings").click();
+  await page.getByLabel("Must include").fill("Origins\n\n Safety glass ");
+  await preview.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Missing from the map: Safety glass",
+  );
+  await expect(dialog.getByText(/nothing has checked/)).toHaveCount(0);
+  // Added by hand, it is covered.
+  await dialog.getByRole("button", { name: "Edit topics" }).click();
+  await dialog.getByLabel("New topic", { exact: true }).fill("Safety glass");
+  await dialog.getByRole("button", { name: "Add topic" }).click();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Create and write journey" }),
+  ).toBeEnabled();
+});
+
+test("a Concept written without its Source can be written again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare types of glass");
+  // As if Wikipedia had been slow for one Concept, until it is written again.
+  let slow = true;
+  await page.route(/\/plan(\/next)?$/, async (route) => {
+    if (route.request().url().endsWith("/api/journeys/plan"))
+      return route.continue();
+    // The browser says that the app's own page asks, which is lost when the test asks for it.
+    const headers = {
+      ...route.request().headers(),
+      "sec-fetch-site": "same-origin",
+    };
+    const response = await route.fetch({ headers });
+    const progress = await response.json();
+    for (const c of progress.concepts)
+      if (slow && c.name === "Origins" && c.state === "Written")
+        c.without = [{ sourceId: "wikipedia", use: "TooSlow" }];
+    await route.fulfill({ response, json: progress });
+  });
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await page.getByRole("button", { name: "Create and write journey" }).click();
+  await expect(page.getByText("Journey written")).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(page.getByText("took too long to answer")).toBeVisible();
+  slow = false;
+  const refreshed = page.waitForResponse((r) => r.url().endsWith("/refresh"));
+  await page.getByRole("button", { name: "Write Origins again" }).click();
+  expect((await refreshed).ok()).toBeTruthy();
+  await expect(page.getByText("took too long to answer")).toHaveCount(0);
+});
+
 test("edit the topics, raise a limit and compare groupings before approving", async ({
   page,
 }) => {
