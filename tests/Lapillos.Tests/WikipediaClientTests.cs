@@ -337,6 +337,43 @@ public class WikipediaClientTests
     }
 
     [Fact]
+    public async Task A_search_that_takes_too_long_is_sent_once_more()
+    {
+        var wikipedia = new Answers(Search, Article(PlanetArticle)) { Lost = 1 };
+
+        var found = await Hasty(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None);
+
+        Assert.Null(found.Failure);
+        Assert.Equal("Mercury (planet)", found.Passages[0].Title);
+        Assert.Equal(3, wikipedia.Asked.Count);
+        Assert.Equal(wikipedia.Asked[0], wikipedia.Asked[1]);
+    }
+
+    [Fact]
+    public async Task A_search_that_never_answers_is_sent_twice_and_no_more()
+    {
+        var wikipedia = new Answers(Search) { Lost = 9 };
+
+        Assert.Equal(SourceUse.TooSlow, (await Hasty(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None)).Failure);
+        Assert.Equal(2, wikipedia.Asked.Count);
+    }
+
+    [Fact]
+    public async Task Waiting_for_another_request_does_not_count_against_a_search()
+    {
+        // The second search waits its turn for longer than one try may take.
+        var wikipedia = new Answers(Search, Article(PlanetArticle)) { Delay = TimeSpan.FromMilliseconds(250) };
+        var client = new WikipediaClient(Contact, NullLogger<WikipediaClient>.Instance, wikipedia, searchTry: TimeSpan.FromMilliseconds(400));
+
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.FindAsync("Mercury", null, null, CancellationToken.None)));
+
+        Assert.Equal(6, wikipedia.Asked.Count);
+    }
+
+    private static WikipediaClient Hasty(HttpMessageHandler wikipedia) =>
+        new(Contact, NullLogger<WikipediaClient>.Instance, wikipedia, searchTry: TimeSpan.FromMilliseconds(100));
+
+    [Fact]
     public async Task Without_the_article_the_introductions_are_used()
     {
         var found = await Client(new Answers((HttpStatusCode.OK, Search), (HttpStatusCode.ServiceUnavailable, "")))
@@ -470,6 +507,8 @@ public class WikipediaClientTests
         public int MostAtOnce { get; private set; }
         public TimeSpan Delay { get; init; }
         public Uri? Location { get; init; }
+        /// <summary>How many of the first requests are never answered.</summary>
+        public int Lost { get; init; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -478,7 +517,7 @@ public class WikipediaClientTests
             {
                 Asked.Add(request.RequestUri!);
                 UserAgents.Add(request.Headers.UserAgent.ToString());
-                await Task.Delay(Delay, ct);
+                await Task.Delay(Asked.Count <= Lost ? Timeout.InfiniteTimeSpan : Delay, ct);
                 var (status, body) = replies[Math.Min(_next++, replies.Length - 1)];
                 var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
                 if (Location is not null)
