@@ -64,8 +64,13 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private const int PassageLength = 1_000;
     /// <summary>How much of each article is offered to whoever chooses: enough to say what it is about.</summary>
     private const int MaxOpening = 400;
-    /// <summary>How long both searches may take together, however long there is in all.</summary>
-    private static readonly TimeSpan SearchWait = TimeSpan.FromSeconds(3);
+    /// <summary>How long both searches may take together, tries and waiting for their turn included.</summary>
+    internal static readonly TimeSpan SearchWait = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// How long one search may take once it is sent, before it is sent once more. Most answer in under a second, and one that
+    /// doesn't is likelier to have been lost than to be nearly done.
+    /// </summary>
+    private static readonly TimeSpan SearchTry = TimeSpan.FromSeconds(1.5);
     /// <summary>
     /// How long to wait before asking again when Wikipedia is too busy, which it often says of one search and not the next.
     /// Short, as a Source has only a few seconds in all.
@@ -111,11 +116,16 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private readonly ILogger<WikipediaClient> _log;
     private readonly SemaphoreSlim oneAtATime = new(1);
     private readonly RequestWindow? wikimedia;
+    private readonly TimeSpan _searchTry;
 
     /// <param name="contact">A web page or address where Wikimedia can reach whoever runs this app.</param>
     /// <param name="wikimedia">What Wikimedia's sites may be asked in all, shared with Wikidata's client.</param>
-    public WikipediaClient(string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null, RequestWindow? wikimedia = null)
+    /// <param name="searchTry">How long one search may take before it is sent once more: for tests.</param>
+    public WikipediaClient(
+        string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null, RequestWindow? wikimedia = null,
+        TimeSpan? searchTry = null)
     {
+        _searchTry = searchTry ?? SearchTry;
         this.wikimedia = wikimedia;
         _log = log;
         http = new HttpClient(handler ?? new SocketsHttpHandler
@@ -527,7 +537,7 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             ["exlimit"] = "6",
             ["ppprop"] = "disambiguation",
             ["redirects"] = "1",
-        }, ct);
+        }, ct, _searchTry);
         return [.. PagesIn(json).Where(p => !string.IsNullOrWhiteSpace(p.Extract)).OrderBy(p => p.Index)];
     }
 
@@ -547,7 +557,8 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             : page;
     }
 
-    private async Task<JsonElement> GetAsync(Dictionary<string, string> parameters, CancellationToken ct)
+    /// <param name="each">How long one try may take, after which it is made once more. Without it, only the token limits it.</param>
+    private async Task<JsonElement> GetAsync(Dictionary<string, string> parameters, CancellationToken ct, TimeSpan? each = null)
     {
         parameters["action"] = "query";
         parameters["format"] = "json";
@@ -557,22 +568,34 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         {
             try
             {
-                return await AskAsync(query, ct);
+                return await AskAsync(query, each, ct);
             }
             catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.ServiceUnavailable)
             {
                 await Task.Delay(wait, ct);
             }
+            catch (OperationCanceledException) when (each is not null && !ct.IsCancellationRequested)
+            {
+                break;
+            }
         }
 
-        return await AskAsync(query, ct);
+        return await AskAsync(query, each, ct);
     }
 
-    private async Task<JsonElement> AskAsync(string query, CancellationToken ct)
+    private async Task<JsonElement> AskAsync(string query, TimeSpan? limit, CancellationToken asked)
     {
-        await oneAtATime.WaitAsync(ct);
+        await oneAtATime.WaitAsync(asked);
         try
         {
+            // Counted from here, so that waiting for another request to finish doesn't use it up.
+            using var trying = CancellationTokenSource.CreateLinkedTokenSource(asked);
+            if (limit is { } most)
+            {
+                trying.CancelAfter(most);
+            }
+
+            var ct = trying.Token;
             if (wikimedia?.TryTake() == false)
             {
                 throw new HttpRequestException(

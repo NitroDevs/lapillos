@@ -1177,6 +1177,10 @@ Cross-links have a separate limit. A limit left at **Recommended** is for the mo
 set is kept: a plan that can't fit it says what it needs, and **Use the limits this plan needs** raises them. The limits
 are ceilings, so a small subject gets a small map.
 
+**Must include** takes topics the plan has to cover, one on each line. The model can add others, and the preview names any of
+yours it left out. The names must match, so "Topology" doesn't count as "General topology". Without a list, only the model
+has judged whether the coverage is complete, and it can miss whole areas.
+
 Review the topic tree and open the explanations for grouping, writing suggestions and limitations. Where the subject has
 an established list, the plan names it, with how many items it has beside how many the plan covers. Planning uses the model
 alone, which names that list from memory and can miss items, so check it.
@@ -1201,7 +1205,8 @@ adds Cross-links that say something the map doesn't, the most useful first, with
 that would only say that two Concepts differ or are alike is left out. A relationship
 that needs explaining is offered as a Concept of its own, for you to add or leave out.
 
-**Progress by Concept** shows what is written, waiting or couldn't be written, and why. One failure doesn't stop the
+**Progress by Concept** shows what is written, waiting or couldn't be written, and why. A Concept whose Source didn't
+answer is written without it and counts as written. It is marked there, with a button to write it again. One failure doesn't stop the
 rest. Writing stops when the provider refuses, as when it is out of credit, or after two failures in a row. **Try again**
 goes back to what failed, and looks again for the steps of a Sequence not joined yet. The journey is called written only
 once the agreed coverage has finished Sections, each Concept has its one-line summary, and a Sequence has every step. A

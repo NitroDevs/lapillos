@@ -1522,6 +1522,8 @@ export interface PlanSetup {
   picture?: PictureUpload;
   /** Coverage agreed already, to group another way. */
   inventory?: string[];
+  /** What the plan must cover at least. */
+  mustInclude?: string[];
 }
 
 /** What a plan needs, beside its limits. */
@@ -1603,6 +1605,8 @@ export interface PlanProgress {
     name: string;
     state: "Pending" | "Writing" | "Failed" | "Written" | "Gone";
     problem: string | null;
+    /** Sources that didn't answer when it was written. */
+    without: { sourceId: string; use: SourceUse }[];
   }[];
   /** Agreed coverage with no finished Section. */
   missing: string[];

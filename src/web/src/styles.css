@@ -6439,7 +6439,7 @@ i.key-line.tree-cross {
   accent-color: var(--link);
   cursor: pointer;
 }
-.plan-journey :is(input:not([type="range"]), select) {
+.plan-journey :is(input:not([type="range"]), select, textarea) {
   min-width: 0;
   padding: 9px;
   border: 1px solid var(--edge);
@@ -6447,6 +6447,14 @@ i.key-line.tree-cross {
   color: var(--ink);
   border-radius: 8px;
   font: inherit;
+}
+/* A list may be long, and the limits below it go two by two. */
+.plan-journey .must-include {
+  grid-column: 1 / -1;
+  align-content: start;
+}
+.plan-journey .must-include textarea {
+  resize: vertical;
 }
 .plan-journey form p,
 .plan-journey li {

@@ -43,7 +43,8 @@ public sealed class JourneyPlan(Guid journeyId, PlanState state)
 
 public enum StoneState { Pending, Writing, Failed, Written, Gone }
 
-public sealed record PlanStoneView(string? Id, string Name, StoneState State, string? Problem = null);
+/// <param name="Without">The Sources that didn't answer when its text was written, and why. It counts as written all the same.</param>
+public sealed record PlanStoneView(string? Id, string Name, StoneState State, string? Problem = null, SectionSource[]? Without = null);
 
 /// <summary>A step of a Sequence that nothing on the map shows, or that is joined the wrong way round.</summary>
 public sealed record PlanGap(string From, string To);
@@ -77,6 +78,11 @@ public static class PlanProgressRules
             { ExploredAt: not null, Summary.Length: > 0 } => StoneState.Written,
             _ => plan.Failures.Any(f => f.Id == stone.Id) ? StoneState.Failed : StoneState.Pending,
         };
+
+    /// <summary>The Sources a Concept's text should have been written from, but that didn't answer.</summary>
+    public static SectionSource[] Without(this Concept concept) =>
+        [.. concept.Sections.SelectMany(s => s.Sources)
+            .Where(s => s.Use is SourceUse.Unreachable or SourceUse.TooSlow or SourceUse.Limited).DistinctBy(s => s.SourceId)];
 
     /// <summary>What was agreed and has no finished text, by the map as it is, not by what was meant to be written.</summary>
     public static string[] Missing(this KnowledgeJourney journey, PlanState plan) =>

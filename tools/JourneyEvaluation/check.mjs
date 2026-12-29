@@ -11,8 +11,9 @@ const plain = (name) =>
     .replace(/['’]s\b/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+/** Without brackets, words that don't matter, or the number of a numbered name, such as "3. Thomas Jefferson". */
 const bare = (name, ignore) =>
-  plain(name.replace(/\([^)]*\)/g, " "))
+  plain(name.replace(/^\d+\.\s+/, "").replace(/\([^)]*\)/g, " "))
     .split(" ")
     .filter((w) => !ignore.includes(w))
     .join(" ");

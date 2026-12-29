@@ -195,6 +195,35 @@ public class JourneyPlanTests
     }
 
     [Fact]
+    public async Task A_Concept_written_without_its_Source_says_so_until_it_is_written_again()
+    {
+        await using var app = await RunningApp.StartAsync("--Wikipedia:Scripted", "true");
+        string url = await CreateAsync(app, new(Request with { Concept = "elements" }, Whole, ["wikipedia"]));
+        await FinishAsync(app, url);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var section = (await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Sections).SingleAsync())
+                .Concepts.Single(c => c.Name == "Lithium").Sections.Single();
+            section.Sources.Single(s => s.SourceId == "wikipedia").Use = SourceUse.TooSlow;
+            await db.SaveChangesAsync();
+        }
+
+        var progress = await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan");
+        var lithium = progress.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("without").GetArrayLength() > 0);
+        Assert.Equal(("Lithium", "Written"), (lithium.GetProperty("name").GetString(), lithium.GetProperty("state").GetString()));
+        Assert.Equal("TooSlow", lithium.GetProperty("without")[0].GetProperty("use").GetString());
+        // Wikipedia being down doesn't hold the journey open.
+        Assert.True(progress.GetProperty("finished").GetBoolean());
+
+        var again = await app.Client.PostAsync($"{url}/concepts/{lithium.GetProperty("id").GetString()}/refresh", null);
+        again.EnsureSuccessStatusCode();
+        await again.Content.ReadAsStringAsync();
+        progress = await app.Client.GetFromJsonAsync<JsonElement>($"{url}/plan");
+        Assert.All(progress.GetProperty("concepts").EnumerateArray(), c => Assert.Equal(0, c.GetProperty("without").GetArrayLength()));
+    }
+
+    [Fact]
     public async Task A_sequence_is_joined_step_by_step_and_a_proposal_waits_for_the_reader()
     {
         await using var app = await RunningApp.StartAsync();
@@ -390,6 +419,32 @@ public class JourneyPlanTests
         var plan = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(agreed, plan.GetProperty("map").GetProperty("inventory").EnumerateArray().Select(n => n.GetString()));
         Assert.Equal("Uses", Assert.Single(plan.GetProperty("preview").GetProperty("missing").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task What_the_reader_requires_is_missing_until_the_plan_has_it()
+    {
+        await using var app = await RunningApp.StartAsync();
+        // The scripted plan has Origins, Applications and Examples, whatever it is asked.
+        async Task<JsonElement> PlanAsync(params string[] wanted)
+        {
+            var response = await app.Client.PostAsJsonAsync("/api/journeys/plan", Request with { MustInclude = wanted });
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var plan = await PlanAsync("Uses", "origins", "uses", "elements");
+        Assert.Equal(["Uses"], plan.GetProperty("preview").GetProperty("missing").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["Origins", "Applications", "Examples", "Uses"],
+            plan.GetProperty("map").GetProperty("inventory").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(0, plan.GetProperty("preview").GetProperty("conflicts").GetArrayLength());
+        Assert.Equal(0, (await PlanAsync("Examples")).GetProperty("preview").GetProperty("missing").GetArrayLength());
+
+        foreach (string[] wrong in new string[][] { [], [""], [new('a', 61)] })
+        {
+            var refused = await app.Client.PostAsJsonAsync("/api/journeys/plan", Request with { MustInclude = wrong });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
     }
 
     [Fact]

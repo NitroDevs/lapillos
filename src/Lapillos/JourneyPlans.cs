@@ -11,6 +11,12 @@ public record PlanRequest(string Concept, string Goal, string Approach = "Automa
     /// Empty to let the model say what belongs.
     /// </summary>
     public string[]? Inventory { get; init; }
+
+    /// <summary>
+    /// What the reader wants covered at least, by name. The model may add to it. What it leaves out is put into the plan's
+    /// inventory, so that it shows as missing.
+    /// </summary>
+    public string[]? MustInclude { get; init; }
 }
 
 public record PlannedConcept(string Name, string Parent, string Why);
@@ -47,6 +53,9 @@ public static class JourneyPlans
         reference names an established list the inventory follows, such as a standard or an official record, with its
         number of items in referenceCount, or is empty with 0. When inventory is supplied, it is agreed: return exactly
         those names in that order, and group them.
+        When mustInclude is supplied, the reader requires each of those, and may not know what else belongs. Put every one
+        in inventory and on the map as a Concept of its own, by exactly that name: never merge two, rename one or leave
+        one out. Then add what else the coverage needs.
         Limits are ceilings. One that is null is yours to recommend: choose what the Goal and coverage need, at most
         200 Concepts. Give all four in limits with the reason. Keep to any that are supplied. Count the start at depth zero and include it and meaningful groups in maxConcepts.
         When the coverage can't fit the supplied limits, still return the best complete tree.
@@ -95,12 +104,14 @@ public static class JourneyPlans
             || (request.Grouping is { } grouping && !MapLimits.Fits(grouping, MapLimits.Goal))
             || request.MaxConcepts is < 2 or > 200 || request.MaxDepth is < 1 or > 199
             || request.MaxWidth is < 1 or > 199 || request.MaxCrossLinks is < 0 or > 200
-            || (request.Inventory is { } agreed && (agreed.Length is 0 or > 200 || agreed.Any(n => !Valid(n, MapLimits.Name)))))
+            || !Names(request.Inventory) || !Names(request.MustInclude))
         {
             return null;
         }
 
         return request with { Concept = name, Goal = goal, Grouping = string.IsNullOrWhiteSpace(request.Grouping) ? null : request.Grouping.Trim() };
+
+        static bool Names(string[]? list) => list is null || (list.Length is > 0 and <= 200 && list.All(n => Valid(n, MapLimits.Name)));
     }
 
     public static async Task<IResult> PreviewAsync(PlanRequest input, CurrentPerson me, ILanguageModel model,
@@ -114,7 +125,7 @@ public static class JourneyPlans
         var setup = input with { Picture = null, Concept = picture is not null && string.IsNullOrWhiteSpace(input.Concept) ? "Untitled picture" : input.Concept };
         if (Normalize(setup) is not { } request)
         {
-            return Results.BadRequest(new { message = "Check the starting Concept, Goal, grouping and limits." });
+            return Results.BadRequest(new { message = "Check the starting Concept, Goal, grouping, limits and topics to include. A topic has at most 60 characters." });
         }
         ConcurrentQueue<ModelUsage> calls = [];
         try
@@ -138,6 +149,15 @@ public static class JourneyPlans
             {
                 // What the reader agreed holds, in its order, whatever the model lists. An item it left off the map is missing.
                 map = map with { Inventory = agreed };
+            }
+            else if (map?.Inventory is { } listed && request.MustInclude is { } wanted)
+            {
+                // The start covers itself.
+                map = map with
+                {
+                    Inventory = [.. listed, .. wanted.DistinctBy(Concept.KeyOf)
+                        .ExceptBy(listed.OfType<string>().Append(request.Concept).Select(Concept.KeyOf), Concept.KeyOf)],
+                };
             }
             if (map is not null && Settle(request, map) is var settled && Check(settled, map) is { } preview)
             {

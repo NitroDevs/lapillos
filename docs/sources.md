@@ -73,8 +73,9 @@ Select a number to see the part of the passage closest to the sentence. That par
 browser, so it can miss: the whole passage is under Sources, below the text, with every article cited, its address, and
 a link to it as it was read. The last line says what was really used.
 
-When Wikipedia says it is too busy, it is asked up to twice more, within a second. If its searches have not
-answered within 3 seconds, the text is written from the model alone. The last line then says why:
+When Wikipedia says it is too busy, it is asked up to twice more, within a second. A search that has not answered 1.5
+seconds after it was sent is sent once more. If the searches have not answered within 5 seconds in all, the text is written
+from the model alone. The last line then says why:
 it took too long, couldn't be reached, or asked the app to slow down. The server's log has the details. Wikipedia is
 asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It also asks clients to say who they are:
 the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,

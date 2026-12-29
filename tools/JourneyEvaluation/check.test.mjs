@@ -64,6 +64,9 @@ test("names a model is likely to give are known, and only those", () => {
   assert.deepEqual(known("presidency", "Presidency of Grover Cleveland (1893–1897)"), ["Grover Cleveland, second presidency"]);
   assert.deepEqual(known("presidency", "Donald Trump's first presidency"), ["Donald Trump, first presidency"]);
   assert.deepEqual(known("presidency", "Grover Cleveland"), []);
+  assert.deepEqual(known("presidency", "3. Thomas Jefferson"), ["Thomas Jefferson"]);
+  assert.deepEqual(known("presidency", "24. Grover Cleveland"), ["Grover Cleveland, second presidency"]);
+  assert.deepEqual(known("presidency", "45. Donald Trump"), ["Donald Trump, first presidency"]);
   assert.deepEqual(known("presidency", "John Adams’s presidency"), ["John Adams"]);
   assert.deepEqual(known("presidency", "Impeachment of Andrew Johnson"), []);
   assert.deepEqual(known("colonies", "Province of Massachusetts Bay"), ["Massachusetts"]);

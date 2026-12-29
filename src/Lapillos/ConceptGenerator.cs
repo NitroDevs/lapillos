@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,9 +12,10 @@ namespace Lapillos;
 /// <param name="wait">How long to wait for each Source before writing without it. Each Source's own wait when empty.</param>
 /// <param name="log">Told, for each Section written, what each Source offered and which of it the text cites.</param>
 /// <param name="pages">Reads the pages readers gave. None are read without it.</param>
+/// <param name="time">Tells the model today's date, which it can't know. The system's clock when empty.</param>
 public partial class ConceptGenerator(
     ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null, ILogger<ConceptGenerator>? log = null,
-    GivenPages? pages = null)
+    GivenPages? pages = null, TimeProvider? time = null)
 {
     /// <summary>With Wikipedia, and with the reader's Zotero library when one is given: for tests.</summary>
     public ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSpan? waitForWikipedia = null, IZotero? zotero = null)
@@ -38,6 +40,11 @@ public partial class ConceptGenerator(
         Write clear, specific, accurate prose that rewards close reading. Prefer concrete facts, mechanisms and
         examples over generalities. Say so where something is uncertain or disputed. Never invent facts.
 
+        The task says what today's date is. What you know yourself may be older than that. Where something may have changed
+        since, such as who holds an office, a court case, a law in force, a record or a price, tell how it stands now only
+        from numbered passages. Where they don't settle it, say as of when what you write was so, or leave it out. Never
+        write that something is undecided, or hasn't happened yet, on what you know alone.
+
         Format as markdown. Use bold or italics sparingly. Use a short list or a small table only where it
         explains better than prose. Do not use images, links, HTML or LaTeX; write formulas in plain Unicode. Cite
         only numbered passages that the task gives you, and only as it says; otherwise add no citations or
@@ -55,7 +62,8 @@ public partial class ConceptGenerator(
         comparison or a detail, a sentence of its own without a number. Write in your own words: do not copy the
         passages' phrasing. Where a passage and what you know
         disagree, give both and cite the passage; prefer the passage for dates, figures and recent events. If the
-        passages are about something else, ignore them and cite nothing.
+        passages are about something else, ignore them and cite nothing. Where a passage tells of a later change to what
+        you describe, such as a ruling, a result or a successor, tell of that change too.
         """;
 
     private const string ConnectingRules = """
@@ -224,7 +232,7 @@ public partial class ConceptGenerator(
             // not waited for until the text is whole.
             var withMedia = first ? findings.FirstOrDefault(f => f.Source is IMediaSource && f.Finding.Passages.Count > 0) : default;
             var mediaLookup = withMedia.Source is IMediaSource other ? other.MediaAsync(withMedia.Finding, ct) : null;
-            await foreach (string chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
+            await foreach (string chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages, time ?? TimeProvider.System), ct))
             {
                 if (lookup is not null)
                 {
@@ -584,8 +592,8 @@ public partial class ConceptGenerator(
         return (passages, CitingTask(passages));
     }
 
-    private static string WritingTask(ConceptRequest request, IReadOnlyList<Passage> passages) =>
-        WritingTask(request) + CitingTask(passages);
+    private static string WritingTask(ConceptRequest request, IReadOnlyList<Passage> passages, TimeProvider time) =>
+        $"{WritingTask(request)}\n\nToday is {time.GetUtcNow().ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}.{CitingTask(passages)}";
 
     private static string CitingTask(IReadOnlyList<Passage> passages) =>
         passages.Count == 0 ? "" : $"""

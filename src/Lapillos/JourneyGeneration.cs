@@ -276,7 +276,8 @@ public static class JourneyGeneration
             id.ToString(), journey.Root.Name,
             [.. state.Stones.Select(s => new PlanStoneView(
                 journey.Find(s) is { } c ? View.Id(c) : null, s.Name, journey.StateOf(state, s),
-                journey.StateOf(state, s) == StoneState.Failed ? state.Failures.First(f => f.Id == s.Id).Message : null))],
+                journey.StateOf(state, s) == StoneState.Failed ? state.Failures.First(f => f.Id == s.Id).Message : null,
+                journey.StateOf(state, s) == StoneState.Written ? journey.Find(s)!.Without() : []))],
             journey.Missing(state), journey.Gaps(state), state.Proposals, journey.CrossLinks.Count, state.MaxCrossLinks,
             state.LinkedAt is not null, journey.IsFinished(state), state.Detailed, state.StopAt,
             await SpentAsync(db, id, me.Id, ct), stopped,

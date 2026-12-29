@@ -122,7 +122,17 @@ export function PlanJourney({
     const data = new FormData(event.currentTarget);
     const approach = data.get("approach");
     const grouping = data.get("grouping");
-    if (typeof approach !== "string" || typeof grouping !== "string") return;
+    const topics = data.get("mustInclude");
+    if (
+      typeof approach !== "string" ||
+      typeof grouping !== "string" ||
+      typeof topics !== "string"
+    )
+      return;
+    const mustInclude = topics
+      .split("\n")
+      .map((t) => t.trim())
+      .filter(Boolean);
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
@@ -137,6 +147,7 @@ export function PlanJourney({
           goal,
           approach,
           ...(grouping.trim() && { grouping: grouping.trim() }),
+          ...(mustInclude.length > 0 && { mustInclude }),
           ...own,
         },
         request.signal,
@@ -219,6 +230,8 @@ export function PlanJourney({
           approach: plan.map.approach,
           grouping: by,
           inventory: plan.map.inventory,
+          // It is in the inventory, unless the reader has since removed it.
+          mustInclude: undefined,
         },
         request.signal,
       );
@@ -278,6 +291,19 @@ export function PlanJourney({
                 maxLength={300}
                 placeholder="For example, by time period"
               />
+            </label>
+            <label className="must-include">
+              Must include (optional)
+              <textarea
+                name="mustInclude"
+                rows={4}
+                aria-describedby="must-include-help"
+                placeholder="One topic on each line"
+              />
+              <small id="must-include-help">
+                The model can add others. The preview says if one of these is
+                missing.
+              </small>
             </label>
             {limits.map((limit) => (
               <PlanLimit
@@ -424,6 +450,14 @@ export function PlanJourney({
               <p>
                 <strong>{plan.map.approach}</strong> · {plan.map.grouping}
               </p>
+              {/* A regrouping has the first plan's coverage, so the first says who chose it. */}
+              {!plans[0].request.mustInclude && (
+                <p>
+                  The model chose these topics from memory, and nothing has
+                  checked that none is missing. To be sure of some, list them
+                  under Must include and plan again.
+                </p>
+              )}
               {plan.map.reference && (
                 <p>
                   Coverage follows {plan.map.reference}
