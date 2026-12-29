@@ -21,14 +21,27 @@ public sealed class Upgrade40To41Tests : IDisposable
     }
 
     [Fact]
-    public async Task A_version_40_database_comes_up_to_41_with_no_plans()
+    public async Task A_version_40_database_comes_up_to_41_with_no_plans_or_paraphrases()
     {
         TestDatabases.Build(40, path);
+        await using (var before = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await before.OpenAsync();
+            await using var add = before.CreateCommand();
+            add.CommandText = """
+                INSERT INTO "Passages" ("SectionId", "Number", "Title", "Text", "RetrievedAt", "SourceId", "Presentation", "Visibility")
+                SELECT "Id", 99, 'Lava', 'Molten rock.', '2026-12-01 00:00:00', 'wikipedia', 'Prose', 'Public' FROM "Sections" LIMIT 1
+                """;
+            Assert.Equal(1, await add.ExecuteNonQueryAsync());
+        }
+
         await DatabaseUpgrades.BuiltIn.RunAsync(path, 40, _ => { }, default);
 
         await using var db = Open();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Empty(await db.Plans.ToListAsync());
+        Assert.True(await db.Set<Passage>().AnyAsync());
+        Assert.False(await db.Set<Passage>().AnyAsync(p => p.Paraphrased));
     }
 
     [Fact]

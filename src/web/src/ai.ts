@@ -174,6 +174,8 @@ export interface PassageView {
   assetId?: string;
   /** The page of that PDF it is on, from 1. */
   page?: number;
+  /** Its text is an agent's own words for what the item says, not an excerpt. */
+  paraphrased?: boolean;
 }
 
 /** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */

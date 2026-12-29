@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261229013050_Version41")]
-partial class _20261229013050_Version41
+[Migration("20261229015108_Version41")]
+partial class _20261229015108_Version41
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -890,6 +890,9 @@ partial class _20261229013050_Version41
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Number")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Paraphrased")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Presentation")

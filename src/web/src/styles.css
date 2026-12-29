@@ -2144,7 +2144,8 @@ span.mark.filled {
 .note cite {
   color: #f1f3ee;
 }
-.note q {
+.note q,
+.note .paraphrase {
   display: block;
   margin: 6px 0 12px;
   font: 400 17px / 1.5 var(--serif);

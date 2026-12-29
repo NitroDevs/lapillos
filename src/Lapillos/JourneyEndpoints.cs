@@ -94,6 +94,9 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// The tray: Loose topics no Concept points at yet, oldest first. Empty for a Person who may only read the journey.
 /// </param>
 /// <param name="Bridges">Every Bridge on the map, oldest first.</param>
+/// <param name="LinksLeftOut">
+/// Only in the answer to an import: the Passages whose link was left out, as it isn't one this server may show, and why.
+/// </param>
 /// <param name="AssetsLeftOut">
 /// In the answer to an import only: the titles of the images and PDFs left out, as their files were already missing where
 /// the journey was exported. Empty when none was.
@@ -107,6 +110,7 @@ public record JourneyView(
     DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null,
     IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssetsLeftOut = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProblemAt>? LinksLeftOut = null,
     bool Listed = false);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
@@ -176,6 +180,7 @@ public record TopicView(string Id, string Name);
 /// every other, and where its text is kept back.
 /// </param>
 /// <param name="Page">The page of that PDF it is on, from 1, as a PDF viewer counts them.</param>
+/// <param name="Paraphrased">Its text is an agent's own words for what the item says, not an excerpt.</param>
 public record PassageView(
     int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
     string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
@@ -183,7 +188,8 @@ public record PassageView(
     string? Locator = null, bool TextKeptBack = false,
     [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AssetId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Page = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Page = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Paraphrased = false);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -352,7 +358,7 @@ public static class View
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
             SourceCatalog.Find(p.SourceId)?.Licence(p), SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
             p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility,
-            AssetId: SuppliedDocuments.AssetOf(p), Page: SuppliedDocuments.PageOf(p));
+            AssetId: SuppliedDocuments.AssetOf(p), Page: SuppliedDocuments.PageOf(p), Paraphrased: p.Paraphrased);
     }
 
     /// <summary>

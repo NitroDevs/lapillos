@@ -254,6 +254,9 @@ public sealed record JourneyExport(
     /// <c>personal</c> keeps its text off a public link. Not before version 27: a file without it reads as <c>public</c>.
     /// A Passage from a personal Source is kept back whatever this says.
     /// </param>
+    /// <param name="Paraphrased">
+    /// True when its text is an agent's own words for what the item says, not an excerpt. Not before version 41.
+    /// </param>
     public record PassagePart(
         int Number, string Source, string Title, string? Heading, string Text, DateTime RetrievedAt,
         string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
@@ -264,7 +267,8 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Licence = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CitationKey = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
-        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null)
+        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Paraphrased = false)
     {
         /// <summary>With the same links the browser is given.</summary>
         /// <param name="keepText">
@@ -287,7 +291,7 @@ public sealed record JourneyExport(
                 p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
                 p.Handle, p.Presentation, shown.Link, keptBack,
                 ArticleUrl: wikipedia ? shown.ArticleUrl : null, RevisionUrl: shown.RevisionUrl, Licence: shown.Licence,
-                Visibility: p.Visibility);
+                Visibility: p.Visibility, Paraphrased: p.Paraphrased);
         }
     }
 

@@ -22,6 +22,15 @@ test("a branch counts the stones beyond it, not topics nobody explored", () => {
   });
 });
 
+test("what is hidden goes behind the outermost collapsed stone", () => {
+  assert.equal(hiddenBehind(map, new Set()).size, 0);
+  assert.deepEqual(Object.fromEntries(hiddenBehind(map, new Set(["b", "a"]))), {
+    b: "a",
+    c: "a",
+    topic: "a",
+  });
+});
+
 test("revealing a Concept opens every branch above it and no other", () => {
   const collapsed = new Set(["a", "b", "d"]);
   assert.deepEqual([...revealing(map, collapsed, "c")], ["d"]);

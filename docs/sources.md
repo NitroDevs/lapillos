@@ -633,7 +633,8 @@ Set `Sources:Plex:Url` and `Sources:Plex:Token`, and start the server. Then:
 
 A reader can paste a link in a Chat, or [add a page to a topic](using-the-app.md#pages-added-to-a-topic), for the server to
 read. It isn't a Source a journey chooses: nothing is searched, and only pages someone gave are read. Their passages have
-the Source id `pages`.
+the Source id `pages`. An agent may [cite a page it read itself](mcp-server.md#citing-pages-on-the-web) by the same id: the
+server checks its address and doesn't open it.
 
 Anyone who may chat can name any address, so the server keeps to the public web:
 

@@ -123,7 +123,11 @@ public static partial class JourneyImport
             await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(
-                View.Of(journey, me, new OwnerView(me.Id, me.Name)) with { AssetsLeftOut = LeftOut(export) }, JourneyEndpoints.Json);
+                View.Of(journey, me, new OwnerView(me.Id, me.Name)) with
+                {
+                    AssetsLeftOut = LeftOut(export),
+                    LinksLeftOut = LinksLeftOut(export, MayLink(sources)),
+                }, JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {
@@ -142,6 +146,26 @@ public static partial class JourneyImport
     public static IReadOnlyList<string>? LeftOut(JourneyExport file) =>
         file.Assets?.Where(Fileless).Select(a => MapLimits.Line(a.Title, AssetLimits.Title) ?? "An Asset with no title").ToList() is { Count: > 0 } titles
             ? titles : null;
+
+    /// <summary>
+    /// The Passages whose link is left out, as <see cref="PassageFrom"/> leaves it: where each is, and why. Null when there
+    /// are none.
+    /// </summary>
+    internal static IReadOnlyList<ProblemAt>? LinksLeftOut(JourneyExport file, Func<string, string?, bool> mayLink)
+    {
+        var problems = file.Concepts.SelectMany((c, ci) => c.Sections.SelectMany((s, si) =>
+            LinksLeftOut(s.Passages, $"$.concepts[{ci}].sections[{si}].", mayLink))).ToList();
+        return problems.Count > 0 ? problems : null;
+    }
+
+    private static IEnumerable<ProblemAt> LinksLeftOut(
+        IEnumerable<JourneyExport.PassagePart> passages, string at, Func<string, string?, bool> mayLink) =>
+        passages.Select((p, i) => (Passage: p, Index: i, Source: SourceCatalog.IdOf(p.Source)))
+            .Where(p => p.Passage.ItemKey is not null && p.Source is not null
+                && SourceCatalog.Find(p.Source)?.LinksCheckedWhenStored == true && !mayLink(p.Source, p.Passage.ItemKey))
+            .Select(p => new ProblemAt($"{at}passages[{p.Index}].itemKey", p.Source == GivenPages.Id
+                ? "The Passage was kept without its link: only an https page on the public web can be linked to, with no port, user name or password."
+                : "The Passage was kept without its link: this server's settings don't let that Source link there."));
 
     /// <summary>
     /// Which links a whole journey's Passages keep: those this server's settings allow, and those to a page a reader gave,
@@ -1020,6 +1044,7 @@ public static partial class JourneyImport
             Handle = Optional(p.Handle ?? p.CitationKey, Short, "A citation key"),
             Presentation = p.Presentation,
             Visibility = visibility,
+            Paraphrased = p.Paraphrased,
         };
     }
 

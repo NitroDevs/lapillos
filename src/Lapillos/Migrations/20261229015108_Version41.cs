@@ -6,11 +6,18 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229013050_Version41 : Migration
+public partial class _20261229015108_Version41 : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<bool>(
+            name: "Paraphrased",
+            table: "Passages",
+            type: "INTEGER",
+            nullable: false,
+            defaultValue: false);
+
         migrationBuilder.CreateTable(
             name: "JourneyPlans",
             columns: table => new
@@ -36,5 +43,9 @@ public partial class _20261229013050_Version41 : Migration
     {
         migrationBuilder.DropTable(
             name: "JourneyPlans");
+
+        migrationBuilder.DropColumn(
+            name: "Paraphrased",
+            table: "Passages");
     }
 }

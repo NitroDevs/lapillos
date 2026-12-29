@@ -367,6 +367,10 @@
                           null
                         ],
                         "default": null
+                      },
+                      "paraphrased": {
+                        "type": "boolean",
+                        "default": false
                       }
                     },
                     "required": [

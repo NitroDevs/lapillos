@@ -1329,6 +1329,10 @@ public class Passage(int number, string title, string? heading, string text, str
     /// Source is held back whatever this says.
     /// </summary>
     public Visibility Visibility { get; set; }
+    /// <summary>
+    /// Its text is an agent's own words for what the item says, as the agent said when it cited it, rather than an excerpt.
+    /// </summary>
+    public bool Paraphrased { get; init; }
 
     /// <summary>
     /// Whether another Passage is the same text of the same item, wherever it is cited. A Source that gives its items no
@@ -1346,6 +1350,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 
     /// <summary>The same Passage of an item known by another key, as a journey's own PDF is once imported.</summary>
@@ -1357,6 +1362,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 
     /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
@@ -1368,5 +1374,6 @@ public class Passage(int number, string title, string? heading, string text, str
         Handle = Handle,
         Presentation = Presentation,
         Visibility = Visibility,
+        Paraphrased = Paraphrased,
     };
 }

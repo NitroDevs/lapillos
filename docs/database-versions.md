@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **40**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **41**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 40, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 41, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
@@ -29,7 +29,9 @@ one merged away before it isn't remembered so. Version 38 keeps Chats about a wh
 suggest, how many topics a reply was written without, and the reply a Loose topic was kept from
 ([Chatting about the whole journey](using-the-app.md#chatting-about-the-whole-journey)), in the database only. Version 39 keeps
 places as [Map Assets](using-the-app.md#map-assets), in both. Version 40 keeps which
-journeys their owners put on the [Public list](sign-in-and-sharing.md#the-public-list), in the database only. A version 28
+journeys their owners put on the [Public list](sign-in-and-sharing.md#the-public-list), in the database only. Version 41 keeps
+the [plan](using-the-app.md#write-an-approved-plan) a journey is being written from, in the database only, and whether a
+Passage is [an agent's paraphrase](mcp-server.md#citing-pages-on-the-web), in both. A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 
@@ -39,8 +41,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 40 |
-| Version 40 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 41 |
+| Version 41 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |

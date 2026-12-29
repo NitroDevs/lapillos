@@ -289,7 +289,7 @@ CREATE TABLE "Passages" (
     "Handle" TEXT NULL,
     "Presentation" TEXT NOT NULL,
     "Visibility" TEXT NOT NULL,
-    "SectionId" INTEGER NOT NULL,
+    "SectionId" INTEGER NOT NULL, "Paraphrased" INTEGER NOT NULL DEFAULT 0,
     CONSTRAINT "FK_Passages_Sections_SectionId" FOREIGN KEY ("SectionId") REFERENCES "Sections" ("Id") ON DELETE CASCADE
 );
 
@@ -574,7 +574,7 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('2
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227200930_Version38', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227225708_Version39', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227234519_Version40', '11.0.1');
-INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261229013050_Version41', '11.0.1');
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261229015108_Version41', '11.0.1');
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('019B1A00-0000-7000-8000-000000000001', '', NULL, 0, 'Admin', '2026-12-16 03:47:03.6779661', NULL, NULL, NULL, 0);
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('8D1B9D63-4F3B-4C1E-9A55-1F2F3A4B5C6D', 'Robin', 'robin@example.com', 1, 'Reader', '2026-12-16 03:00:00', '019B1A00-0000-7000-8000-000000000001', NULL, NULL, 1);
 INSERT INTO "Journeys" ("Id", "OwnerId", "StartedAt", "UpdatedAt", "Sources", "Goal", "Subject", "Sharing", "SharedAt", "PublicToken", "PublicSince", "ArchivedAt", "LockedById", "LockedAt", "LockedUntil", "Began_Agent", "Began_ExportedAt", "Began_From", "Began_ImportedAt", "Began_KnowsWhereItCameFrom", "Began_Way", "ListedAt", "ListedToken") VALUES ('01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001', '2026-12-16 03:47:04.7838441', '2026-12-16 03:47:06.6528361', '[]', 'Understand how lava flows', 'EarthAndSpace', 'Private', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Name', NULL, NULL, 'Home', NULL, NULL);
