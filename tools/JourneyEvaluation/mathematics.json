@@ -1,0 +1,41 @@
+{
+  "concept": "Mathematics",
+  "goal": "See the major areas of mathematics, what each studies, and how they depend on one another",
+  "approach": "Overview",
+  "grouping": "By kind of question",
+  "secondGrouping": null,
+  "limits": {
+    "maxConcepts": 40,
+    "maxDepth": 3,
+    "maxWidth": 10,
+    "maxCrossLinks": 25
+  },
+  "detailed": false,
+  "ignore": [],
+  "items": [
+    {"name": "Mathematical logic", "also": ["Logic", "Logic and foundations", "Mathematical logic and foundations"], "msc": "03"},
+    {"name": "Combinatorics", "msc": "05"},
+    {"name": "Number theory", "msc": "11"},
+    {"name": "Algebraic geometry", "msc": "14"},
+    {"name": "Linear algebra", "also": ["Linear and multilinear algebra"], "msc": "15"},
+    {"name": "Rings and algebras", "also": ["Ring theory", "Associative rings and algebras"], "msc": "16"},
+    {"name": "Category theory", "msc": "18"},
+    {"name": "Group theory", "msc": "20"},
+    {"name": "Real analysis", "also": ["Real functions"], "msc": "26"},
+    {"name": "Measure theory", "also": ["Measure and integration"], "msc": "28"},
+    {"name": "Complex analysis", "also": ["Functions of a complex variable"], "msc": "30"},
+    {"name": "Ordinary differential equations", "msc": "34"},
+    {"name": "Partial differential equations", "msc": "35"},
+    {"name": "Dynamical systems", "also": ["Dynamical systems and ergodic theory"], "msc": "37"},
+    {"name": "Harmonic analysis", "also": ["Fourier analysis"], "msc": "42"},
+    {"name": "Functional analysis", "msc": "46"},
+    {"name": "Differential geometry", "msc": "53"},
+    {"name": "General topology", "also": ["Point-set topology"], "msc": "54"},
+    {"name": "Algebraic topology", "msc": "55"},
+    {"name": "Probability theory", "also": ["Probability"], "msc": "60"},
+    {"name": "Statistics", "also": ["Mathematical statistics"], "msc": "62"},
+    {"name": "Numerical analysis", "msc": "65"},
+    {"name": "Optimization", "also": ["Mathematical optimization", "Operations research", "Mathematical programming"], "msc": "90"},
+    {"name": "Game theory", "msc": "91"}
+  ]
+}
