@@ -71,6 +71,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [40] = "FE2AC5951220E665517F5B090C017FC4B0914BDBCE9FD32A1D545DE466606740",
         // JourneyPlans, and whether a Passage is paraphrased.
         [41] = "41E0EC1379282F75C5C39F3ABCABCF7604AAD4784506AC99602956FDF71FCE59",
+        // No table changed: a Concept may be tied to an item of Films and TV.
+        [42] = "41E0EC1379282F75C5C39F3ABCABCF7604AAD4784506AC99602956FDF71FCE59",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

@@ -149,11 +149,25 @@ public class WikipediaClientTests
         Assert.Equal(2, wikipedia.Asked.Count);
     }
 
+    [Fact]
+    public async Task A_name_that_is_an_articles_whole_title_brackets_and_all_takes_that_article()
+    {
+        var wikipedia = new Answers(Jupiters, RomanReligion, "{}");
+        List<ArticleCandidate> offered = [];
+
+        var found = await Client(wikipedia).FindAsync("Jupiter (god)", "Roman religion", null, CancellationToken.None, Choosing(1, offered));
+
+        Assert.Empty(offered);
+        Assert.Equal("Jupiter (god)", found.Passages[0].Title);
+    }
+
     /// <summary>Concept, what its name finds, what it finds with the start, and whether to ask.</summary>
     public static TheoryData<string, string, string, bool> Names => new()
     {
         // The only article of exactly that name.
         { "New Hampshire", Found((1, "New Hampshire", "A state."), (2, "New Hampshire primary", "A vote.")), Found((3, "New England Colonies", "Colonies.")), false },
+        // The name says itself which article is meant, though others have the name without its brackets.
+        { "Jupiter (god)", Jupiters, RomanReligion, false },
         // Another article has the name too.
         { "Jupiter", Jupiters, RomanReligion, true },
         // The title says that the name has other meanings, or the page that lists them was found.

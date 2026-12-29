@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,8 @@ public enum SourceRole
     Complements,
     /// <summary>Can be browsed, and a journey started from one of its items, which its Concepts are then tied to.</summary>
     Explorable,
+    /// <summary>Has too much to browse, but can be searched, and a journey started from an item found, as from an explorable one's.</summary>
+    Searchable,
 }
 
 /// <summary>What kind of thing a Passage is, so that the web app knows how to draw it. Never code from the Source.</summary>
@@ -118,7 +121,13 @@ public record SourceManifest(
     public IReadOnlyList<string>? Includes { get; init; }
 
     /// <summary>
-    /// For an explorable Source, what the model is asked to make some related topics of, from the items near a Concept,
+    /// Whether a key is one of an item a Concept can be tied to, for a Source that has such items: what a journey file or an
+    /// agent may give. Null for a Source nothing is tied to.
+    /// </summary>
+    public Func<string, bool>? IsItemKey { get; init; }
+
+    /// <summary>
+    /// For a Source with items, what the model is asked to make some related topics of, from the items near a Concept,
     /// such as "the patterns, technologies, tools and packages these show".
     /// </summary>
     public string NearbyHint { get; init; } = "the patterns, technologies, tools and packages these show, named as they are known in general";
@@ -254,10 +263,14 @@ public interface IMediaSource : ISource
 /// <param name="Line">The line it starts on in that file, from 1.</param>
 public record SourceItem(string Key, string Name, string Kind, string? Detail, bool HasChildren, string? Link, string? Path, int? Line);
 
-/// <summary>A Concept's tie to one item of an explorable Source.</summary>
+/// <summary>A Concept's tie to one item of an <see cref="IExplorableSource"/>.</summary>
 public record ConceptAnchor(string SourceId, string ItemKey);
 
-/// <summary>A Source whose items can be browsed and a journey started from, as <see cref="SourceRole.Explorable"/> says.</summary>
+/// <summary>
+/// A Source with items a journey can start from and its Concepts be tied to, browsed when its role is
+/// <see cref="SourceRole.Explorable"/>, and found by search when it is <see cref="SourceRole.Searchable"/>. One that asks a
+/// service for them throws <see cref="HttpRequestException"/> when that fails or takes too long.
+/// </summary>
 public interface IExplorableSource : ISource
 {
     /// <summary>The items listed under one, or the Source's top items when the key is empty. Empty for a key it doesn't know.</summary>
@@ -270,10 +283,19 @@ public interface IExplorableSource : ISource
     /// The items, among those under <paramref name="scopeKey"/>'s top item or anywhere in the Source when it is null, that
     /// the names given stand for, by the name given, so that topics the model suggests can be tied to them.
     /// </summary>
-    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names);
+    public Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct);
 
     /// <summary>The items near one that are worth suggesting as topics from it.</summary>
-    public IReadOnlyList<SourceItem> Neighbours(string key);
+    public Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct);
+}
+
+/// <summary>A Source whose items are found by search, as <see cref="SourceRole.Searchable"/> says.</summary>
+public interface ISearchableSource : IExplorableSource
+{
+    /// <summary>The items a name stands for, best first. Each has a key <see cref="IExplorableSource.ItemAsync"/> takes.</summary>
+    /// <exception cref="ServiceBusyException">It was asked as often as may be lately.</exception>
+    /// <exception cref="HttpRequestException">It couldn't be searched, or not in time.</exception>
+    public Task<IReadOnlyList<SourceItem>> SearchAsync(string words, CancellationToken ct);
 }
 
 /// <summary>Every Source this build knows, switched on or not, by id.</summary>
@@ -352,8 +374,24 @@ public record AvailableSources(bool Zotero, IReadOnlyList<SourceView> Sources, I
 #pragma warning restore S2325
 }
 
+/// <summary>The codes in the answers of a Source's search, and of starting a journey from an item of one.</summary>
+public static class SourceCodes
+{
+    /// <summary>400: the words to search for are missing, longer than 200 characters, or hold something unprintable.</summary>
+    public const string SearchInvalid = "searchInvalid";
+
+    /// <summary>429: the Source was searched as often as may be lately. <c>Retry-After</c> says when to try again.</summary>
+    public const string SourceBusy = "sourceBusy";
+
+    /// <summary>503: the service the Source reads didn't answer, or not in time.</summary>
+    public const string SourceUnavailable = "sourceUnavailable";
+}
+
 public static class SourceEndpoints
 {
+    /// <summary>The longest words a Source is searched for.</summary>
+    public const int MaxSearch = 200;
+
     /// <summary>
     /// Reads every Source's settings, refusing to start when they are half set or wrong, and registers the Sources that
     /// are switched on. Wikipedia is always on. <c>Wikipedia:Scripted</c>, <c>Zotero:Scripted</c> and
@@ -508,7 +546,7 @@ public static class SourceEndpoints
         {
             var grant = access.For(me);
             string? key = string.IsNullOrEmpty(parent) ? null : parent;
-            if (sources.Find(id) is not IExplorableSource source || (key is null ? !grant.MayUse(id) : !grant.MayUseItem(id, key)))
+            if (Browsable(sources, id) is not { } source || (key is null ? !grant.MayUse(id) : !grant.MayUseItem(id, key)))
             {
                 return Results.NotFound();
             }
@@ -517,9 +555,44 @@ public static class SourceEndpoints
         });
         app.MapGet("/api/sources/{id}/item", async (
             string id, string key, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct) =>
-            sources.Find(id) is IExplorableSource source && access.For(me).MayUseItem(id, key) && await source.ItemAsync(key, ct) is { } item
+            Browsable(sources, id) is { } source && access.For(me).MayUseItem(id, key) && await source.ItemAsync(key, ct) is { } item
                 ? Results.Json(item, JourneyEndpoints.Json)
                 : Results.NotFound());
+
+        // Searching a searchable Source for an item to start from, when the reader asks, not at each letter.
+        app.MapGet("/api/sources/{id}/search", async (
+            string id, string? q, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http, CancellationToken ct) =>
+        {
+            var grant = access.For(me);
+            if (sources.Find(id) is not ISearchableSource source || !grant.MayUse(id))
+            {
+                return Results.NotFound();
+            }
+
+            string words = (q ?? "").Trim();
+            if (words.Length is 0 or > MaxSearch || words.Any(char.IsControl))
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, SourceCodes.SearchInvalid,
+                    $"Search for 1 to {MaxSearch} characters, on one line.");
+            }
+
+            try
+            {
+                return Results.Json((await source.SearchAsync(words, ct)).Where(i => grant.MayUseItem(id, i.Key)), JourneyEndpoints.Json);
+            }
+            catch (ServiceBusyException e)
+            {
+                int seconds = Math.Max(1, (int)Math.Ceiling(e.RetryAfter.TotalSeconds));
+                http.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+                return SignIn.Problem(StatusCodes.Status429TooManyRequests, SourceCodes.SourceBusy,
+                    $"{source.Manifest.Name} was searched as often as it may be for now. Try again in a while, or type the name instead.");
+            }
+            catch (HttpRequestException)
+            {
+                return SignIn.Problem(StatusCodes.Status503ServiceUnavailable, SourceCodes.SourceUnavailable,
+                    $"{source.Manifest.Name} can't be searched just now. Try again in a while, or type the name instead.");
+            }
+        });
 
         app.MapGet("/api/sources/git/repositories", (IServiceProvider services, SourceAccess access, CurrentPerson me) =>
         {
@@ -569,6 +642,10 @@ public static class SourceEndpoints
             };
         }).AdminOnly();
     }
+
+    /// <summary>The Source, when its items can be listed: one that can only be searched has no list.</summary>
+    private static IExplorableSource? Browsable(SourceRegistry sources, string id) =>
+        sources.Find(id) is IExplorableSource source && source.Manifest.Roles.Contains(SourceRole.Explorable) ? source : null;
 }
 
 /// <summary>The Sources to make the reader's defaults, by id and in order. An empty list means none: the model alone.</summary>

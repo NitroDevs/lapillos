@@ -173,7 +173,15 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         byName.RemoveAll(p => p.IsDisambiguation);
         near.RemoveAll(p => p.IsDisambiguation);
         var found = InOrder(concept, byName, near);
-        if (choose is not null && found.Count > 0 && IsOpen(concept, found, near.FirstOrDefault(), severalMeanings))
+        // A name with Wikipedia's own words in brackets, such as "Dune (1984 film)", says which article is meant.
+        var meant = Qualifier().IsMatch(concept.Trim())
+            ? found.Find(p => string.Equals(p.Title, concept.Trim(), StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (meant is not null)
+        {
+            found = [meant, .. found.Where(p => p != meant)];
+        }
+        else if (choose is not null && found.Count > 0 && IsOpen(concept, found, near.FirstOrDefault(), severalMeanings))
         {
             int? choice = await choose([.. found.Select(p => new ArticleCandidate(p.Title, Shorten(p.Extract!.Trim(), MaxOpening)))], ct);
             if (choice == 0)

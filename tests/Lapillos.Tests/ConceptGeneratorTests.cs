@@ -630,7 +630,7 @@ public class ConceptGeneratorTests
 
         public Task<SourceItem?> ItemAsync(string key, CancellationToken ct) => Task.FromResult<SourceItem?>(null);
 
-        public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
+        public Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct)
         {
             Scopes.Add(scopeKey);
             var items = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase)
@@ -638,10 +638,11 @@ public class ConceptGeneratorTests
                 ["Search service"] = new("example/search:type:Example.SearchService", "SearchService", "class", null, false, null, null, null),
                 ["My tool"] = new("~/mine:type:MyTool", "MyTool", "class", null, false, null, null, null),
             };
-            return names.Where(items.ContainsKey).ToDictionary(n => n, n => items[n], StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult<IReadOnlyDictionary<string, SourceItem>>(
+                names.Where(items.ContainsKey).ToDictionary(n => n, n => items[n], StringComparer.OrdinalIgnoreCase));
         }
 
-        public IReadOnlyList<SourceItem> Neighbours(string key) => [];
+        public Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct) => Task.FromResult<IReadOnlyList<SourceItem>>([]);
     }
 
     private sealed class FakeSource(SourceManifest manifest, params Passage[] passages) : ISource

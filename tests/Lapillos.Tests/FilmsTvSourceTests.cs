@@ -14,7 +14,7 @@ namespace Lapillos.Tests;
 /// </summary>
 public class FilmsTvSourceTests
 {
-    private const string Contact = "https://github.com/NitroDevs/lapillos";
+    internal const string Contact = "https://github.com/NitroDevs/lapillos";
     private static readonly SourceQuery Noir = new("Film noir", null, null, 12_000);
 
     // What it finds.
@@ -387,9 +387,9 @@ public class FilmsTvSourceTests
         await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None);
         await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None);
 
-        var refused = await Assert.ThrowsAsync<HttpRequestException>(() => http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<ServiceBusyException>(() => http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
 
-        Assert.Equal((HttpStatusCode.TooManyRequests, 2), (refused.StatusCode, web.Asked.Count));
+        Assert.Equal((HttpStatusCode.TooManyRequests, TimeSpan.FromMinutes(1), 2), (refused.StatusCode, refused.RetryAfter, web.Asked.Count));
         clock.Now += TimeSpan.FromMinutes(1);
         Assert.NotNull(await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
     }
@@ -562,7 +562,7 @@ public class FilmsTvSourceTests
     private static IConfiguration Settings(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
 
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
 
@@ -570,10 +570,12 @@ public class FilmsTvSourceTests
     }
 
     /// <summary>Wikidata's api and query service, and TVmaze, answered by hand, recording what they were asked.</summary>
-    private sealed class OpenData : HttpMessageHandler
+    internal sealed class OpenData : HttpMessageHandler
     {
         public (string Id, string Name, string? Description)[] Search { get; set; } = [];
         public (string Topic, string Work, string Name, int Links, WikidataTieKind Kind)[] Ties { get; init; } = [];
+        /// <summary>An item's own name, by id, where a search found it by another.</summary>
+        public Dictionary<string, string> Labels { get; } = [];
         public Dictionary<string, object> Items { get; } = [];
         public Dictionary<string, string> Names { get; } = [];
         public object? ShowById { get; set; }
@@ -715,7 +717,7 @@ public class FilmsTvSourceTests
 
         private object Found() => new
         {
-            search = Search.Select(s => new { id = s.Id, label = s.Name, description = s.Description, match = new { type = "label", language = "en", text = s.Name } }),
+            search = Search.Select(s => new { id = s.Id, label = Labels.GetValueOrDefault(s.Id, s.Name), description = s.Description, match = new { type = "label", language = "en", text = s.Name } }),
             success = 1,
         };
 

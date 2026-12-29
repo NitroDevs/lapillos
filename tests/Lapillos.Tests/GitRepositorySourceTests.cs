@@ -246,7 +246,7 @@ public sealed class GitRepositorySourceTests : IDisposable
         Assert.NotNull(await source.ItemAsync("example/search:file:README.md", CancellationToken.None));
         Assert.Null(await source.ItemAsync("example/search:file:missing.md", CancellationToken.None));
         Assert.Null(await source.ItemAsync("other/repo", CancellationToken.None));
-        Assert.Equal("Lucene.Net", source.Match("example/search", ["lucene.net", "Dependency injection"]).Single().Value.Name);
+        Assert.Equal("Lucene.Net", (await source.MatchAsync("example/search", ["lucene.net", "Dependency injection"], CancellationToken.None)).Single().Value.Name);
     }
 
     [Fact]
@@ -254,7 +254,8 @@ public sealed class GitRepositorySourceTests : IDisposable
     {
         var (source, _) = await LibraryAsync();
 
-        var matched = source.Match(null, ["Search service", "search options", "Search services", "Lucene.Net", "Service", "Dependency injection"]);
+        var matched = await source.MatchAsync(
+            null, ["Search service", "search options", "Search services", "Lucene.Net", "Service", "Dependency injection"], CancellationToken.None);
 
         Assert.Equal("example/search:type:Example.SearchService", matched["Search service"].Key);
         Assert.Equal("example/search:type:Example.SearchService", matched["Search services"].Key);
@@ -263,8 +264,8 @@ public sealed class GitRepositorySourceTests : IDisposable
         // One word is matched only by an item named the same, and a topic about something else by nothing.
         Assert.False(matched.ContainsKey("Service"));
         Assert.False(matched.ContainsKey("Dependency injection"));
-        Assert.Equal(matched.Keys.Order(), source.Match("example/search", matched.Keys).Keys.Order());
-        Assert.Empty(source.Match("other/repo", ["Search service"]));
+        Assert.Equal(matched.Keys.Order(), (await source.MatchAsync("example/search", matched.Keys, CancellationToken.None)).Keys.Order());
+        Assert.Empty(await source.MatchAsync("other/repo", ["Search service"], CancellationToken.None));
 
         var index = await IndexAsync(ScriptedGitHub.Archive("top",
             [("src/Strategy.cs", "namespace Example;\n\npublic interface ILuceneIndexingStrategy\n{\n}\n")]));

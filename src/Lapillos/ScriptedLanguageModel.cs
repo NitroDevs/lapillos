@@ -210,13 +210,16 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             return JsonSerializer.Serialize(
                 new RelatedTopic(Topics.Last(t => !taken.Contains(t)), "Named by the scripted model"), JsonSerializerOptions.Web);
         }
+        // The first item near a Concept tied to one, so that following a topic tied to its item can be tried.
+        string near = Regex.Match(input, @"Near this Concept there are.+?<passages>\s*(.+?) \(", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
+            .Groups[1].Value;
         return JsonSerializer.Serialize(new
         {
             summary = $"A scripted summary of {concept}.",
             subject = nameof(Subject.EarthAndSpace),
             // A made-up word no text holds, so that search can be seen to find a Concept by another name alone.
             otherNames = new[] { $"{concept}ite" },
-            relatedTopics = Topics
+            relatedTopics = (near.Length > 0 ? Topics.Prepend(near) : Topics)
                 .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
                 .Select(t => new { name = t, why = "From the scripted model's list" }),
             crossLinks = Array.Empty<object>(),

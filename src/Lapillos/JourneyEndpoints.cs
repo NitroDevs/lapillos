@@ -504,10 +504,25 @@ public static class JourneyEndpoints
             }
             if (request.Anchor is { } anchor)
             {
-                // Only an item the Source has now, from a Source that can be explored, is a place to start.
+                // Only an item the Source has now is a place to start.
                 if (anchor.ItemKey is not { Length: > 0 and <= 1_000 } || sources.Find(anchor.SourceId ?? "") is not IExplorableSource source
-                    || !grant.MayUseItem(anchor.SourceId, anchor.ItemKey)
-                    || await source.ItemAsync(anchor.ItemKey, http.RequestAborted) is not { } item)
+                    || !grant.MayUseItem(anchor.SourceId, anchor.ItemKey))
+                {
+                    return Results.BadRequest();
+                }
+
+                SourceItem? item;
+                try
+                {
+                    item = await source.ItemAsync(anchor.ItemKey, http.RequestAborted);
+                }
+                catch (HttpRequestException)
+                {
+                    return SignIn.Problem(StatusCodes.Status503ServiceUnavailable, SourceCodes.SourceUnavailable,
+                        $"{source.Manifest.Name} can't be read just now, so the journey wasn't started. Try again in a while, or type the name instead.");
+                }
+
+                if (item is null)
                 {
                     return Results.BadRequest();
                 }
