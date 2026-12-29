@@ -101,6 +101,8 @@ public sealed class DailyCapTests : IAsyncDisposable
         var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/tellMeMore", null);
 
         Assert.Equal("appDailyCap", await CodeAsync(refused));
+        // Nor does the next step of a journey's plan go past it.
+        Assert.Equal("appDailyCap", await CodeAsync(await app.Client.PostAsJsonAsync($"/api/journeys/{id}/plan/next", new { retry = false })));
         Assert.Equal(1, (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections")).GetArrayLength());
     }
 
