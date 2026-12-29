@@ -40,9 +40,9 @@
     {"name": "Rutherford B. Hayes", "also": ["Rutherford Hayes"]},
     {"name": "James A. Garfield", "also": ["James Garfield"]},
     {"name": "Chester A. Arthur", "also": ["Chester Arthur"]},
-    {"name": "Grover Cleveland, first presidency", "match": "cleveland.*\\b(first|1st|22nd|1885|i)\\b"},
+    {"name": "Grover Cleveland, first presidency", "match": "^22 .*cleveland|cleveland.*\\b(first|1st|22nd|1885|i)\\b"},
     {"name": "Benjamin Harrison"},
-    {"name": "Grover Cleveland, second presidency", "match": "cleveland.*\\b(second|2nd|24th|1893|ii)\\b"},
+    {"name": "Grover Cleveland, second presidency", "match": "^24 .*cleveland|cleveland.*\\b(second|2nd|24th|1893|ii)\\b"},
     {"name": "William McKinley"},
     {"name": "Theodore Roosevelt"},
     {"name": "William Howard Taft", "also": ["William Taft"]},
@@ -63,8 +63,8 @@
     {"name": "Bill Clinton"},
     {"name": "George W. Bush"},
     {"name": "Barack Obama"},
-    {"name": "Donald Trump, first presidency", "match": "trump.*\\b(first|1st|45th|2017|i)\\b"},
+    {"name": "Donald Trump, first presidency", "match": "^45 .*trump|trump.*\\b(first|1st|45th|2017|i)\\b"},
     {"name": "Joe Biden"},
-    {"name": "Donald Trump, second presidency", "match": "trump.*\\b(second|2nd|47th|2025|ii)\\b"}
+    {"name": "Donald Trump, second presidency", "match": "^47 .*trump|trump.*\\b(second|2nd|47th|2025|ii)\\b"}
   ]
 }

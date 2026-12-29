@@ -1,7 +1,7 @@
 # Evaluating planned journeys: a proposal
 
-For [#214](https://github.com/NitroDevs/lapillos/issues/214). **Stages 0 and 1 are done, for
-$1.05, with the colonies written twice:** see [the lists and the script](../tools/JourneyEvaluation/README.md) and [what stage 1 found](#stage-1-colonies). Written on 28 December 2026. Every other cost is an estimate until a run replaces it.
+For [#214](https://github.com/NitroDevs/lapillos/issues/214). **Stages 0 to 2 are done, for
+$2.55, with the colonies written twice and Claude left out:** see [the lists and the script](../tools/JourneyEvaluation/README.md), [what stage 1 found](#stage-1-colonies) and [what stage 2 found](#stage-2-mathematics-and-the-presidency). Written on 28 December 2026. Every other cost is an estimate until a run replaces it.
 
 **The proposal in short:** six journeys written in the app, then up to four by an Agent, in stages that each stop for a
 look. The app's part should cost about $5.50 to $13, with **a limit of $15**. If the Agent is paid by the token, it has a
@@ -150,7 +150,7 @@ Each stage ends with its results and what it cost, and the next waits for your y
 | --- | --- | --- |
 | 0, done | Write the lists and the script, and try them on journeys from the scripted model | Nothing |
 | 1, done | Colonies with `gpt-6.2-sol`. Correct the estimates from what it cost | $2.00 |
-| 2 | Mathematics and Presidency with `gpt-6.2-sol`, then Colonies and Presidency with `claude-sonnet-5-5` | $8.50 |
+| 2, done | Mathematics and Presidency with `gpt-6.2-sol`. The runs with `claude-sonnet-5-5` were left out | $4.00 |
 | 3 | Elements with `gpt-6.2-sol` | $4.50 |
 | 4 | The Agent's route: Colonies, then the others if that one is worth it | $10, apart |
 
@@ -264,3 +264,58 @@ before the run.
 - **The Goal made no name better here**, as where each journey starts was enough. It is all there is to go by for a journey's first Concept,
   which wasn't tried.
 - One run of each, so a difference of one name says little.
+
+## Stage 2: Mathematics and the Presidency
+
+Written on 29 December 2026 with `gpt-6.2-sol` and Wikipedia, normal Sections, no citation checks, both at the same time.
+**By the scripted checks and Claude's scores, Mathematics passes once its plan was edited. The Presidency doesn't pass:** two
+presidencies were written without evidence, and the current one is out of date.
+
+| | Mathematics | Presidency |
+| --- | --- | --- |
+| Concepts, Cross-links | 32, 21 | 56, 60 |
+| Coverage in the model's own plan | **17 of 24** | 47 of 47, in order |
+| Scripted checks as written | All pass | **Evidence fails**, the rest pass |
+| Citations | 174 | 252 |
+| Writing, Summary, Relationships, Grouping, by Claude | 2.9, 2.2, 2.7, 2 | 2.4, 2.4, 2.2, 2 |
+| Facts right | 10 of 10 | 11 of 12 |
+| Estimated | $0.60 to $1.52, for 40 Concepts | $0.86 to $2.21, for 58 |
+| **Measured, with the plan** | **$0.519**, in 5 minutes | **$0.980**, in 9 minutes |
+| Of that: plan, Concepts, look across the map | $0.025, $0.458, $0.037 | $0.032, $0.874, $0.073 |
+
+A Concept cost 1.4 to 1.6 cents. At that rate the Elements would cost about $2.30.
+
+### What needs work
+
+1. **The app doesn't notice that a plan misses what the reader expects.** The Mathematics plan had no group theory, rings, harmonic
+   analysis or game theory, and put the two kinds of differential equation together. The preview still said nothing was
+   missing, as it checks the plan against the model's own list. It can only check a list it is given, and this one was not
+   given.
+2. **A search of Wikipedia that takes over 3 seconds isn't tried again.** Gerald Ford and Trump's first presidency were
+   written without it, 2 of 88 lookups, and cite nothing. Only a "too busy" answer is tried again. The plan still counts
+   as finished.
+3. **A subject that is still changing can be told out of date, without saying so.** The 47th presidency says that the
+   Supreme Court hasn't decided whether the order on birthright citizenship is constitutional. It ruled against the order on
+   30 June 2026, six months before this was written. The sentence has no citation, so it is probably from what the model
+   learned in training. The Section also says that Republicans began with both chambers, but not that they lost them in the
+   2026 midterms, which the first Passage it cites says.
+4. **Eight of the 46 steps say only "was succeeded by"**, which the order already shows.
+5. **Small:** Barack Obama's summary gives only his dates and that he was the first African American president, nothing about
+   the power of the office.
+
+### What went well
+
+- Every Concept with evidence was written from a sensible article, such as "First presidency of Grover Cleveland" and "Second
+  presidency of Grover Cleveland" for names that differ only by number. This is the first journey written since the model
+  began to choose the article.
+- The Cross-links in Mathematics say what one area does for another, such as "Measure Theory formalizes Probability Theory".
+
+### How it was done, and what wasn't
+
+- **The Mathematics plan was edited by hand to the 24 areas before writing**, as proposed: 11 Concepts out and 7 in, in the same
+  seven groups. So its Grouping score is partly for that edit.
+- **The script was changed after seeing the Presidency's plan**, to accept numbered names such as "24. Grover Cleveland".
+- **The facts in Mathematics are its worked examples, worked out again**, not looked up in another source. The Presidency's were
+  looked up outside Wikipedia. Two more than the ten proposed were checked, one of them because it looked out of date.
+- **Not done:** the Presidency's second grouping, by power; closing the browser halfway and resuming from another; Navigation; and
+  the reader's own scores.
