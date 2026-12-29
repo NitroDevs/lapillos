@@ -190,11 +190,8 @@ public static class TopicJourneys
     /// Whether words name a title: the same, or the same but for the title's words in brackets, as "Dune" does "Dune (1984 film)".
     /// Words with others in brackets, such as "Dune (novel)", don't.
     /// </summary>
-    private static bool Names(string words, string title)
-    {
-        int bracket = title.EndsWith(')') ? title.LastIndexOf(" (", StringComparison.Ordinal) : -1;
-        return Concept.KeyOf(words) == Concept.KeyOf(title) || (bracket > 0 && Concept.KeyOf(words) == Concept.KeyOf(title[..bracket]));
-    }
+    private static bool Names(string words, string title) =>
+        Concept.KeyOf(words) == Concept.KeyOf(title) || Concept.KeyOf(words) == Concept.KeyOf(Concept.WithoutBrackets(title));
 
     /// <summary>What a Start is called unless the reader says: see <see cref="TopicJourneyForm"/>.</summary>
     internal static string NameOf(string name, (ConceptAnchor Anchor, SourceItem? Item)? carried, SourceRegistry? registry) =>

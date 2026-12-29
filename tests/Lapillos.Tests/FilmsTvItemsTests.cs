@@ -427,6 +427,32 @@ public class FilmsTvItemsTests
         await events.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
     }
 
+    [Fact]
+    public void The_short_name_of_a_tied_film_leads_to_it_and_to_nothing_when_two_have_it()
+    {
+        var now = DateTime.UtcNow;
+        var journey = KnowledgeJourney.Start("David Lynch", People.Owner, now);
+        journey.AddSection(journey.Root, "He made Dune.", "m", now);
+        journey.Connect(journey.Root, "s", [], [Film("Dune (1984 film)", "Q114819"), new RelatedTopic("Elephant (animal)", "w")], now);
+        var film = journey.Concepts.Single(c => c.Name == "Dune (1984 film)");
+
+        Assert.Same(film, journey.FindAnyOnMap("dune"));
+        Assert.Same(film, journey.MakeTopic(journey.Root, journey.Root.Sections[0], "Dune", 8, new("Dune", "w"), now));
+        // Words in brackets on a name nothing is tied to are the model's own.
+        Assert.Null(journey.FindAnyOnMap("Elephant"));
+
+        // In the film's own text, its short name may be the book.
+        journey.AddSection(film, "From the novel Dune.", "m", now);
+        Assert.NotSame(film, journey.MakeTopic(film, film.Sections[0], "Dune", 15, new("Dune", "w"), now));
+
+        var both = KnowledgeJourney.Start("Films of deserts", People.Owner, now);
+        both.AddSection(both.Root, "Dune, twice.", "m", now);
+        both.Connect(both.Root, "s", [], [Film("Dune (1984 film)", "Q114819"), Film("Dune (2021 film)", "Q60834962")], now);
+        Assert.Null(both.FindAnyOnMap("Dune"));
+
+        static RelatedTopic Film(string title, string id) => new(title, "w") { Anchor = new(FilmsTvSource.Id, $"wikidata:{id}") };
+    }
+
     // Through the server.
 
     [Fact]

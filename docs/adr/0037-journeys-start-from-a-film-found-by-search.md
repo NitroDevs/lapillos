@@ -25,7 +25,8 @@ others are read ahead and kept in memory. Wikidata is asked over the network, wi
   journey takes the nearest tie above, since that is a place to look within. A film is one thing: a journey on its composer
   would have been written from the film. From a Chat, the tie goes along only when the words chosen name the item.
 - **A tied topic gets the item's title too.** The map holds one explored Concept of a name, so "Dune" from David Lynch and "Dune"
-  from Denis Villeneuve would have become one. One that is an item the map has already is left out, whatever each is called.
+  from Denis Villeneuve would have become one. Its short name still leads to it, from words a reader highlights or takes from a Chat, when only one
+  has that. One that is an item the map has already is left out, whatever each is called.
 - **Topics are tied only to what is near the item**: who made a film and is in it, its genres, movements and series, what it is
   based on, and other works by its first director. A journey that only ticks Films and TV ties nothing, as each name would
   take a search. Nor is a topic tied when two things near the item have its name.
