@@ -112,16 +112,7 @@ Built: [planning](using-the-app.md#preview-a-journey-plan), [writing the plan](u
 and [the Agent's workflow](mcp-server.md#writing-a-whole-journey), with the reasons in
 [ADR 0035](adr/0035-a-journey-plan-is-kept-by-the-server.md). Finish the evaluation before starting vector retrieval.
 
-**Left: evaluate it with real models**, in the app and through an Agent, with the same starting Concept, Goal and
-limits. Separate structural checks from editorial review. Record omissions, duplicates, factual spot checks, useful
-Cross-links, readability, recovery, elapsed time, and measured Cost beside the estimate.
-
-- **Complete collection.** The chemical elements, all 118 against
-  [IUPAC](https://iupac.org/what-we-do/periodic-table-of-elements/), by chemical family and by use.
-- **Sequence.** The US presidency. Check every succession in order, with Cleveland's and Trump's nonconsecutive
-  presidencies apart, and compare grouping by era and by power.
-- **Field overview.** Mathematics, against a selection agreed from [MSC2020](https://msc2020.org/).
-- **Thirteen colonies.** All thirteen, with synthesis, stone summaries and evidence that can be traced.
+See [the evaluation](evaluating-journeys.md) for real-model coverage, quality, costs and limitations.
 
 A reader could also explore an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
 
@@ -130,6 +121,18 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 Investigate separately as a priority for history and events. Show the events or durations a journey describes
 on a proportional time axis with zoom and navigation back to the Concepts. Replay already shows when the reader
 explored them. Try overlapping dates, uncertain dates and very short intervals alongside long ones.
+
+First prototype after the journey evaluation. Use the presidency journey to compare short and long terms.
+Try dates supplied by an external Agent through MCP, with evidence and precision attached. Let the reader
+switch between the Timeline and map without losing the selected Concept.
+
+### Explore and verify a Concept
+
+Let a reader ask for deeper research on one Concept. Start with an external Agent using search and MCP.
+Compare new evidence with the current Sections and nearby Cross-links. Show conflicts, Sources, excerpts,
+expected Cost and proposed edits. Let the reader accept each change separately and recover earlier text.
+Try the colonies' taxation chronology, the Albany Cross-link and the uncertainty in meitnerium's half-life.
+Include a sound Concept as a control for unnecessary edits. This is separate from discovering topics before writing.
 
 ### A side chat about a Concept
 

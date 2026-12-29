@@ -6449,6 +6449,7 @@ i.key-line.tree-cross {
   font: inherit;
 }
 /* A list may be long, and the limits below it go two by two. */
+.plan-journey .discovery-effort,
 .plan-journey .must-include {
   grid-column: 1 / -1;
   align-content: start;

@@ -70,6 +70,9 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - **Compact**, beside Age, stacks each long run of Concepts downward, where four or more follow one another with nothing
   else explored between them, so that the whole map fits at a larger size. It shows only on a map with such a run, and
   this browser remembers it for every journey. Nothing about the journey changes.
+- Large maps open one complete level at a time up to about 32 stones. The first branches and the path to your place
+  stay open even if that shows more. At 1,240 pixels of available map width or less, open **Map options** for the
+  rest of the toolbar.
 - **−** on the edge of a stone hides the branch that grew from it, as B does for the stone pointed to. The stone then says
   how many Concepts it hides, such as **+12**, which shows them again. Related Topics not explored yet aren't counted.
   Following a Cross-link or a name in a Chat to a hidden Concept shows its branch, and a Cross-link to one is drawn to the
@@ -1176,6 +1179,12 @@ The start counts as one Concept at depth zero. **Children** limits the number of
 Cross-links have a separate limit. A limit left at **Recommended** is for the model to choose, with its reasons. One you
 set is kept: a plan that can't fit it says what it needs, and **Use the limits this plan needs** raises them. The limits
 are ceilings, so a small subject gets a small map.
+
+**Discovery effort** starts at **Standard**, one planning pass. **Thorough** sends the draft names and the original
+settings (including a picture, if supplied) to the model for another look. Allow roughly twice the planning time
+and Cost. Switch between **Original** and **Reviewed** to choose what to write. **What changed in review?** compares
+names, so renaming also appears as a removal and addition. Review uses model knowledge and cannot verify completeness.
+If the second call fails, the first draft is still available. Stopping planning cancels the preview.
 
 **Must include** takes topics the plan has to cover, one on each line. The model can add others, and the preview names any of
 yours it left out. The names must match, so "Topology" doesn't count as "General topology". Without a list, only the model

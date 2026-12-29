@@ -99,6 +99,8 @@ export function PlanJourney({
   const [error, setError] = useState("");
   // The first plan, then the same coverage grouped other ways, to compare.
   const [plans, setPlans] = useState<JourneyPlan[]>([]);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   const [shown, setShown] = useState(0);
   const [editing, setEditing] = useState(false);
   const plan = plans[shown] ?? null;
@@ -140,26 +142,45 @@ export function PlanJourney({
     setSaveError("");
 
     try {
-      const next = await planJourney(
-        {
-          concept,
-          ...(picture && { picture: picture.upload }),
-          goal,
-          approach,
-          ...(grouping.trim() && { grouping: grouping.trim() }),
-          ...(mustInclude.length > 0 && { mustInclude }),
-          ...own,
-        },
-        request.signal,
-      );
+      const setup = {
+        concept,
+        ...(picture && { picture: picture.upload }),
+        goal,
+        approach,
+        ...(grouping.trim() && { grouping: grouping.trim() }),
+        ...(mustInclude.length > 0 && { mustInclude }),
+        ...own,
+      };
+      const next = await planJourney(setup, request.signal);
+      const drafts = [next];
+      if (data.get("effort") === "thorough" && !request.signal.aborted) {
+        setReviewing(true);
+        try {
+          drafts.push(
+            await planJourney(
+              {
+                ...setup,
+                review: next.map.concepts.map((c) => c.name),
+              },
+              request.signal,
+            ),
+          );
+        } catch (e) {
+          if (request.signal.aborted) return;
+          setSaveError(
+            `Coverage review failed. Showing the original draft. ${e instanceof ConceptError ? e.message : ""}`,
+          );
+        }
+      }
       if (!request.signal.aborted) {
         const snapshot = JSON.stringify([...data]);
         setSettings(snapshot);
         setOriginal(
           JSON.stringify([concept, goal, picture?.preview, snapshot, own]),
         );
-        setPlans([next]);
-        setShown(0);
+        setPlans(drafts);
+        setReviewed(drafts.length === 2);
+        setShown(drafts.length - 1);
         setEditing(false);
       }
     } catch (e) {
@@ -170,6 +191,7 @@ export function PlanJourney({
             : "Could not plan this journey.",
         );
     } finally {
+      setReviewing(false);
       setBusy(false);
       pending.current = null;
     }
@@ -305,6 +327,18 @@ export function PlanJourney({
                 missing.
               </small>
             </label>
+            <label className="discovery-effort">
+              Discovery effort
+              <select name="effort" aria-describedby="effort-help">
+                <option value="standard">Standard</option>
+                <option value="thorough">Thorough</option>
+              </select>
+              <small id="effort-help">
+                Thorough adds a second model pass to look for missing topics.
+                Allow roughly twice the planning time and cost. Compare both
+                drafts before writing.
+              </small>
+            </label>
             {limits.map((limit) => (
               <PlanLimit
                 key={limit[0]}
@@ -331,7 +365,7 @@ export function PlanJourney({
           )}
           {busy ? (
             <>
-              <PlanningProgress />
+              <PlanningProgress reviewing={reviewing} />
               <button
                 type="button"
                 className="button"
@@ -388,7 +422,7 @@ export function PlanJourney({
                   ["Cross-links at most", plan.request.maxCrossLinks ?? 0],
                   [
                     "Planning cost",
-                    plan.planningCost === null
+                    plans.some((p) => p.planningCost === null)
                       ? "Unknown"
                       : money(
                           plans.reduce((n, p) => n + (p.planningCost ?? 0), 0),
@@ -453,9 +487,11 @@ export function PlanJourney({
               {/* A regrouping has the first plan's coverage, so the first says who chose it. */}
               {!plans[0].request.mustInclude && (
                 <p>
-                  The model chose these topics from memory, and nothing has
-                  checked that none is missing. To be sure of some, list them
-                  under Must include and plan again.
+                  {reviewed
+                    ? "Both drafts come from model memory and can still miss topics."
+                    : "The model chose these topics from memory, and nothing has checked that none is missing."}{" "}
+                  To be sure of some, list them under Must include and plan
+                  again.
                 </p>
               )}
               {plan.map.reference && (
@@ -471,7 +507,9 @@ export function PlanJourney({
                 <div
                   className="writing-actions"
                   role="group"
-                  aria-label="Groupings to compare"
+                  aria-label={
+                    reviewed ? "Drafts to compare" : "Groupings to compare"
+                  }
                 >
                   {plans.map((p, i) => (
                     <button
@@ -481,10 +519,35 @@ export function PlanJourney({
                       aria-pressed={i === shown}
                       onClick={() => setShown(i)}
                     >
-                      {p.map.grouping}
+                      {reviewed && i < 2
+                        ? i === 0
+                          ? "Original"
+                          : "Reviewed"
+                        : p.map.grouping}
                     </button>
                   ))}
                 </div>
+              )}
+              {reviewed && shown < 2 && (
+                <details>
+                  <summary>What changed in review?</summary>
+                  {plans.slice(0, 2).map((draft, i) => {
+                    const other = new Set(
+                      plans[1 - i].map.concepts.map((c) => c.name),
+                    );
+                    const names = draft.map.concepts.filter(
+                      (c) => !other.has(c.name),
+                    );
+                    return (
+                      <p key={i}>
+                        <strong>
+                          {i === 0 ? "Only in original" : "Only in reviewed"}
+                        </strong>{" "}
+                        {names.map((c) => c.name).join(", ") || "None"}
+                      </p>
+                    );
+                  })}
+                </details>
               )}
               {editing ? (
                 <EditTopics
@@ -633,7 +696,7 @@ export function PlanJourney({
   );
 }
 
-function PlanningProgress() {
+function PlanningProgress({ reviewing = false }: { reviewing?: boolean }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const start = Date.now();
@@ -645,7 +708,10 @@ function PlanningProgress() {
   }, []);
   return (
     <div>
-      <span role="status">Planning your map…</span> <span>{seconds}s</span>
+      <span role="status">
+        {reviewing ? "Checking coverage (2 of 2)…" : "Planning your map…"}
+      </span>{" "}
+      <span>{seconds}s</span>
       <progress aria-label="Planning your map" />
     </div>
   );

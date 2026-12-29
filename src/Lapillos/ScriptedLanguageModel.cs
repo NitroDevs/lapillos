@@ -53,7 +53,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string PictureJson(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = instructions == JourneyPlans.PictureRules
+        string json = instructions.StartsWith(JourneyPlans.PictureRules, StringComparison.Ordinal)
             ? JourneyPlans.Scripted(input, PictureConcept)
             : JsonSerializer.Serialize(new { name = PictureConcept });
         used?.Invoke(Counted(instructions + input, json));
@@ -128,7 +128,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = instructions == JourneyPlans.Rules ? JourneyPlans.Scripted(input)
+        string json = instructions.StartsWith(JourneyPlans.Rules, StringComparison.Ordinal) ? JourneyPlans.Scripted(input)
             : instructions == JourneyRelationships.Rules ? JourneyRelationships.Scripted(input)
             : instructions == ArticleChoice.Rules ? """{ "article": 1 }"""
             : instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)

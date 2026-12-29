@@ -61,6 +61,7 @@ test("the opening level follows breadth and keeps the reader's branch open", () 
   const wide = { ...map };
   for (let i = 0; i < 30; i++) wide[i] = at(String(i), "b");
   assert.deepEqual([...initialCollapse(wide, "start")], ["b"]);
+  assert.equal(initialCollapse(wide, "b").size, 0);
   assert.equal(initialCollapse(wide, "c").size, 0);
   wide.e = at("e", "d");
   for (let i = 0; i < 30; i++) wide[`a${i}`] = at(`a${i}`, "a");

@@ -1524,6 +1524,8 @@ export interface PlanSetup {
   inventory?: string[];
   /** What the plan must cover at least. */
   mustInclude?: string[];
+  /** Draft names to challenge, never required items. */
+  review?: string[];
 }
 
 /** What a plan needs, beside its limits. */

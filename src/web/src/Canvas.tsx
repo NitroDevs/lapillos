@@ -718,6 +718,10 @@ function JourneyMap({
     forgetHover();
   };
   const show = (id: string) => {
+    // Leave room for the Related Topics beside the open card.
+    setCollapsed((c) =>
+      c.has(id) ? new Set([...c].filter((branch) => branch !== id)) : c,
+    );
     setActiveId(id);
     setAnchorId(null);
     setCursor(id);

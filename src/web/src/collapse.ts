@@ -73,7 +73,7 @@ export function initialCollapse(
     if (visible > 1 && visible + next.length > budget) {
       return revealing(
         concepts,
-        new Set(level.filter((id) => children.has(id))),
+        new Set(level.filter((id) => id !== activeId && children.has(id))),
         activeId,
       );
     }
