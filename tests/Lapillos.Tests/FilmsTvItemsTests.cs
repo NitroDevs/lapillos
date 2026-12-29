@@ -445,6 +445,20 @@ public class FilmsTvItemsTests
         journey.AddSection(film, "From the novel Dune.", "m", now);
         Assert.NotSame(film, journey.MakeTopic(film, film.Sections[0], "Dune", 15, new("Dune", "w"), now));
 
+        // Elsewhere on the map it leads to the film too, by a Cross-link, unless something nearer has the name.
+        journey.Connect(film, "s", [], [new RelatedTopic("Frank Herbert", "w"), new RelatedTopic("Denis Villeneuve", "w")], now);
+        var (author, other) = (journey.Concepts.Single(c => c.Name == "Frank Herbert"), journey.Concepts.Single(c => c.Name == "Denis Villeneuve"));
+        journey.AddSection(author, "He wrote Dune.", "m", now);
+        Assert.Same(film, journey.MakeTopic(author, author.Sections[0], "Dune", 9, new("Dune", "w"), now));
+        journey.AddSection(other, "He made Dune.", "m", now);
+        journey.Connect(other, "s", [], [Film("Dune (2021 film)", "Q60834962")], now);
+        Assert.Equal("Dune (2021 film)", journey.MakeTopic(other, other.Sections[0], "Dune", 8, new("Dune", "w"), now).Name);
+        journey.Connect(film, "s", [], [new RelatedTopic("Sand", "w")], now);
+        var sand = journey.Concepts.Single(c => c.Name == "Sand");
+        journey.AddSection(sand, "A dune.", "m", now);
+        // Two films have the name by now, so it is a topic of its own.
+        Assert.Equal("Dune", journey.MakeTopic(sand, sand.Sections[0], "Dune", 2, new("Dune", "w"), now).Name);
+
         var both = KnowledgeJourney.Start("Films of deserts", People.Owner, now);
         both.AddSection(both.Root, "Dune, twice.", "m", now);
         both.Connect(both.Root, "s", [], [Film("Dune (1984 film)", "Q114819"), Film("Dune (2021 film)", "Q60834962")], now);

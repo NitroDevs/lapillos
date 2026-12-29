@@ -808,16 +808,21 @@ public partial class KnowledgeJourney
     /// </summary>
     private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader, Guid? readerId)
     {
-        var topic = FindOnMap(named.Name)
-            ?? FindTitled(named.Name, Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored));
-        if (topic is not null)
+        var known = FindOnMap(named.Name);
+        // What this Concept leads to itself comes before a short name's meaning elsewhere on the map, which has to be the only one.
+        var own = known is not null ? null
+            : ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name)) ?? FindTitled(named.Name, ChildrenOf(concept));
+        if (known is null && own is null && FindTitled(named.Name, Concepts) is { ExploredAt: not null } titled && titled != concept)
         {
-            Link(concept, "also leads to", topic, now);
+            known = titled;
         }
 
-        topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-            ?? FindTitled(named.Name, ChildrenOf(concept))
-            ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
+        if (known is not null)
+        {
+            Link(concept, "also leads to", known, now);
+        }
+
+        var topic = known ?? own ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
         UpdatedAt = now;
         return topic;
     }
