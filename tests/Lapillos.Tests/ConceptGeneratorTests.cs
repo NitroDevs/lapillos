@@ -740,6 +740,28 @@ public class ConceptGeneratorTests
         Assert.DoesNotContain(events, e => e is AssetEvent or RelatedTopicsEvent);
     }
 
+    [Theory]
+    [InlineData(RequestKind.Explore)]
+    [InlineData(RequestKind.Refresh)]
+    public async Task The_model_is_told_the_date_and_not_to_trust_its_memory_for_what_changes(RequestKind kind)
+    {
+        var model = new FakeModel();
+        var generator = new ConceptGenerator(model, new SourceRegistry([]), time: new NewYear());
+
+        await foreach (var _ in generator.StreamAsync(Explore with { Kind = kind, Earlier = "Old.", Sources = [] }, CancellationToken.None))
+        {
+            // Only what the model was asked matters.
+        }
+
+        Assert.Contains("Today is 1 January 2027.", model.TextInput);
+        Assert.Contains("What you know yourself may be older than that", model.TextInstructions);
+    }
+
+    private sealed class NewYear : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2027, 1, 1, 9, 0, 0, TimeSpan.Zero);
+    }
+
     private static Passage[] Passages(int count) =>
         [.. Enumerable.Range(1, count).Select(n => new Passage(
             n, "Chlorophyll", n == 1 ? null : $"Part {n}", $"Passage {(n == 1 ? "one" : n == 2 ? "two" : "three")}.", $"{100 + n}", DateTime.UtcNow) { SourceId = WikipediaSource.Id })];
