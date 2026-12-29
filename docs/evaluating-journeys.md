@@ -246,5 +246,21 @@ passes.** Navigation and the reader's own scores are still to come.
 
 A review found that choosing the article by shared words, as in the run above, broke names that were right before: Jupiter
 under Roman religion became the planet. The model now chooses, from the route and the Goal
-([ADR 0036](adr/0036-the-model-chooses-the-wikipedia-article.md)). Labels are also dropped more exactly. **No run with a real
-model has tried either yet.**
+([ADR 0036](adr/0036-the-model-chooses-the-wikipedia-article.md)). Labels are also dropped more exactly. No journey has
+been written with either yet, but the choice was tried alone.
+
+**Tried on 23 names chosen to be hard, with `gpt-6.2-sol`, on 29 December 2026.** Claude fixed which articles count as right
+before the run.
+
+| | Route and Goal | Route only |
+| --- | --- | --- |
+| Right article | 22 of 23 | 23 of 23 |
+| Put to the model | 17 | 17 |
+| Time for each, middle and longest | 0.9 s, 1.8 s | 0.8 s, 1.2 s |
+| Cost | $0.036 | $0.036 |
+
+- **Each choice costs about 0.2 cents**, 990 tokens in and 12 out, and none reached the 4-second limit.
+- **The one miss:** with the Goal, New York was given the Thirteen Colonies article, not the state's.
+- **The Goal made no name better here**, as where each journey starts was enough. It is all there is to go by for a journey's first Concept,
+  which wasn't tried.
+- One run of each, so a difference of one name says little.

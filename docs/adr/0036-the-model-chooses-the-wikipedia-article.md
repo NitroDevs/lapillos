@@ -15,6 +15,9 @@ fixed that and broke others: the planet Jupiter's introduction tells of ancient 
 - **Never in the way.** With no answer in 4 seconds, the likeliest by name is taken, as before.
 - **An agent's search doesn't ask.** It would spend the reader's money, and the agent can judge what it gets.
 
+Tried with `gpt-6.2-sol` on 23 hard names, it was right for 22 with the Goal and 23 without, in about a second and for 0.2 cents
+each. [The results](../evaluating-journeys.md#changed-after-that-run) have the details.
+
 ## Considered
 
 - **Better rules on shared words.** Free and quick, but each fixed some names and broke others.
