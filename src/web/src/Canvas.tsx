@@ -85,6 +85,7 @@ import {
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
 import { MapOptions } from "./MapOptions";
 import { longRuns } from "./runs";
+import { branchSizes, hiddenBehind, revealing } from "./collapse";
 import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { ModelsDialog, type RanOut } from "./Models";
@@ -157,6 +158,7 @@ const keepTall = (tall: boolean) => {
   }
 };
 /** The map stacks long runs of stones downward, by the reader’s choice, on every journey. */
+const NONE_HIDDEN: ReadonlyMap<string, string> = new Map();
 const COMPACT_KEY = "lapillos.compactMap";
 const wasCompact = () => {
   try {
@@ -426,6 +428,12 @@ function JourneyMap({
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
   const [compact, setCompact] = useState(wasCompact);
+  /** The Concepts whose branches are hidden behind them. */
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  /** The stone last collapsed or opened up, which stays still as the map closes in or makes room around it. */
+  const [anchorId, setAnchorId] = useState<string | null>(null);
   const [card, setCard] = useState(cardSize);
   const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
@@ -475,6 +483,17 @@ function JourneyMap({
     !isOpen && concepts[cursorId]?.status === "Unexplored"
       ? concepts[cursorId].parentId
       : null;
+  // What is collapsed lasts while the map is open, and nothing of it is saved with the journey.
+  const hidden = useMemo(
+    () => (isReplaying ? NONE_HIDDEN : hiddenBehind(concepts, collapsed)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shape, collapsed, isReplaying],
+  );
+  const branches = useMemo(
+    () => branchSizes(concepts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shape],
+  );
   const stones = useMemo(() => {
     // A Replay has every stone in its final place from the start, so that the map fills in and nothing moves aside.
     const unfolded = new Set(
@@ -488,13 +507,23 @@ function JourneyMap({
       openId,
       card,
       unfolded,
-      anchorId: activeId,
+      anchorId: anchorId ?? activeId,
       previous: previous.current,
       compact,
+      hidden,
     });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, focusedParent, card, isReplaying, compact]);
+  }, [
+    shape,
+    openId,
+    activeId,
+    focusedParent,
+    card,
+    isReplaying,
+    compact,
+    hidden,
+  ]);
   /** Whether Compact would change anything on this map. */
   const canCompact = useMemo(
     () => longRuns(Object.values(concepts), journey.rootId).size > 0,
@@ -660,12 +689,32 @@ function JourneyMap({
     if (needsText) void loadText(activeId);
   }, [needsText, activeId, loadText]);
 
+  const conceptsNow = useRef(concepts);
+  conceptsNow.current = concepts;
+  /** Points to a Concept, wherever it is: a branch that hides it is shown again. */
   const setCursor = useCallback((id: string) => {
     setCursorId(id);
+    setCollapsed((c) => revealing(conceptsNow.current, c, id));
     setAtRest(false);
   }, []);
+  /** Collapses a Concept's branch, or shows it again. The reader's place may be in it: it is kept, and shown on return. */
+  const toggleBranch = (id: string) => {
+    if (id === journey.rootId || !branches.get(id)) return;
+    const next = new Set(collapsed);
+    if (!next.delete(id)) next.add(id);
+    const nowHidden = hiddenBehind(concepts, next);
+    setCollapsed(next);
+    setAnchorId(id);
+    if (nowHidden.has(activeId)) {
+      setIsOpen(false);
+      setPointedLink(null);
+    }
+    if (nowHidden.has(cursorId)) setCursor(id);
+    forgetHover();
+  };
   const show = (id: string) => {
     setActiveId(id);
+    setAnchorId(null);
     setCursor(id);
     setPointedLink(null);
     setPanel(null);
@@ -869,7 +918,7 @@ function JourneyMap({
             const start = replacing.fromId;
             const surviving = (id: string) => (gone.has(id) ? start : id);
             setActiveId(surviving);
-            setCursorId(surviving);
+            setCursor(surviving(cursorId));
             setTrail((trail) => {
               const kept = trail.filter((id) => !gone.has(id));
               return gone.has(trail.at(-1)!) && kept.at(-1) !== start
@@ -1121,7 +1170,8 @@ function JourneyMap({
   };
 
   // Once the card is closed and the stone unfolded, which its place depends on.
-  const isFound = finding !== null && !isOpen && stones.has(finding);
+  const isFound =
+    finding !== null && !isOpen && stones.get(finding)?.folded === false;
   useEffect(() => {
     if (!isFound) return;
     point(finding);
@@ -1245,6 +1295,8 @@ function JourneyMap({
       back();
     } else if (e.key === "f" || e.key === "F") {
       showWholeMap();
+    } else if (e.key === "b" || e.key === "B") {
+      toggleBranch(cursorId);
     } else if (e.key === "c" || e.key === "C") {
       setShowCrossLinks((v) => !v);
     } else if (e.key === "a" || e.key === "A") {
@@ -1313,6 +1365,7 @@ function JourneyMap({
     showWholeMap,
     allConcepts,
     mergeConcept,
+    toggleBranch,
   });
   handlers.current = {
     open,
@@ -1321,6 +1374,7 @@ function JourneyMap({
     showWholeMap,
     allConcepts,
     mergeConcept,
+    toggleBranch,
   };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
@@ -1422,6 +1476,7 @@ function JourneyMap({
               setBuilding(true);
             }
           : undefined,
+      toggleBranch: (id) => handlers.current.toggleBranch(id),
       litBridgeId,
       openBridges: openBridgeIds,
       setVisibility: async (conceptId, sectionId, visibility, passage) => {
@@ -1491,6 +1546,10 @@ function JourneyMap({
     () => nameOwners(Object.values(shown.concepts)),
     [shown.concepts],
   );
+  // A collapsed stone stands for what it hides.
+  const lit =
+    foreground &&
+    new Set([...foreground.concepts].map((id) => hidden.get(id) ?? id));
   const nodes: StoneNodeType[] = [...frame.entries()].flatMap(([id, s]) => {
     const concept = shown.concepts[id];
     if (!concept) return [];
@@ -1517,6 +1576,9 @@ function JourneyMap({
                   c.status === "Unexplored" &&
                   stones.get(c.id)?.folded,
               ).length,
+          beyond:
+            isReplaying || id === journey.rootId ? 0 : (branches.get(id) ?? 0),
+          collapsed: collapsed.has(id),
           alreadyOnMap: isTopic && (ownerOf(concept.name)?.id ?? id) !== id,
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
@@ -1526,7 +1588,7 @@ function JourneyMap({
             : 0,
           showAge: showAge && !isReplaying,
           goal: concept.parentId === null ? goal : null,
-          dimmed: !!foreground && !foreground.concepts.has(id),
+          dimmed: !!lit && !lit.has(id),
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
           reader: saved.reader ?? null,
@@ -1679,6 +1741,7 @@ function JourneyMap({
             openId={openId}
             activeId={placeId}
             showCrossLinks={showCrossLinks}
+            hidden={hidden}
             bridges={bridges}
             zoom={zoom}
           />

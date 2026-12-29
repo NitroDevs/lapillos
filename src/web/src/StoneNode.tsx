@@ -74,6 +74,10 @@ export interface StoneData extends Record<string, unknown> {
   folded: boolean;
   /** Related Topics not yet explored. */
   unexplored: number;
+  /** How many stones its branch has beyond it. The start's isn't collapsed, and has 0. */
+  beyond: number;
+  /** Those stones are hidden behind this one. */
+  collapsed: boolean;
   /** For a Related Topic whose name is already a Concept elsewhere. */
   alreadyOnMap: boolean;
   links: CardLink[];
@@ -109,9 +113,31 @@ export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => {
       {/* Beside the stone, which cuts off whatever reaches past its edge. */}
       {isTopic && !alreadyOnMap && <ForLater concept={concept} />}
       {isTopic && <DropTopic concept={concept} />}
+      {!isOpen && !folded && data.beyond > 0 && <BranchToggle {...data} />}
     </>
   );
 };
+
+/** On the edge its branch grows from: hides the branch, or says how many Concepts are hidden and shows them. */
+function BranchToggle({ concept, beyond, collapsed }: StoneData) {
+  const actions = useContext(StoneActionsContext);
+  const what = `${beyond} Concept${beyond > 1 ? "s" : ""}`;
+  return (
+    <button
+      className="branch-toggle"
+      data-side={concept.side}
+      data-collapsed={collapsed || undefined}
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? `Show ${what}` : `Hide ${what}`}
+      aria-description={`Grown from ${concept.name}`}
+      data-tip={collapsed ? `Show ${what}` : `Hide ${what}`}
+      data-key="B"
+      onClick={() => actions.toggleBranch(concept.id)}
+    >
+      {collapsed ? `+${beyond}` : "−"}
+    </button>
+  );
+}
 
 /** Deletes a Related Topic, and what grew from it, after asking. Its journey's owner only. */
 function DropTopic({ concept }: { concept: Concept }) {
@@ -287,6 +313,7 @@ function aboutTopic(topic: Concept, capped: boolean) {
 function PebbleFace({
   concept,
   isOpen,
+  folded,
   unexplored,
   crossLinks,
   showAge,
@@ -321,8 +348,8 @@ function PebbleFace({
     <button
       className="face pebble"
       data-stone={isOpen ? undefined : concept.id}
-      tabIndex={isOpen ? -1 : 0}
-      aria-hidden={isOpen}
+      tabIndex={isOpen || folded ? -1 : 0}
+      aria-hidden={isOpen || folded}
       onFocus={() => actions.setCursor(concept.id)}
       onClick={() => actions.open(concept.id)}
     >

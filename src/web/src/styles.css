@@ -2528,6 +2528,40 @@ figure.picture img {
   right: auto;
   left: 22px;
 }
+/* On the edge its branch grows from. It keeps its size as the map gets smaller, as far as there is room. */
+.branch-toggle {
+  position: absolute;
+  top: 50%;
+  right: -16px;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  translate: 0 -50%;
+  scale: clamp(1, calc(1 / var(--zoom)), 2.2);
+  border: 1.5px solid #7d8781;
+  border-radius: 17px;
+  background: var(--paper);
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1;
+  color: var(--ink);
+  transition: opacity 160ms;
+}
+.branch-toggle[data-side="-1"] {
+  right: auto;
+  left: -16px;
+}
+@media not (pointer: coarse) {
+  .react-flow__node:not(:hover)
+    .branch-toggle:not([data-collapsed], :focus-visible) {
+    opacity: 0;
+  }
+}
+[data-small][data-reading] .branch-toggle {
+  visibility: hidden;
+}
 .highlight span {
   overflow: hidden;
   text-overflow: ellipsis;

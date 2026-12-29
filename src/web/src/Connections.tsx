@@ -55,6 +55,7 @@ export function Connections({
   openId,
   activeId,
   showCrossLinks,
+  hidden,
   bridges,
   zoom,
 }: {
@@ -68,6 +69,8 @@ export function Connections({
   openId: string | null;
   activeId: string;
   showCrossLinks: boolean;
+  /** The Concepts in collapsed branches. A Cross-link to one is drawn to the stone it is hidden behind. */
+  hidden: ReadonlyMap<string, string>;
   /** Every Bridge: one between two Concepts, while open, ends with a Cross-link drawn as its last Hop. */
   bridges: BridgeView[];
   zoom: number;
@@ -95,10 +98,16 @@ export function Connections({
   }, [bridges, open, concepts, crossLinks]);
 
   const scale = 1 / Math.max(0.4, Math.min(1, zoom));
-  const curveOf = (link: { from: string; to: string }) => {
-    const from = stones.get(link.from);
-    const to = stones.get(link.to);
-    return from && to ? curveBetween(from, to, stones.get(rootId)!) : null;
+  const curveOf = (
+    link: { from: string; to: string },
+    places: Map<string, Stone> = stones,
+  ) => {
+    const from = places.get(hidden.get(link.from) ?? link.from);
+    const to = places.get(hidden.get(link.to) ?? link.to);
+    // Both ends can be behind one stone.
+    return from && to && from !== to
+      ? curveBetween(from, to, places.get(rootId)!)
+      : null;
   };
   const hopCurves = crossLinks.flatMap((link) => {
     const curve = closing.has(link.id) ? curveOf(link) : null;
@@ -125,16 +134,10 @@ export function Connections({
   }));
   const links = (showCrossLinks ? crossLinks : []).flatMap((link) => {
     if (closing.has(link.id)) return [];
-    const from = stones.get(link.from);
-    const to = stones.get(link.to);
-    if (!from || !to) return [];
-    return [
-      {
-        link,
-        inFront: foreground?.crossLinks.has(link.id),
-        curve: curveBetween(from, to, stones.get(rootId)!),
-      },
-    ];
+    const curve = curveOf(link);
+    return curve
+      ? [{ link, inFront: foreground?.crossLinks.has(link.id), curve }]
+      : [];
   });
 
   // Labels keep their last spot after their link drops back, so that they can fade out in place.
@@ -150,14 +153,12 @@ export function Connections({
     const ends = new Set<string>();
     const labels = crossLinks.flatMap((link) => {
       if (closing.has(link.id)) return [];
-      const from = settled.get(link.from);
-      const to = settled.get(link.to);
-      if (!foreground.crossLinks.has(link.id) || !from || !to) return [];
+      const curve = curveOf(link, settled);
+      if (!foreground.crossLinks.has(link.id) || !curve) return [];
       ends.add(link.from).add(link.to);
       // Next to the card while reading, because the other end is often out of sight.
       const near =
         link.from === openId ? 0.14 : link.to === openId ? 0.86 : 0.5;
-      const curve = curveBetween(from, to, settled.get(rootId)!);
       return [
         {
           id: link.id,

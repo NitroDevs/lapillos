@@ -50,14 +50,20 @@ export function layOut(
     previous: Map<string, Stone>;
     /** Whether long runs go down rather than on outwards. */
     compact: boolean;
+    /** The Concepts in collapsed branches, each with the stone it is hidden behind. */
+    hidden: ReadonlyMap<string, string>;
   },
 ): Map<string, Stone> {
-  const { openId, card, unfolded, anchorId, previous, compact } = options;
+  const { openId, card, unfolded, anchorId, previous, compact, hidden } =
+    options;
   const stones = new Map<string, Stone>();
   const children = new Map<string, Concept[]>();
   const folded: Concept[] = [];
   const open = openBridges(journey.concepts);
-  for (const c of Object.values(journey.concepts)) {
+  const visible = Object.values(journey.concepts).filter(
+    (c) => !hidden.has(c.id),
+  );
+  for (const c of visible) {
     if (!c.parentId) continue;
     // A Bridge's stones are Unexplored, but they are a way across the map, not a stone's Related Topics: they stay out.
     if (c.status === "Unexplored" && !c.bridgeId && !unfolded.has(c.parentId))
@@ -66,7 +72,7 @@ export function layOut(
   }
 
   const runs = compact
-    ? longRuns(Object.values(journey.concepts), journey.rootId)
+    ? longRuns(visible, journey.rootId)
     : new Map<string, string[]>();
   /** The stones stacked from this one down: only itself, unless a long run starts here. */
   const stacked = (c: Concept) =>
@@ -156,8 +162,12 @@ export function layOut(
     }
   }
 
-  for (const c of folded) {
-    const p = stones.get(c.parentId!)!;
+  const tucked = [
+    ...folded.map((c) => [c, c.parentId!] as const),
+    ...[...hidden].map(([id, by]) => [journey.concepts[id], by] as const),
+  ];
+  for (const [c, by] of tucked) {
+    const p = stones.get(by)!;
     stones.set(c.id, {
       x: p.x,
       y: p.y,
