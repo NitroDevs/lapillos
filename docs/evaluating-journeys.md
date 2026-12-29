@@ -1,7 +1,8 @@
-# Evaluating planned journeys: a proposal
+# Evaluating planned journeys: results and method
 
-For [#214](https://github.com/NitroDevs/lapillos/issues/214). **Stages 0 to 2 are done, for
-$2.55, with the colonies written twice and Claude left out:** see [the lists and the script](../tools/JourneyEvaluation/README.md), [what stage 1 found](#stage-1-colonies) and [what stage 2 found](#stage-2-mathematics-and-the-presidency). Written on 28 December 2026. Every other cost is an estimate until a run replaces it.
+For [#214](https://github.com/NitroDevs/lapillos/issues/214). See [the lists and script](../tools/JourneyEvaluation/README.md),
+[Elements](#stage-3-elements), [Claude Code](#stage-4-colonies-through-mcp) and [follow-up checks](#follow-up-checks).
+Stages 0 to 2 cost $2.55, including two runs of Colonies. We deferred the second in-app provider.
 
 **The proposal in short:** six journeys written in the app, then up to four by an Agent, in stages that each stop for a
 look. The app's part should cost about $5.50 to $13, with **a limit of $15**. If the Agent is paid by the token, it has a
@@ -151,8 +152,8 @@ Each stage ends with its results and what it cost, and the next waits for your y
 | 0, done | Write the lists and the script, and try them on journeys from the scripted model | Nothing |
 | 1, done | Colonies with `gpt-6.2-sol`. Correct the estimates from what it cost | $2.00 |
 | 2, done | Mathematics and Presidency with `gpt-6.2-sol`. The runs with `claude-sonnet-5-5` were left out | $4.00 |
-| 3 | Elements with `gpt-6.2-sol` | $4.50 |
-| 4 | The Agent's route: Colonies, then the others if that one is worth it | $10, apart |
+| 3, done | Elements with `gpt-6.2-sol` | $4.50 |
+| 4, done | Claude Code via MCP on Colonies | $10, apart |
 
 **Stop early** if Colonies fails a scripted check through a fault in the app, if a journey costs more than its high
 estimate, or if a plan can't be made to cover its list. Fix that first: paying for a bigger journey would only show the
@@ -339,4 +340,85 @@ sees the earlier text as it does this, so it keeps much of it.
 | 46th, Joe Biden | Had nothing out of date | Nothing new wrong |
 
 So what a Passage says is now used, but **what no Passage says can still be missing without a word**. One run of each says little.
-Must include has not been tried with a real model. Gerald Ford's was left as it is.
+At that point Must include was untested and the Ford Section had not been retried.
+
+## Stage 3. Elements
+
+The first family plan included all 118 elements exactly once without help. The 133 Concepts reached depth 3
+and width 15. The model suggested 8 Cross-links and made 22. Three possible additional Concepts, including
+lanthanide contraction, were left for the reader. All checks passed, including export and reimport. The script
+recognized 88 atomic numbers. A broader scan including summaries matched 117, with Oxygen giving eight in words.
+Median Section length was 236 words. All 634 citations resolved. Silicon used only one Passage.
+
+The family preview cost $0.062 in 69 seconds. Writing and relationships took 18 min 48 s and $3.105 against a
+$3.591 estimate, without manual retries. The second preview held the inventory and limits fixed and cost $0.075
+in 84 seconds. By use, 140 Concepts placed lithium with energy and dysprosium with magnets. A family branch
+helped recover the chemistry. Each element still has just one home. Only the family version was written.
+Total $3.242 at the app's configured prices. The signed-out run does not exercise hosted hourly limits.
+
+Writing 2.67, summaries 2.78, relationships 2.4, grouping 3, navigation 2. Ten sampled facts had independent support.
+The [evaluated half-life of Mt-278](https://www.nndc.bnl.gov/ensnds/278/Mt/adopted.pdf#page=1) supports the value
+given, but the Section omits substantial uncertainty. Some comparisons, such as conductivity of silicon and tin,
+need conditions. One run and one editorial reviewer give limited evidence.
+
+At 1280 × 800, Fit left 22 stones entirely outside the viewport. Following Hydrogen to Alkali metals and back
+worked at desktop and touch widths. Starting with whole levels up to a target of 32 now shows 11 stones.
+Opening Alkali metals showed 17, closing returned to 11 and kept focus. A Library search for hidden Copper
+opened its path and returned focus to Copper on the map. That exposed 53 stones. The target applies on opening,
+and a wide first level or the reader's path can exceed it. Browser automation does not measure unaided discovery.
+
+## Stage 4. Colonies through MCP
+
+Claude Code chose the outline and used WebFetch for Wikipedia, with the same Goal, grouping and limits.
+It reported 96 turns in 9 min 35 s and $3.269 at list prices (Opus 5.5 and Haiku 5.5), on a subscription.
+This is separate from app spending. The server recorded no model charges. We stopped after Colonies because
+the comparison exposed the provenance issues and further full runs would use considerable allowance.
+
+All 13 colonies appeared once. Plymouth sat below Massachusetts Bay. All six automated checks passed,
+including reimport of 24 Concepts and 18 Cross-links. All 188 Passages retained links. Median Section length
+was 373 words. Writing 2.44, summaries 2.67, relationships 2.3, grouping 3, navigation 3. Rhode Island to
+Massachusetts Bay and back worked at both widths. A dedicated branch on colonial union made the Goal clearer
+than in the app run. One label made New York sound like the town where the Albany Congress met.
+
+Nine of ten independent checks passed. The start puts parliamentary taxation too late. The
+[Sugar Act of 1764](https://guides.loc.gov/colonial-america-business-research/trade-mercantilism)
+preceded the Stamp Act. The first citations on the start, seven sample colonies and both the Stamp Act
+and First Continental Congress were inspected.
+The articles supported the focal details, but several saved fragments lacked context. WebFetch supplied processed,
+sometimes truncated text. A URL and an excerpt flag alone cannot establish a verbatim quotation.
+
+## Follow-up checks
+
+Without a list, a fresh Mathematics preview again matched 17/24 ($0.026, 30 s). It missed rings and algebras,
+group theory, measure theory, separate ordinary and partial differential equations, harmonic analysis and general
+topology by the agreed name checks. With Must include it matched 24/24 before edits ($0.023, 25 s, 35 Concepts).
+
+Both presidency previews kept all 47 terms and used eight groups, depth 2 and width 9. By era ($0.032, 37 s)
+emphasized historical periods. By power ($0.032, 34 s) foregrounded powers such as emergency command and vetoes,
+but still divided history into successive periods. It did not regroup distant presidencies by shared powers.
+
+The presidency run finished in 570 seconds, costing $1.329 for writing and relationships against a $1.512
+writing estimate. We closed the first browser context at 28 of 56 Concepts. A fresh context resumed from
+the start page. One response was in flight at handoff. The next observed count was 30. All 56 had one Section
+each. All 47 terms appeared once, including both nonconsecutive pairs, with 46/46 directed transitions and
+60 Cross-links. Eight labels still used “was succeeded”. The first export failed evidence with 266 citations
+and Andrew Johnson missing Wikipedia after a timeout. One manual retry ($0.015) restored six citations.
+The second export passed all checks, including reimport. A finished plan can still need Source recovery.
+
+Ford and the 45th presidency had citations this time, though the latter had only one Passage. The 47th
+distinguished the initial majorities from the later election in its cited Passage. It did not discuss the
+previously stale court example, so this run cannot establish that omission was fixed. This checks use of the
+supplied evidence, not the accuracy of everything on the page. These four previews, writing and recovery
+together cost $1.458 before discovery experiments.
+
+### Discovery effort
+
+Two additional Standard previews matched 16 and 15 areas. One needed a shorter question. Three separate reviews of
+the **same 17-area draft** matched 19, 18 and 20 without the answer list. Each received only the original settings and
+draft names. All three respected the limits. They separated ordinary and partial differential equations. Two lost
+game theory. All still missed four exact matches including group theory. The name check cannot grade broader
+umbrella topics. This small unblinded trial suggests a useful option, not a guarantee or a reason to change the default.
+
+Each review added 30–38 seconds and $0.028–$0.036. The five extra calls cost $0.148 in all, bringing this follow-up
+to $1.605 at configured rates. **Standard** stays the default. **Thorough** gives the reader both drafts and a
+comparison of names. Must include was more reliable when the reader knew what belonged.

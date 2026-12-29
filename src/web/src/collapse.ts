@@ -49,3 +49,36 @@ export function revealing(
     ? new Set([...collapsed].filter((c) => !hiding.has(c)))
     : collapsed;
 }
+
+/** Open complete levels while they fit. Always show the first branches and the reader's path. */
+export function initialCollapse(
+  concepts: Record<string, Node>,
+  activeId: string,
+) {
+  const children = new Map<string, string[]>();
+  let level: string[] = [];
+  for (const c of Object.values(concepts)) {
+    if (!isShown(c)) continue;
+    if (!c.parentId) level.push(c.id);
+    else {
+      const siblings = children.get(c.parentId) ?? [];
+      siblings.push(c.id);
+      children.set(c.parentId, siblings);
+    }
+  }
+  const budget = 32;
+  let visible = level.length;
+  while (level.length) {
+    const next = level.flatMap((id) => children.get(id) ?? []);
+    if (visible > 1 && visible + next.length > budget) {
+      return revealing(
+        concepts,
+        new Set(level.filter((id) => id !== activeId && children.has(id))),
+        activeId,
+      );
+    }
+    visible += next.length;
+    level = next;
+  }
+  return new Set<string>();
+}

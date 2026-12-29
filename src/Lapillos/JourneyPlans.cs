@@ -17,6 +17,9 @@ public record PlanRequest(string Concept, string Goal, string Approach = "Automa
     /// inventory, so that it shows as missing.
     /// </summary>
     public string[]? MustInclude { get; init; }
+
+    /// <summary>Names on an earlier draft to critique. Never treated as required coverage.</summary>
+    public string[]? Review { get; init; }
 }
 
 public record PlannedConcept(string Name, string Parent, string Why);
@@ -104,7 +107,7 @@ public static class JourneyPlans
             || (request.Grouping is { } grouping && !MapLimits.Fits(grouping, MapLimits.Goal))
             || request.MaxConcepts is < 2 or > 200 || request.MaxDepth is < 1 or > 199
             || request.MaxWidth is < 1 or > 199 || request.MaxCrossLinks is < 0 or > 200
-            || !Names(request.Inventory) || !Names(request.MustInclude))
+            || !Names(request.Inventory) || !Names(request.MustInclude) || !Names(request.Review))
         {
             return null;
         }
@@ -132,10 +135,24 @@ public static class JourneyPlans
         {
             var planner = model.ForRequest(calls.Enqueue);
             string prompt = JsonSerializer.Serialize(request, JsonSerializerOptions.Web);
+            string rules = picture is null ? Rules : PictureRules;
+            if (request.Review is not null)
+            {
+                request = request with { Review = null };
+                rules += """
+
+                    Independently audit the draft names in review against the original Goal. First use a recognized
+                    subject classification or reference inventory to identify important omissions, weak groupings,
+                    and overly broad umbrella topics. Reconcile this with the draft. Preserve good coverage and
+                    replace peripheral topics or redundant groups to give distinct core areas their own Concepts.
+                    Respect all reader limits, mustInclude and any fixed inventory. Return the full revised map.
+                    In notes name important changes and any remaining gaps. Never claim external verification.
+                    """;
+            }
             var thinking = new Thinking(ThinkingEffort.Medium, 20000);
             string json = picture is null
-                ? await planner.GetJsonAsync(Rules, prompt, Schema, thinking, ct)
-                : await planner.GetJsonAsync(PictureRules, prompt, picture, Schema, thinking, ct);
+                ? await planner.GetJsonAsync(rules, prompt, Schema, thinking, ct)
+                : await planner.GetJsonAsync(rules, prompt, picture, Schema, thinking, ct);
             var map = JsonSerializer.Deserialize<ProposedMap>(json, JsonSerializerOptions.Web);
             if (picture is not null)
             {

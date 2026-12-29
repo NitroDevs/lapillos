@@ -285,3 +285,49 @@ test("the same topics are grouped another way, side by side", async ({
     compare.getByRole("button", { name: "By question" }),
   ).toHaveAttribute("aria-pressed", "true");
 });
+
+test("thorough discovery keeps both previews and preserves required topics", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare uses");
+  await page.getByLabel("Must include").fill("Origins");
+  await page.getByLabel("Discovery effort").selectOption("thorough");
+  const posts: { review?: string[]; mustInclude?: string[] }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/journeys/plan")) posts.push(r.postDataJSON());
+  });
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: "Reviewed" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(posts).toHaveLength(2);
+  expect(posts[0].review).toBeUndefined();
+  expect(posts[1].review).toContain("Origins");
+  expect(posts[1].mustInclude).toEqual(["Origins"]);
+  await dialog.getByText("What changed in review?").click();
+  await expect(dialog.getByText("Only in original")).toBeVisible();
+  await dialog.getByRole("button", { name: "Original" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Original" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByText("Edit settings").click();
+  await page.route("**/api/journeys/plan", (route) =>
+    route.request().postDataJSON().review
+      ? route.fulfill({ status: 502, json: { message: "Test failure" } })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Plan again" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Showing the original draft",
+  );
+  await expect(dialog.locator(".plan-stats")).toContainText("Unknown");
+  await expect(
+    dialog.getByRole("button", { name: "Create and write journey" }),
+  ).toBeEnabled();
+});

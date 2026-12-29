@@ -85,7 +85,12 @@ import {
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
 import { MapOptions } from "./MapOptions";
 import { longRuns } from "./runs";
-import { branchSizes, hiddenBehind, revealing } from "./collapse";
+import {
+  branchSizes,
+  hiddenBehind,
+  initialCollapse,
+  revealing,
+} from "./collapse";
 import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { ModelsDialog, type RanOut } from "./Models";
@@ -429,8 +434,12 @@ function JourneyMap({
   const [showAge, setShowAge] = useState(false);
   const [compact, setCompact] = useState(wasCompact);
   /** The Concepts whose branches are hidden behind them. */
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() =>
+    revealing(
+      journey.concepts,
+      initialCollapse(journey.concepts, activeId),
+      cursorId,
+    ),
   );
   /** The stone last collapsed or opened up, which stays still as the map closes in or makes room around it. */
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -713,6 +722,10 @@ function JourneyMap({
     forgetHover();
   };
   const show = (id: string) => {
+    // Leave room for the Related Topics beside the open card.
+    setCollapsed((c) =>
+      c.has(id) ? new Set([...c].filter((branch) => branch !== id)) : c,
+    );
     setActiveId(id);
     setAnchorId(null);
     setCursor(id);
@@ -2267,7 +2280,7 @@ function JourneyMap({
               </button>
             )
           )}
-          {card.small ? (
+          {card.small || mapWidth() <= NARROW_MAP ? (
             <MapOptions
               on={[showAge && "Age", compact && canCompact && "Compact"].filter(
                 (o) => o !== false,

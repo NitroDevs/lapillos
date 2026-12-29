@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchSizes, hiddenBehind, revealing } from "./collapse.ts";
+import {
+  branchSizes,
+  hiddenBehind,
+  initialCollapse,
+  revealing,
+} from "./collapse.ts";
 
 const at = (id, parentId, status = "Reading") => ({ id, parentId, status });
 const map = Object.fromEntries(
@@ -49,4 +54,16 @@ test("a map of 143 Concepts collapses to its branches", () => {
   const collapsed = new Set(Array.from({ length: 7 }, (_, i) => `n${i}`));
   assert.equal(hiddenBehind(big, collapsed).size, 135);
   assert.equal(branchSizes(big).get("start"), 142);
+});
+
+test("the opening level follows breadth and keeps the reader's branch open", () => {
+  assert.equal(initialCollapse(map, "start").size, 0);
+  const wide = { ...map };
+  for (let i = 0; i < 30; i++) wide[i] = at(String(i), "b");
+  assert.deepEqual([...initialCollapse(wide, "start")], ["b"]);
+  assert.equal(initialCollapse(wide, "b").size, 0);
+  assert.equal(initialCollapse(wide, "c").size, 0);
+  wide.e = at("e", "d");
+  for (let i = 0; i < 30; i++) wide[`a${i}`] = at(`a${i}`, "a");
+  assert.deepEqual([...initialCollapse(wide, "c")], ["d"]);
 });

@@ -380,6 +380,7 @@ test("words in a reply are kept for a bridge, then bridged to from Build a bridg
   await expect(chat.getByRole("status")).toContainText(
     "Kept scripted model in Build a bridge.",
   );
+  await page.getByRole("button", { name: /^Map options/ }).click();
   await expect(
     page.getByRole("button", { name: /^Build a bridge/ }),
   ).toContainText("1");

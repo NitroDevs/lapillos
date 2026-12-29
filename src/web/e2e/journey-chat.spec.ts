@@ -22,6 +22,8 @@ const toolbarChat = (page: Page) =>
 test("the panel switches between the topic's Chat and the whole journey's, by keyboard too", async ({
   page,
 }) => {
+  // Leave room for the full toolbar alongside the 400px Chat panel.
+  await page.setViewportSize({ width: 1680, height: 800 });
   const name = `Lava ${unique()}`;
   await startJourney(page, name);
 
@@ -189,4 +191,20 @@ test("on a phone, following a topic's name closes the Chat that covers the map",
   await expect(
     page.locator("[data-stone]", { hasText: "Obsidian" }),
   ).toBeInViewport();
+});
+
+test("the toolbar folds beside Chat and can still close it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await startJourney(page, `Lava ${unique()}`);
+  await toolbarChat(page).click();
+  await expect(
+    whole(page).getByLabel("Say something about the whole journey"),
+  ).toBeFocused();
+  await page.getByRole("button", { name: /^Map options/ }).click();
+  await expect(toolbarChat(page)).toHaveAttribute("aria-pressed", "true");
+  await toolbarChat(page).click();
+  await expect(whole(page)).toHaveCount(0);
+  await expect(toolbarChat(page)).toHaveAttribute("aria-pressed", "false");
 });
