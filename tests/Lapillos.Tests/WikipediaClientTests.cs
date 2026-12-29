@@ -101,6 +101,86 @@ public class WikipediaClientTests
             found.Passages.Select(p => p.Title));
     }
 
+    private static string Found(params (int Id, string Title, string Text)[] pages) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            query = new { pages = pages.Select((p, i) => new { pageid = p.Id, title = p.Title, index = i + 1, lastrevid = p.Id, extract = p.Text }) },
+        });
+
+    /// <summary>The introductions are cut from Wikipedia's own, as its search gave them in December 2026.</summary>
+    public static TheoryData<string, string, string, string, int> Meanings => new()
+    {
+        // A namesake that tells of the start, though only the name's own search found it.
+        {
+            "Georgia", "Thirteen colonies",
+            Found((1, "Georgia (country)", "Georgia is a country in the Caucasus."), (2, "Georgia (U.S. state)", "Georgia was the last of the original Thirteen Colonies.")),
+            Found((3, "Thirteen Colonies", "The Thirteen Colonies were British colonies.")), 2
+        },
+        // The name's own article stays, though others tell more of the start.
+        {
+            "New Hampshire", "Thirteen colonies", Found((1, "New Hampshire", "New Hampshire is a state in New England.")),
+            Found((2, "New England Colonies", "The New England Colonies, of the Thirteen Colonies, included New Hampshire.")), 1
+        },
+        // No article has the name, and what it finds shares only its words.
+        {
+            "Trade and Communication", "Thirteen colonies",
+            Found((1, "Nusantao Maritime Trading and Communication Network", "It is a trade and communication network of the Neolithic.")),
+            Found((2, "Thirteen Colonies", "The Thirteen Colonies were British colonies.")), 2
+        },
+        { "Roasting", "Coffee", Found((1, "Roasting", "Roasting is a cooking method.")), Found((2, "Coffee roasting", "Roasting coffee changes it.")), 2 },
+        // An article under another name is the right one, and a film of the name is not.
+        {
+            "Heart attack", "Human heart", Found((1, "Myocardial infarction", "A myocardial infarction, commonly known as a heart attack, is damage.")),
+            Found((2, "Heart Attack (2014 film)", "Heart Attack is a film about a human."), (3, "Heart", "The human heart pumps blood.")), 1
+        },
+        { "Zzxq", "Coffee", Found(), Found((2, "Coffee", "Coffee is a drink.")), 2 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Meanings))]
+    public async Task The_article_fits_both_the_name_and_the_journey(string concept, string start, string byName, string near, int best)
+    {
+        var wikipedia = new Answers(byName, near, "{}");
+
+        await Client(wikipedia).FindAsync(concept, start, null, CancellationToken.None);
+
+        Assert.Contains($"pageids={best}&", wikipedia.Asked[2].Query + "&");
+    }
+
+    private const string Busy = """{ "error": { "code": "cirrussearch-too-busy-error" } }""";
+
+    [Fact]
+    public async Task A_busy_Wikipedia_is_asked_again()
+    {
+        var wikipedia = new Answers(Busy, Busy, Search, Article(PlanetArticle));
+
+        var found = await Client(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None);
+
+        Assert.Null(found.Failure);
+        Assert.Equal("Mercury (planet)", found.Passages[0].Title);
+        Assert.Equal(4, wikipedia.Asked.Count);
+    }
+
+    [Fact]
+    public async Task One_search_failing_leaves_the_other()
+    {
+        var wikipedia = new Answers(Search, Busy, Busy, Busy, Article(PlanetArticle));
+
+        var found = await Client(wikipedia).FindAsync("Mercury", "Solar System", null, CancellationToken.None);
+
+        Assert.Null(found.Failure);
+        Assert.Equal("Mercury (planet)", found.Passages[0].Title);
+    }
+
+    [Fact]
+    public async Task Wikipedia_busy_for_long_is_unreachable()
+    {
+        var wikipedia = new Answers(Busy);
+
+        Assert.Equal(SourceUse.Unreachable, (await Client(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None)).Failure);
+        Assert.Equal(3, wikipedia.Asked.Count);
+    }
+
     [Fact]
     public async Task Without_an_article_of_that_name_near_the_start_the_name_alone_decides()
     {
@@ -110,7 +190,7 @@ public class WikipediaClientTests
             """;
         var wikipedia = new Answers(Search, nearStart, Article(PlanetArticle));
 
-        var found = await Client(wikipedia).FindAsync("Mercury", "Roman religion", null, CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("Mercury", "Blacksmiths", null, CancellationToken.None);
 
         Assert.Equal("Mercury (planet)", found.Passages[0].Title);
         Assert.Contains("Vulcan (mythology)", found.Passages.Select(p => p.Title));

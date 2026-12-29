@@ -60,6 +60,13 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private const int CandidatesWithStart = 5;
     private const int MaxIntroduction = 1_500;
     private const int PassageLength = 1_000;
+    /// <summary>About where an article has said what else its subject is called.</summary>
+    private const int FirstSentence = 300;
+    /// <summary>
+    /// How long to wait before asking again when Wikipedia is too busy, which it often says of one search and not the next.
+    /// Short, as a Source has only a few seconds in all.
+    /// </summary>
+    private static readonly TimeSpan[] BusyWaits = [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(600)];
 
     /// <summary>Sections that list other things rather than explain the subject.</summary>
     private static readonly HashSet<string> SkippedSections =
@@ -126,25 +133,25 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
     {
         long started = Stopwatch.GetTimestamp();
-        List<Page> pages;
+        var (pages, failed) = await TrySearchAsync(concept, ct);
         List<Page> near = [];
-        try
+        if (start is not null)
         {
-            pages = await SearchAsync(concept, ct);
-            if (start is not null)
-            {
-                near = await SearchAsync($"{concept} {start}", ct);
-            }
+            // Either search will do when the other one fails.
+            (near, var alsoFailed) = await TrySearchAsync($"{concept} {start}", ct);
+            failed = failed is null || alsoFailed is null ? null : failed;
         }
-        catch (Exception e) when (IsWikipediasFault(e))
+
+        if (failed is not null)
         {
-            var failure = FailureOf(e);
+            var failure = FailureOf(failed);
             _log.LogWarning(
                 "Wrote without Wikipedia ({Failure}) after {Elapsed:0} ms: {Reason}",
-                failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds, e.Message);
+                failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds, failed.Message);
             return WikipediaFinding.Failed(failure);
         }
-        var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, pages, near);
+
+        var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, start, pages, near);
         if (chosen.Count == 0)
         {
             return new([]);
@@ -284,17 +291,63 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     /// <summary>
-    /// An article near the start that has the Concept's very name, such as "Mercury (mythology)", is the best match.
-    /// Otherwise the name alone decides. Either way, the model gets both searches' introductions to judge by.
+    /// The best match by <see cref="BestOf"/>, then both searches' others, so that the model gets their introductions to
+    /// judge by.
     /// </summary>
-    private static List<Page> Merge(string concept, List<Page> byName, List<Page> near)
-    {
-        var named = near.Where(p => string.Equals(Qualifier().Replace(p.Title, ""), concept.Trim(), StringComparison.OrdinalIgnoreCase));
-        return [.. named.Take(1)
+    private static List<Page> Merge(string concept, string start, List<Page> byName, List<Page> near) =>
+        [.. BestOf(concept, start, byName, near)
             .Concat(byName.Take(1)).Concat(near.Take(2)).Concat(byName.Skip(1).Take(1)).Concat(near.Skip(2)).Concat(byName.Skip(2))
             .DistinctBy(p => p.Id)
             .Take(CandidatesWithStart)];
+
+    /// <summary>
+    /// The article to write from. The first one found by the name is it, unless it says less of the journey's start than
+    /// another that has the name too: Georgia under Thirteen colonies is the state, not the country. A name that is no
+    /// article's, such as "Trade and Communication", finds whatever shares its words, so the start's search decides.
+    /// </summary>
+    private static IEnumerable<Page> BestOf(string concept, string start, List<Page> byName, List<Page> near)
+    {
+        if (byName.Count == 0)
+        {
+            return near.Take(1);
+        }
+
+        var name = StemsOf(concept);
+        var subject = StemsOf(start).Where(w => w.Length > 2).Except(name).ToHashSet();
+        var first = byName[0];
+        int told = Told(first);
+        // A novel or a film named after the Concept is seldom what is meant, unless that is what the name finds first.
+        var others = near.Concat(byName.Skip(1)).Where(p => IsWork(first) || !IsWork(p)).ToList();
+        if (others.Where(p => HasName(p) && Told(p) > told).MaxBy(Told) is { } namesake)
+        {
+            return [namesake];
+        }
+
+        bool nameInTitle = name.IsSubsetOf(StemsOf(first.Title));
+        if (told == 0 && subject.Count > 0
+            && others.FirstOrDefault(p => name.IsSubsetOf(StemsOf(p.Title)) && Told(p) == subject.Count) is { } narrower
+            && (!HasName(first) || near.Take(1).Contains(narrower)))
+        {
+            // Roasting under Coffee is "Coffee roasting".
+            return [narrower];
+        }
+
+        // An article under another name, such as "Myocardial infarction" for a heart attack, shares no word with it.
+        bool isIt = nameInTitle || (!name.Overlaps(StemsOf(first.Title)) && StartsWithName(first));
+        return !isIt && near.Count > 0 && Told(near[0]) >= told && (told == 0 || !StartsWithName(first)) ? [near[0]] : [first];
+
+        // How many of the start's words an article's title and introduction have.
+        int Told(Page p) => StemsOf($"{p.Title} {p.Extract}").Count(subject.Contains);
+        bool HasName(Page p) => StemsOf(Qualifier().Replace(p.Title, "")).SetEquals(name);
+        bool StartsWithName(Page p) =>
+            p.Extract![..Math.Min(p.Extract!.Length, FirstSentence)].Contains(concept.Trim(), StringComparison.OrdinalIgnoreCase);
+        static bool IsWork(Page p) => Work().IsMatch(p.Title);
     }
+
+    /// <summary>Words cut short and without a plural's s, so that "colonies" meets "Colonies" and "Metals" meets "metal".</summary>
+    private static HashSet<string> StemsOf(string text) =>
+        [.. AnyWord().Matches(text.ToLowerInvariant()).Select(m => m.Value)
+            .Select(w => w.Length > 3 && w.EndsWith('s') ? w[..^1] : w).Select(w => w.Length > 6 ? w[..6] : w)];
 
     /// <summary>The best match's article in passages, then the other candidates' introductions, under the cap.</summary>
     private static List<Passage> Number(Page best, IEnumerable<Page> others, string question, DateTime now)
@@ -451,6 +504,19 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         return end < 0 ? text[..max] : text[..(end + 1)].TrimEnd();
     }
 
+    /// <summary>What a search found, or why it couldn't.</summary>
+    private async Task<(List<Page> Pages, Exception? Failed)> TrySearchAsync(string words, CancellationToken ct)
+    {
+        try
+        {
+            return (await SearchAsync(words, ct), null);
+        }
+        catch (Exception e) when (IsWikipediasFault(e))
+        {
+            return ([], e);
+        }
+    }
+
     /// <summary>The articles that could be used, best match first.</summary>
     private async Task<List<Page>> SearchAsync(string words, CancellationToken ct)
     {
@@ -492,6 +558,23 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         parameters["format"] = "json";
         parameters["formatversion"] = "2";
         string query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        foreach (var wait in BusyWaits)
+        {
+            try
+            {
+                return await AskAsync(query, ct);
+            }
+            catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.ServiceUnavailable)
+            {
+                await Task.Delay(wait, ct);
+            }
+        }
+
+        return await AskAsync(query, ct);
+    }
+
+    private async Task<JsonElement> AskAsync(string query, CancellationToken ct)
+    {
         await oneAtATime.WaitAsync(ct);
         try
         {
@@ -508,7 +591,9 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             {
                 string code = error.TryGetProperty("code", out var c) ? c.ToString() : "";
                 throw new HttpRequestException(
-                    $"Wikipedia answered with the error '{code}'.", null, code == "ratelimited" ? HttpStatusCode.TooManyRequests : null);
+                    $"Wikipedia answered with the error '{code}'.", null,
+                    code == "ratelimited" ? HttpStatusCode.TooManyRequests
+                    : code.EndsWith("too-busy-error", StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : null);
             }
             return json;
         }
@@ -560,6 +645,13 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
 
     [GeneratedRegex(@"[\p{L}\p{N}]{4,}")]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex AnyWord();
+
+    /// <summary>A title that Wikipedia marks as a work's, such as "Heart Attack (2014 film)".</summary>
+    [GeneratedRegex(@"\((?:[^()]* )?(?:novel|film|album|song|band|series|book|play|game|magazine)\)$", RegexOptions.IgnoreCase)]
+    private static partial Regex Work();
 
     [GeneratedRegex(@"^(={2,6})\s*(.*?)\s*=+$")]
     private static partial Regex SectionHeading();
