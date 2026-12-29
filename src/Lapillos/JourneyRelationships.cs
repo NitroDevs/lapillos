@@ -101,7 +101,8 @@ public static partial class JourneyRelationships
     private static partial Regex Spaces();
 
     [GeneratedRegex(
-        @"\bunlike\b|\bdiffer(?:s|ed|ent|ently)?\b|^(?:(?:is|are|was|were) )?(?:similar to|related to|connected (?:to|with)|linked (?:to|with)|associated with|compared (?:to|with)|contrast(?:s|ed)? with|relate[sd]? to|resembled?|resembles|parallel(?:s|ed)?)$",
+        @"\bunlike$|\bdiffer(?:s|ed)?(?: \w+ly)?(?: in \w+)?(?: from)?$|\bdifferent(?:ly)?(?: to|(?: \w+){0,2} (?:from|than))?$"
+        + @"|^(?:(?:is|are|was|were) )?(?:\w+ly |very |much |quite )?(?:(?:similar|related|connected|linked|associated|compared|comparable)(?: in \w+)?(?: to| with)?|a?like|relate[sd]? to|contrast(?:s|ed)?(?: \w+ly)?(?: with)?|resembled?|resembles|parallel(?:s|ed)?|shares? (?:\w+ )?(?:similarities|differences)(?: with)?)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Vague();
 

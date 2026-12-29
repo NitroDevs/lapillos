@@ -246,7 +246,18 @@ public class JourneyPlanTests
     [InlineData("differs from", true)]
     [InlineData("is related to", true)]
     [InlineData("Contrasts with", true)]
+    [InlineData("differs sharply from", true)]
+    [InlineData("exported different staples than", true)]
+    [InlineData("contrasts sharply with", true)]
+    [InlineData("is similar in structure to", true)]
+    [InlineData("is comparable to", true)]
+    [InlineData("is alike", true)]
+    [InlineData("shares similarities with", true)]
     [InlineData("differentiates into", false)]
+    [InlineData("used a different isotope of", false)]
+    [InlineData("is a different form of", false)]
+    [InlineData("attracts unlike poles of", false)]
+    [InlineData("has one more proton than", false)]
     [InlineData("protected conscience more broadly than", false)]
     [InlineData("sent Puritan settlers to", false)]
     [InlineData("was linked to Boston by", false)]
@@ -450,12 +461,45 @@ public class JourneyPlanTests
         Assert.Equal(1, model.Looks);
     }
 
+    [Fact]
+    public async Task Personal_text_and_earlier_Versions_stay_out_of_the_look_across_the_map()
+    {
+        var model = new NoSummary(new ScriptedLanguageModel());
+        await using var app = await RunningApp.StartAsync(s => s.AddSingleton<ILanguageModel>(model));
+        string url = await CreateAsync(app, new(Request with { Concept = "elements" }, Whole, []));
+        for (int i = 0; i < 3; i++)
+        {
+            await NextAsync(app, url);
+        }
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            int[] ids = [.. (await db.Set<Section>().OrderBy(s => s.Id).ToListAsync()).Select(s => s.Id)];
+            Assert.Equal(3, ids.Length);
+            await db.Set<Section>().Where(s => s.Id == ids[0]).ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, "Shown to everyone."));
+            await db.Set<Section>().Where(s => s.Id == ids[1]).ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Text, "A private thought.").SetProperty(s => s.Visibility, Visibility.Personal));
+            await db.Set<Section>().Where(s => s.Id == ids[2]).ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Text, "Replaced long ago.")
+                .SetProperty(s => EF.Property<int?>(s, "EarlierConceptId"), s => EF.Property<int?>(s, "ConceptId"))
+                .SetProperty(s => EF.Property<int?>(s, "ConceptId"), (int?)null));
+        }
+
+        await NextAsync(app, url);
+
+        Assert.Contains("Shown to everyone.", model.LookedAt);
+        Assert.DoesNotContain("A private thought.", model.LookedAt);
+        Assert.DoesNotContain("Replaced long ago.", model.LookedAt);
+    }
+
     /// <summary>Fails what follows a Concept's text when told to, and can hold the look across the map.</summary>
     private sealed class NoSummary(ScriptedLanguageModel inner) : ILanguageModel
     {
         public bool Fails { get; set; }
         public int Texts { get; private set; }
         public int Looks { get; private set; }
+        public string LookedAt { get; private set; } = "";
         public TaskCompletionSource? Hold { get; set; }
         public TaskCompletionSource Looking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Name => inner.Name;
@@ -473,6 +517,7 @@ public class JourneyPlanTests
             if (input.Contains("Required steps:", StringComparison.Ordinal))
             {
                 Looks++;
+                LookedAt = input;
                 Looking.TrySetResult();
                 await (Hold?.Task ?? Task.CompletedTask);
             }
