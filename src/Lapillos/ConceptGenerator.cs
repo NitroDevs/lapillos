@@ -291,7 +291,7 @@ public partial class ConceptGenerator(
             }
             var near = explorable is null ? null : await (nearLookup ?? NearAsync(request, explorable, ct));
             // What the map has already is no topic to suggest.
-            near = near is null ? null : [.. near.Where(i => !request.Tied.Contains(new(explorable!.Manifest.Id, i.Key)))];
+            near = near is null ? null : [.. near.Where(i => !IsOnMap(request, explorable!, i.Key))];
             string json = await writer.GetJsonAsync(
                 ConnectingRules, ConnectingTask(request, text, count) + Nearby(explorable, near), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
@@ -403,8 +403,9 @@ public partial class ConceptGenerator(
     /// <summary>
     /// The topics, each tied to the item its name matches in an explorable Source the journey uses: within the part of
     /// the Source the Concept is tied to, if it is, and anywhere in the Source otherwise, so that a journey that only
-    /// draws on code still finds its way to it. Only items the one who asks may use are tied. A topic that is an item the map
-    /// has a Concept tied to already, under another name, is left out.
+    /// draws on code still finds its way to it. Only items the one who asks may use are tied. One tied to an item found by
+    /// search gets the item's own title, such as "Dune (1984 film)", as the map holds one Concept of a name, and is left out
+    /// when the map has that item already, under another name.
     /// </summary>
     /// <param name="failed">A Source that failed a moment ago, which isn't asked.</param>
     private async Task<List<RelatedTopic>> TiedAsync(
@@ -431,12 +432,28 @@ public partial class ConceptGenerator(
 
             topics = [.. topics.Select(t => t.Anchor is null && matched.TryGetValue(t.Name, out var item)
                 && request.Grant?.MayUseItem(id, item.Key) != false
-                ? t with { Anchor = new ConceptAnchor(id, item.Key) }
-                : t)];
+                ? t with { Anchor = new ConceptAnchor(id, item.Key), Name = TitleIn(source, item) ?? t.Name }
+                : t)
+                .Where(t => t.Anchor?.SourceId != id || !IsOnMap(request, source, t.Anchor.ItemKey))];
+            if (source is ISearchableSource)
+            {
+                // A title may be a name the map has, where the topic's own wasn't.
+                topics = NewTopics(request, [.. topics], topics.Count);
+            }
         }
 
-        return [.. topics.Where(t => t.Anchor is null || !request.Tied.Contains(t.Anchor))];
+        return topics;
     }
+
+    private static string? TitleIn(IExplorableSource source, SourceItem item) =>
+        source is ISearchableSource ? MapLimits.Line(item.Name, MapLimits.Name) : null;
+
+    /// <summary>
+    /// Whether the map has a Concept that is this item. Being tied to an item found by search, such as a film, is being it.
+    /// Being tied to one of a repository's or a library's may only be a place to look within, as a Start on another subject is.
+    /// </summary>
+    private static bool IsOnMap(ConceptRequest request, IExplorableSource source, string key) =>
+        source is ISearchableSource && request.Tied.Contains(new(source.Manifest.Id, key));
 
     private static async Task<RelatedTopic> NameAsync(ILanguageModel model, ConceptRequest request, CancellationToken ct)
     {
@@ -1030,7 +1047,7 @@ public partial class ConceptGenerator(
         var taken = new HashSet<string>([request.Concept, .. request.OnMap, .. request.Offered], StringComparer.OrdinalIgnoreCase);
         return [.. topics
             .OfType<RelatedTopic>()
-            .Select(t => new RelatedTopic(MapLimits.Line(t.Name, MapLimits.Name) ?? "", MapLimits.Line(t.Why, MapLimits.Why) ?? ""))
+            .Select(t => t with { Name = MapLimits.Line(t.Name, MapLimits.Name) ?? "", Why = MapLimits.Line(t.Why, MapLimits.Why) ?? "" })
             .Where(t => t.Name.Length > 0 && taken.Add(t.Name))
             .Take(count)];
     }

@@ -544,8 +544,9 @@ public sealed partial class FilmsTvSource(
 
     /// <summary>
     /// The items near one, by the name given: only when just one of them has that name, as "Dune" may be a film's book and a
-    /// film by the same director, and a topic tied to the wrong one would be written from it. Without an item to be near,
-    /// none, as every name would take a search.
+    /// film by the same director, and a topic tied to the wrong one would be written from it. Each is given under its
+    /// article's title, as <see cref="ItemAsync"/> gives it, where that can be read soon. Without an item to be near, none, as
+    /// every name would take a search.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct)
     {
@@ -564,7 +565,24 @@ public sealed partial class FilmsTvSource(
             }
         }
 
-        return matched;
+        var titles = await TitlesAsync([.. matched.Values.Select(i => IdOf(i.Key)!).Distinct()], ct);
+        return matched.ToDictionary(m => m.Key, m => titles.GetValueOrDefault(m.Value.Key) is { } title ? m.Value with { Name = title } : m.Value);
+    }
+
+    /// <summary>The titles of some items' articles, by the item's key. None when Wikidata doesn't say soon: a tie does without.</summary>
+    private async Task<IReadOnlyDictionary<string, string>> TitlesAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter((deadline ?? Deadline) / 2);
+        try
+        {
+            return (await wikidata.ItemsAsync(ids, limited.Token)).Values.Where(i => i.Article is not null).ToDictionary(i => KeyOf(i.Id), i => i.Article!);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("Tied topics to films and TV without their titles ({Failure}): {Reason}", FailureOf(e), e.Message);
+            return new Dictionary<string, string>();
+        }
     }
 
     /// <summary>

@@ -295,9 +295,18 @@ public class FilmsTvItemsTests
         var matched = await source.MatchAsync("wikidata:Q114819", ["david lynch", "The Blue Velvet", "Sandworm"], CancellationToken.None);
 
         Assert.Equal(
-            [("david lynch", "wikidata:Q2071"), ("The Blue Velvet", "wikidata:Q223299")], matched.Select(m => (m.Key, m.Value.Key)));
-        Assert.Equal(asked, web.Asked.Count);
+            [("david lynch", "wikidata:Q2071", "David Lynch"), ("The Blue Velvet", "wikidata:Q223299", "Blue Velvet (film)")],
+            matched.Select(m => (m.Key, m.Value.Key, m.Value.Name)));
+        // Once more, for the titles of the two.
+        Assert.Equal(asked + 1, web.Asked.Count);
         Assert.Empty(await source.MatchAsync(null, ["David Lynch"], CancellationToken.None));
+
+        // Their titles are something a tie does without.
+        var untitled = Source(web, deadline: 400);
+        await untitled.NeighboursAsync("wikidata:Q114819", CancellationToken.None);
+        web.Hangs.Add(WikidataHost);
+        Assert.Equal("Blue Velvet", Assert.Single(await untitled.MatchAsync("wikidata:Q114819", ["Blue Velvet"], CancellationToken.None)).Value.Name);
+        web.Hangs.Clear();
 
         web.Names["Q155775"] = "Blue Velvet";
         var other = Source(web);
@@ -332,7 +341,28 @@ public class FilmsTvItemsTests
         var events = await RunAsync(generator, request);
 
         Assert.DoesNotContain("Dune (film", model.JsonInput);
-        Assert.Equal(["Blue Velvet", "Sandworm"], events.OfType<RelatedTopicsEvent>().Single().Topics.Select(t => t.Name));
+        Assert.Equal(["Blue Velvet (film)", "Sandworm"], events.OfType<RelatedTopicsEvent>().Single().Topics.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Films_of_one_name_reached_from_two_directors_are_two_topics()
+    {
+        var web = Dunes();
+        web.Items["Q2"] = OpenData.Item("Denis Villeneuve", 18, "Denis Villeneuve", null, ("P31", "Q5"));
+        web.Ties = [.. web.Ties, ("Q2", "Q60834962", "Dune", 90, WikidataTieKind.MadeBy)];
+        var generator = new ConceptGenerator(
+            new ConceptGeneratorTests.FakeModel { Json = ConceptGeneratorTests.Connections(["Dune"]) }, new SourceRegistry([Source(web)]));
+
+        async Task<(string, string?)> FromAsync(string director)
+        {
+            var anchor = new ConceptAnchor(FilmsTvSource.Id, director);
+            var topic = (await RunAsync(generator, Explore() with { Concept = "A director", Anchor = anchor, Scope = anchor }))
+                .OfType<RelatedTopicsEvent>().Single().Topics.Single();
+            return (topic.Name, topic.Anchor?.ItemKey);
+        }
+
+        Assert.Equal(("Dune (1984 film)", "wikidata:Q114819"), await FromAsync("wikidata:Q2071"));
+        Assert.Equal(("Dune (2021 film)", "wikidata:Q60834962"), await FromAsync("wikidata:Q2"));
     }
 
     [Theory]
@@ -482,6 +512,16 @@ public class FilmsTvItemsTests
             .Single(e => e.GetProperty("type").GetString() == "replied").GetProperty("reply").GetProperty("id").GetString();
         var led = await StartOfAsync(app, await app.Client.PostAsJsonAsync($"{at}/chat/journey", new { words = "Vangelis", entry }));
         Assert.Equal(("Vangelis", JsonValueKind.Null), (led.GetProperty("name").GetString(), led.GetProperty("anchor").ValueKind));
+        var book = await StartOfAsync(app, await app.Client.PostAsJsonAsync($"{at}/chat/journey", new { words = "Harbor Lights (novel)", entry }));
+        Assert.Equal(JsonValueKind.Null, book.GetProperty("anchor").ValueKind);
+        // The film itself, by its short name, is tied and gets its title, and leads there again.
+        var film = await app.Client.PostAsJsonAsync($"{at}/chat/journey", new { words = "Harbor Lights", entry });
+        var itself = await StartOfAsync(app, film);
+        Assert.Equal(
+            ("Harbor Lights (1961 film)", "wikidata:Q900000000010"),
+            (itself.GetProperty("name").GetString(), itself.GetProperty("anchor").GetProperty("itemKey").GetString()));
+        var twice = await (await app.Client.PostAsJsonAsync($"{at}/chat/journey", new { words = "harbor lights", entry })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(twice.GetProperty("started").GetBoolean());
 
         wikidata.Down = true;
         var form = await app.Client.GetFromJsonAsync<JsonElement>($"{at}/journey");

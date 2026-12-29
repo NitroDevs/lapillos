@@ -573,7 +573,7 @@ public class FilmsTvSourceTests
     internal sealed class OpenData : HttpMessageHandler
     {
         public (string Id, string Name, string? Description)[] Search { get; set; } = [];
-        public (string Topic, string Work, string Name, int Links, WikidataTieKind Kind)[] Ties { get; init; } = [];
+        public (string Topic, string Work, string Name, int Links, WikidataTieKind Kind)[] Ties { get; set; } = [];
         /// <summary>An item's own name, by id, where a search found it by another.</summary>
         public Dictionary<string, string> Labels { get; } = [];
         public Dictionary<string, object> Items { get; } = [];

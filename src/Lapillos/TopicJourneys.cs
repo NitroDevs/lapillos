@@ -56,7 +56,7 @@ public static class TopicJourneys
             var sources = UsableSources(journey, registry, grant);
             var item = await CarriedItemAsync(concept, sources, grant, registry, logs.CreateLogger(typeof(TopicJourneys)), ct);
             return Results.Json(new TopicJourneyForm(
-                NameOf(concept, item, registry), sources,
+                NameOf(concept.Name, item, registry), sources,
                 item is var (anchor, found) ? new TopicJourneyItem(anchor.SourceId, anchor.ItemKey, found?.Name ?? concept.Name) : null),
                 JourneyEndpoints.Json);
         })
@@ -85,7 +85,7 @@ public static class TopicJourneys
                 ? [.. UsableSources(journey, registry, grant)]
                 : [.. registry.Usable(request.Sources).Where(grant.MayUse)];
             var item = await CarriedItemAsync(concept, chosen, grant, registry, log, ct);
-            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? NameOf(concept, item, registry) : request.Name, MapLimits.StartName)
+            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? NameOf(concept.Name, item, registry) : request.Name, MapLimits.StartName)
                 is not { Length: > 0 } name)
             {
                 return JourneyEndpoints.StartNameInvalid();
@@ -167,26 +167,39 @@ public static class TopicJourneys
             return null;
         }
 
-        if (explorable is ISearchableSource
-            && (concept.Anchor is null || (about is not null && !string.Equals(about, concept.Name, StringComparison.OrdinalIgnoreCase))))
+        bool searched = explorable is ISearchableSource;
+        if (searched && concept.Anchor is null)
         {
             return null;
         }
 
         try
         {
-            return await explorable.ItemAsync(scope.ItemKey, ct) is { } item ? (scope, item) : null;
+            return await explorable.ItemAsync(scope.ItemKey, ct) is { } item
+                && (!searched || about is null || Names(about, item.Name) || Names(about, concept.Name))
+                ? (scope, item) : null;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             log.LogWarning(e, "The item a new journey is tied to couldn't be read");
-            return (scope, null);
+            return !searched || about is null || Names(about, concept.Name) ? (scope, null) : null;
         }
     }
 
+    /// <summary>
+    /// Whether words name a title: the same, or the same but for the title's words in brackets, as "Dune" does "Dune (1984 film)".
+    /// Words with others in brackets, such as "Dune (novel)", don't.
+    /// </summary>
+    private static bool Names(string words, string title)
+    {
+        int bracket = title.EndsWith(')') ? title.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+        return Concept.KeyOf(words) == Concept.KeyOf(title) || (bracket > 0 && Concept.KeyOf(words) == Concept.KeyOf(title[..bracket]));
+    }
+
     /// <summary>What a Start is called unless the reader says: see <see cref="TopicJourneyForm"/>.</summary>
-    private static string NameOf(Concept concept, (ConceptAnchor Anchor, SourceItem? Item)? carried, SourceRegistry registry) =>
-        carried is { Item: { } item, Anchor.SourceId: var id } && registry.Find(id) is ISearchableSource ? item.Name : concept.Name;
+    internal static string NameOf(string name, (ConceptAnchor Anchor, SourceItem? Item)? carried, SourceRegistry? registry) =>
+        carried is { Item: { } item, Anchor.SourceId: var id } && registry?.Find(id) is ISearchableSource
+            ? MapLimits.Line(item.Name, MapLimits.StartName) ?? name : name;
 
     /// <summary>The journey, with the topic, when the Person may read it and the topic is on its map.</summary>
     private static async Task<(KnowledgeJourney Journey, Concept Concept)?> FindAsync(LapillosDb db, Guid id, Guid personId, string conceptId)

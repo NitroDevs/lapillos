@@ -479,7 +479,8 @@ be read in time, the text is written without this Source, and says so.
 When the model suggests related topics, it is given the names of what is near the item: for a film or show, who directed,
 created and wrote it and is in it, its genres, movements and series, what it is based on, and up to five other works by its
 first director or creator; for anything else, the films and shows tied to it. A topic named as one of these is tied to
-that item too, unless two of them share the name, so exploring it starts from there. What is near is looked up while the text
+that item too, unless two of them share the name, so exploring it starts from there. It gets the item's title, as
+the Start does. What is near is looked up while the text
 is written. If it takes over 4 seconds or fails, the topics come without ties. A topic the map has already under another name is left out.
 
 A journey started [from a topic](using-the-app.md#journeys-started-from-a-topic) that is tied to such an item is tied to it too, and offered its article's title as a name.

@@ -23,8 +23,9 @@ others are read ahead and kept in memory. Wikidata is asked over the network, wi
   Source, and says so. Looking for the name instead could write about the wrong film.
 - **A journey started from a topic takes only the topic's own tie**, and the item's title for a name. From a repository a new
   journey takes the nearest tie above, since that is a place to look within. A film is one thing: a journey on its composer
-  would have been written from the film.
-- **A topic that is an item the map has already is left out**, whatever each is called. "Dune" is the Start "Dune (1984 film)".
+  would have been written from the film. From a Chat, the tie goes along only when the words chosen name the item.
+- **A tied topic gets the item's title too.** The map holds one explored Concept of a name, so "Dune" from David Lynch and "Dune"
+  from Denis Villeneuve would have become one. One that is an item the map has already is left out, whatever each is called.
 - **Topics are tied only to what is near the item**: who made a film and is in it, its genres, movements and series, what it is
   based on, and other works by its first director. A journey that only ticks Films and TV ties nothing, as each name would
   take a search. Nor is a topic tied when two things near the item have its name.

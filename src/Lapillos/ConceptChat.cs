@@ -651,7 +651,8 @@ public partial class ConceptChat(
             (journey, concept, entry) = (found, at, reply);
         }
 
-        string name = await NameJourneyAsync(journey, concept, entry, words, personId, conceptId, ct);
+        string named = await NameJourneyAsync(journey, concept, entry, words, personId, conceptId, ct);
+        var (name, chosen, anchor) = await SettingsFromAsync(journey, concept, named, grant, ct);
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -664,7 +665,6 @@ public partial class ConceptChat(
             }
         }
 
-        var (chosen, anchor) = await SettingsFromAsync(journey, concept, name, grant, ct);
         var started = await writer.StartAsync(
             name, personId, chosen, reader, anchor, journey.OwnerId == personId ? journey.Goal : null, new(StartWay.Chat));
         var link = new JourneyLink
@@ -688,16 +688,17 @@ public partial class ConceptChat(
     }
 
     /// <summary>
-    /// The journey's Sources the Person may use, and the item to tie the new Start to, if any, as
+    /// What to call the new Start, the journey's Sources the Person may use, and the item to tie it to, if any, as
     /// <see cref="TopicJourneys.CarriedItemAsync"/> finds it. That Source then comes first, as for a journey started at an item.
     /// </summary>
-    private async Task<(List<string> Sources, ConceptAnchor? Anchor)> SettingsFromAsync(
+    private async Task<(string Name, List<string> Sources, ConceptAnchor? Anchor)> SettingsFromAsync(
         KnowledgeJourney journey, Concept concept, string name, SourceGrant grant, CancellationToken ct)
     {
         var chosen = TopicJourneys.UsableSources(journey, registry, grant);
-        return await TopicJourneys.CarriedItemAsync(concept, chosen, grant, registry, log, ct, about: name) is var (scope, _)
-            ? ([scope.SourceId, .. chosen.Where(id => id != scope.SourceId)], scope)
-            : (chosen, null);
+        var carried = await TopicJourneys.CarriedItemAsync(concept, chosen, grant, registry, log, ct, about: name);
+        return carried is var (scope, _)
+            ? (TopicJourneys.NameOf(name, carried, registry), [scope.SourceId, .. chosen.Where(id => id != scope.SourceId)], scope)
+            : (name, chosen, null);
     }
 
     /// <summary>Asks the model what the words name, to start a journey from.</summary>

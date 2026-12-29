@@ -605,6 +605,23 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task A_topic_may_be_the_code_a_Start_on_something_else_is_tied_to()
+    {
+        var generator = new ConceptGenerator(new FakeModel { Json = Connections(["Search service"]) }, new SourceRegistry([new FakeCode()]));
+        // A Start on another subject, started from a topic within this type, is tied to it as a place to look.
+        var anchor = new ConceptAnchor(GitRepositorySource.Id, "example/search:type:Example.SearchService");
+        var request = Explore with { Concept = "Full-text search", Sources = [GitRepositorySource.Id], Anchor = anchor, Scope = anchor, Tied = [anchor] };
+
+        var events = new List<ConceptEvent>();
+        await foreach (var e in generator.StreamAsync(request, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal(anchor, events.OfType<RelatedTopicsEvent>().Single().Topics.Single().Anchor);
+    }
+
+    [Fact]
     public async Task A_lower_budget_for_passages_is_shared_between_the_Sources_and_never_raised()
     {
         var docs = new FakeSource(KenticoDocsSource.Manifest);
