@@ -1,7 +1,7 @@
 # Evaluating planned journeys: a proposal
 
 For [#214](https://github.com/NitroDevs/lapillos/issues/214). **Stages 0 and 1 are done, for
-$0.52:** see [the lists and the script](../tools/JourneyEvaluation/README.md) and [what stage 1 found](#stage-1-colonies). Written on 28 December 2026. Every other cost is an estimate until a run replaces it.
+$1.05, with the colonies written twice:** see [the lists and the script](../tools/JourneyEvaluation/README.md) and [what stage 1 found](#stage-1-colonies). Written on 28 December 2026. Every other cost is an estimate until a run replaces it.
 
 **The proposal in short:** six journeys written in the app, then up to four by an Agent, in stages that each stop for a
 look. The app's part should cost about $5.50 to $13, with **a limit of $15**. If the Agent is paid by the token, it has a
@@ -58,7 +58,7 @@ From the exported file, against a list fixed before the run. Each is pass or fai
 
 | Check | Passes when |
 | --- | --- |
-| Coverage | Every agreed item is there exactly once: 13 colonies, 118 elements with atomic numbers 1 to 118, 47 presidencies with Cleveland's and Trump's two each apart, 24 areas |
+| Coverage | Every agreed item is there exactly once: 13 colonies, 118 elements, 47 presidencies with Cleveland's and Trump's two each apart, 24 areas |
 | Limits | None of the four is passed |
 | Sequence | All 46 steps are joined in the right direction |
 | Writing | Every Concept has a Section and a summary |
@@ -158,7 +158,8 @@ Each stage ends with its results and what it cost, and the next waits for your y
 estimate, or if a plan can't be made to cover its list. Fix that first: paying for a bigger journey would only show the
 same fault again.
 
-The runs use a database of their own, never your journeys, on this computer and without sign-in.
+The runs use a database of their own, never your journeys, on this computer and without sign-in. The script refuses a server
+that has any journey not from these lists.
 
 ## Risks to watch
 
@@ -240,3 +241,10 @@ passes.** Navigation and the reader's own scores are still to come.
 - **The citation that falls short** is for Georgia's ban on slavery ending before 1752. That is true, but the Passages only
   say that there was a ban.
 - **Read this with care.** It is one run of each, and Claude made the fixes and scored both versions, knowing which was which.
+
+### Changed after that run
+
+A review found that choosing the article by shared words, as in the run above, broke names that were right before: Jupiter
+under Roman religion became the planet. The model now chooses, from the route and the Goal
+([ADR 0036](adr/0036-the-model-chooses-the-wikipedia-article.md)). Labels are also dropped more exactly. **No run with a real
+model has tried either yet.**

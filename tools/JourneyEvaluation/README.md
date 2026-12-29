@@ -8,7 +8,7 @@ journey is written, and the checks. Nothing here asks a paid model anything. It 
 | `colonies.json`, `mathematics.json`, `presidency.json`, `elements.json` | Each journey's starting Concept, Goal, limits and agreed items, with other names each goes by |
 | `check.mjs` | Checks an exported journey against its list, and picks what to read |
 | `rehearse.mjs` | Writes the four with the scripted model and checks them. It refuses any other model, and any server but this computer's |
-| `run.mjs` | Plans, then writes, one journey with a real model. **It spends money.** It refuses to start unless the server has the model and the Daily cap it is told to expect |
+| `run.mjs` | Plans, then writes, one journey with a real model. **It spends money.** It refuses to start unless the server has the model and the Daily cap it is told to expect, and no journeys but these |
 | `check.test.mjs` | `node --test tools/JourneyEvaluation` |
 
 ## Check a journey
@@ -24,7 +24,8 @@ the 8 Concepts to read, the same for every route and model, and up to 10 Cross-l
 
 **Look at a failure before counting it.** An item passes only by a name in its list, so a good Concept with an unusual name
 is reported missing, with names like it to look at. Add the name to `also` if it is the same thing, and say so in the
-results. An atomic number is taken from the text, and may be told of another element. A sequence's steps must run from the
+results. An atomic number is checked only where the text
+gives one, and may be told of another element, so look at how many were told. A sequence's steps must run from the
 earlier to the later, though the app also takes a Connection the other way round.
 
 ## Rehearse

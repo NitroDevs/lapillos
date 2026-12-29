@@ -26,6 +26,11 @@ const using = models.find((m) => m.provider === current);
 if (using?.model !== model || using.state !== "Ready") throw new Error(`The server has ${JSON.stringify(using)}, not ${model}.`);
 const { dailyCap } = await ask("/api/admin/costs");
 if (dailyCap?.amount !== Number(cap)) throw new Error(`The server’s Daily cap is ${dailyCap?.amount ?? "not set"}, not ${cap}.`);
+const lists = ["colonies", "mathematics", "presidency", "elements"].map((n) => read(new URL(`${n}.json`, import.meta.url)).concept);
+for (const archived of [false, true]) {
+  const { journeys } = await ask(`/api/journeys?archived=${archived}`);
+  if (!journeys.every((j) => lists.includes(j.name))) throw new Error("The server has other journeys. Give it a database of its own.");
+}
 
 mkdirSync(folder, { recursive: true });
 const at = (file) => `${folder}/${name}${file}`;
@@ -53,6 +58,10 @@ if (step === "plan") {
   do {
     const from = Date.now();
     plan = await ask(`/api/journeys/${id}/plan/next`, "POST", { retry: false });
+    if (plan.busy) {
+      // Something else is writing it. Asking again at once would only use up the steps.
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
     const written = plan.concepts.filter((c) => c.state === "Written").length;
     const line = `${++steps}: ${written} of ${plan.concepts.length} written, ${((Date.now() - from) / 1000).toFixed(1)} s, $${plan.spent?.toFixed(4)}${plan.stopped ? `. ${plan.stopped}` : ""}`;
     appendFileSync(at("-log.txt"), `${line}\n`);
