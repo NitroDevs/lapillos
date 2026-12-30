@@ -554,6 +554,7 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         TimeSpan.FromSeconds(3), Concurrency: 4)
     {
         Link = LinkOf,
+        IsItemKey = key => Split(key) is not null,
         // A local folder is the reader's own, as their Zotero library is, so its text can be left out of an export.
         PersonalItem = key => Split(key)?.Repository.IsLocal == true,
         // Agents clone a public repository themselves, so they reach only the folders on the server's disk (ADR 0019).
@@ -903,7 +904,10 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     /// journey's topics to the code. A name matches an item named the same, or else one whose run-together words it
     /// spells out (see <see cref="RepositoryIndex.Named"/>).
     /// </summary>
-    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
+    public Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct) =>
+        Task.FromResult(Match(scopeKey, names));
+
+    private IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
     {
         var found = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase);
         IEnumerable<RepositoryIndex> indexes = scopeKey is null ? library.Ready
@@ -925,7 +929,9 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     /// The items next to one that the model may suggest as topics: a project's dependencies, a dependency's projects, and
     /// otherwise the repository's projects and dependencies.
     /// </summary>
-    public IReadOnlyList<SourceItem> Neighbours(string key)
+    public Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct) => Task.FromResult(Neighbours(key));
+
+    private IReadOnlyList<SourceItem> Neighbours(string key)
     {
         if (Split(key) is not var (repository, local) || library.IndexOf(repository) is not { } index)
         {

@@ -4,6 +4,8 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using Microsoft.Extensions.Caching.Memory;
+
 namespace Lapillos;
 
 /// <summary>The settings of the Films and TV Source. Off unless <c>Sources:FilmsTv:Enabled</c> is true. It needs no key.</summary>
@@ -83,9 +85,12 @@ internal static class FilmFacts
 /// from TVmaze. For a film or show it gives that; for a genre, movement, award, person, company or series, what that is
 /// and the best-known films and shows tied to it. A Concept that is neither gives nothing. Plots are Wikipedia's to give,
 /// ticked beside it. Every Passage is a Record, and links to the page it was read from, built here from a checked id.
+/// A journey can start from any of these, found by search, and is then written from that very item of Wikidata, never from
+/// another of its name (ADR 0038).
 /// </summary>
 public sealed partial class FilmsTvSource(
-    IWikidata wikidata, ITvmaze? tvmaze, ILogger<FilmsTvSource> log, TimeSpan? deadline = null) : ISource
+    IWikidata wikidata, ITvmaze? tvmaze, ILogger<FilmsTvSource> log, TimeSpan? deadline = null, TimeProvider? time = null)
+    : ISearchableSource, IDisposable
 {
     public const string Id = "films-tv";
     public const string TvmazeHost = "www.tvmaze.com";
@@ -102,6 +107,27 @@ public sealed partial class FilmsTvSource(
     private const int MaxShows = 2;
     /// <summary>How many items are looked at one by one when the query service can't say which are films.</summary>
     private const int MaxUnsorted = 3;
+    /// <summary>
+    /// How many items of a name a reader's search looks at, for the few of them that have to do with films, and how many of
+    /// those it gives.
+    /// </summary>
+    private const int MaxLookedAt = 20;
+    private const int MaxResults = 6;
+    /// <summary>The most items near one, and how many of them are other works by whoever made it.</summary>
+    private const int MaxNear = 20;
+    private const int MaxOtherWorks = 5;
+    /// <summary>How many times readers may search in a minute, all together. The query service answers 60, and writing needs it too.</summary>
+    public const int SearchesAMinute = 20;
+    /// <summary>
+    /// How long what is near an item is remembered, so that the topics written meanwhile are tied to what the model was shown,
+    /// without asking again.
+    /// </summary>
+    private static readonly TimeSpan KeepNear = TimeSpan.FromMinutes(10);
+    /// <summary>
+    /// How long, when a part of it couldn't be found: long enough for the topics being written now, and no longer than that
+    /// for everyone after them.
+    /// </summary>
+    private static readonly TimeSpan KeepPartly = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// How long the whole search may take, just under <see cref="SourceManifest.Wait"/>, so that what was found by then is
@@ -113,11 +139,13 @@ public sealed partial class FilmsTvSource(
 
     public static SourceManifest Manifest { get; } = new(
         Id, "Films and TV", "open data about films, TV shows and the people who make them, from Wikidata and TVmaze",
-        [SourceRole.Complements], [Presentation.Record], [WikidataClient.Host, TvmazeHost], [],
+        [SourceRole.Complements, SourceRole.Searchable], [Presentation.Record], [WikidataClient.Host, TvmazeHost], [],
         new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere), "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0).",
         TimeSpan.FromSeconds(5), Concurrency: 1)
     {
         Link = LinkOf,
+        IsItemKey = key => IdOf(key) is not null,
+        NearbyHint = "the people, films, shows, genres and movements these name",
         PromptLabel = p =>
             $"{(p.ItemKey?.StartsWith(TvmazePrefix, StringComparison.Ordinal) == true ? "TVmaze" : "Wikidata")}: {p.Heading} \"{p.Title}\"{(p.Byline is null ? "" : $", {p.Byline}")}",
         Licence = p => p.ItemKey?.StartsWith(TvmazePrefix, StringComparison.Ordinal) == true ? "CC BY-SA 4.0" : "CC0 1.0",
@@ -128,6 +156,22 @@ public sealed partial class FilmsTvSource(
     private const string TvmazePrefix = "tvmaze:show/";
 
     SourceManifest ISource.Manifest => Manifest;
+
+    private readonly RequestWindow searches = new(SearchesAMinute, TimeSpan.FromMinutes(1), time);
+    private readonly MemoryCache nearby = new(new MemoryCacheOptions { SizeLimit = 1_000 });
+    private readonly TimeProvider clock = time ?? TimeProvider.System;
+
+    /// <summary>What was found near an item, and until when that will do.</summary>
+    private sealed record Near(IReadOnlyList<SourceItem> Items, DateTimeOffset Until);
+
+    public void Dispose() => nearby.Dispose();
+
+    private static string KeyOf(string id) => $"{WikidataPrefix}{id}";
+
+    /// <summary>Wikidata's id in the key of an item, or nothing when it isn't one. A show only TVmaze has is no item.</summary>
+    private static string? IdOf(string? key) =>
+        key is not null && key.StartsWith(WikidataPrefix, StringComparison.Ordinal) && key[WikidataPrefix.Length..] is var id && WikidataClient.IsId(id)
+            ? id : null;
 
     /// <summary>Whether a key is one a Passage of this Source would have, for a journey read from a file.</summary>
     public static bool IsPassageKey(string? key) => key is not null && PassageKeyShape().IsMatch(key);
@@ -164,7 +208,7 @@ public sealed partial class FilmsTvSource(
         var look = new Look(query, limited.Token, tying.Token, ct);
         try
         {
-            var found = await SearchAsync(look);
+            var found = await ReadAsync(look);
             if (found.Count == 0 && look.Failure is { } missed)
             {
                 return SourceFinding.Failed(missed);
@@ -197,20 +241,52 @@ public sealed partial class FilmsTvSource(
     /// <param name="TopicAt">Where among them the Topic's own Passage goes: before the ones tied to it.</param>
     private sealed record Chosen(string? Topic, IReadOnlyList<string> Works, int TopicAt = 0);
 
-    private async Task<IReadOnlyList<Passage>> SearchAsync(Look look)
+    private async Task<IReadOnlyList<Passage>> ReadAsync(Look look)
     {
+        if (IdOf(look.Query.AnchorKey) is { } tied)
+        {
+            // Another film may have the Concept's name, so one tied to an item is never looked for by it.
+            return await ChooseTiedAsync(tied, look) is { } itself ? await PassagesAsync(itself, look) : [];
+        }
+
         var (name, about) = Split(look.Query.Concept);
         // Wikidata looks for names that start with these words, so a leading article is left on: The Godfather needs it.
-        var named = (await wikidata.SearchAsync(name, look.Limited))
-            .Where(m => SameName(m.Name, name))
-            // The words after a name, as in "Solaris (1972 film)", tell its namesakes apart.
-            .OrderByDescending(m => about.Count(w => WordsOf(m.Description).Contains(w)))
-            .ToList();
+        var named = InOrder((await wikidata.SearchAsync(name, look.Limited)).Where(m => SameName(m.Name, name)), about);
         var chosen = await ChooseAsync([.. named.Select(m => m.Id)], look);
+        return await PassagesAsync(chosen, look) is { Count: > 0 } found ? found : await ShowNamedAsync(name, look);
+    }
+
+    /// <summary>
+    /// Items of one name, those first whose description has the words after it, as in "Solaris (1972 film)", which tell its
+    /// namesakes apart.
+    /// </summary>
+    private static List<WikidataMatch> InOrder(IEnumerable<WikidataMatch> named, IReadOnlySet<string> about) =>
+        [.. named.OrderByDescending(m => WordsOf(m.Description) is var words ? about.Count(words.Contains) : 0)];
+
+    /// <summary>The item a Concept is tied to, with the works tied to it when it is none itself. Nothing when Wikidata no longer has it.</summary>
+    private async Task<Chosen?> ChooseTiedAsync(string id, Look look)
+    {
+        if ((await wikidata.ItemsAsync([id], look.Limited)).GetValueOrDefault(id) is not { } item)
+        {
+            return null;
+        }
+
+        if (IsWork(item))
+        {
+            return new(null, [id]);
+        }
+
+        var ties = await OrNothingAsync("the films tied to it", async () => await wikidata.TiesAsync([id], look.Tying), look);
+        return new(id, [.. BestTied(id, ties ?? [], look).Take(MaxPassages - 1)]);
+    }
+
+    /// <summary>What the items chosen say, each work's own Passages after its Topic's. Empty when none is left.</summary>
+    private async Task<IReadOnlyList<Passage>> PassagesAsync(Chosen chosen, Look look)
+    {
         string[] ids = [.. chosen.Topic is { } t ? [t] : Array.Empty<string>(), .. chosen.Works];
         if (ids.Length == 0)
         {
-            return await ShowNamedAsync(name, look);
+            return [];
         }
 
         var items = await wikidata.ItemsAsync(ids, look.Limited);
@@ -225,7 +301,7 @@ public sealed partial class FilmsTvSource(
 
         if (works.Count == 0 && topic is null)
         {
-            return await ShowNamedAsync(name, look);
+            return [];
         }
 
         // Names and shows are asked for at once, and either may fail: what is known already is still worth giving.
@@ -281,7 +357,6 @@ public sealed partial class FilmsTvSource(
             return new(null, [.. ids.Take(MaxUnsorted)]);
         }
 
-        string asked = $"{look.Query.Question} {look.Query.Goal}";
         var itself = ties.Where(t => t.Kind == WikidataTieKind.Itself).Select(t => t.Topic).ToHashSet();
         var works = new List<string>();
         string? topic = null;
@@ -299,13 +374,23 @@ public sealed partial class FilmsTvSource(
             {
                 topic = id;
                 topicAt = works.Count;
-                // What someone made comes before what they had some other part in, and what the reader asks about before both.
-                var tied = ties.Where(t => t.Topic == id).OrderByDescending(t => t.Name is { } n && Mentions(asked, n)).ThenByDescending(t => t.Kind).ThenByDescending(t => t.Links);
-                works.AddRange(tied.Take(MaxWorks).Select(t => t.Work).Where(w => !works.Contains(w)));
+                works.AddRange(BestTied(id, ties, look).Where(w => !works.Contains(w)));
             }
         }
 
         return new(topic, [.. works.Distinct().Take(MaxPassages)], topicAt);
+    }
+
+    /// <summary>
+    /// The works to give for an item they are tied to. What someone made comes before what they had some other part in, and
+    /// what the reader asks about before both.
+    /// </summary>
+    private static List<string> BestTied(string id, IReadOnlyList<WikidataTie> ties, Look look)
+    {
+        string asked = $"{look.Query.Question} {look.Query.Goal}";
+        return [.. ties.Where(t => t.Topic == id)
+            .OrderByDescending(t => t.Name is { } n && Mentions(asked, n)).ThenByDescending(t => t.Kind).ThenByDescending(t => t.Links)
+            .Take(MaxWorks).Select(t => t.Work)];
     }
 
     /// <summary>A show of the Concept's very name that Wikidata doesn't have, from TVmaze.</summary>
@@ -367,6 +452,235 @@ public sealed partial class FilmsTvSource(
     }
 
     private static List<Passage> Numbered(List<Passage> passages) => [.. passages.Select((p, i) => p.Numbered(i + 1))];
+
+    // Items to start from, and to tie topics to.
+
+    public Task<IReadOnlyList<SourceItem>> SearchAsync(string words, CancellationToken ct)
+    {
+        if (!searches.TryTake(out var wait))
+        {
+            throw new ServiceBusyException($"Films and TV was searched {SearchesAMinute} times in the last minute, as many as Lapillos allows itself.", wait);
+        }
+
+        return InTimeAsync("search", async Task<IReadOnlyList<SourceItem>> (limited) =>
+        {
+            var (name, about) = Split(words);
+            var named = InOrder((await wikidata.SearchAsync(name, limited, MaxLookedAt)).Where(m => m.Label is not null), about);
+            if (named.Count == 0)
+            {
+                return [];
+            }
+
+            // Whatever is a film or show, or has one tied to it. Everything else of that name has nothing to do with films.
+            var ties = await wikidata.TiesAsync([.. named.Select(m => m.Id)], limited);
+            var works = ties.Where(t => t.Kind == WikidataTieKind.Itself).Select(t => t.Topic).ToHashSet();
+            var tied = ties.Select(t => t.Topic).ToHashSet();
+            var found = named.Where(m => tied.Contains(m.Id)).Take(MaxResults).ToList();
+            var years = await YearAndKindAsync([.. found.Where(m => works.Contains(m.Id) && !Year().IsMatch(m.Description ?? "")).Select(m => m.Id)], limited);
+            return [.. found.Select(m => ItemOf(
+                m.Id, m.Label!, works.Contains(m.Id) ? "film or show" : "topic", years.GetValueOrDefault(m.Id) ?? m.Description))];
+        }, ct);
+    }
+
+    /// <summary>
+    /// The year and kind of some works, such as "1982 film", for those whose description doesn't tell them from others of
+    /// their name. Without them, when Wikidata doesn't say in time, a search still gives what it found.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> YearAndKindAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return new Dictionary<string, string>();
+        }
+
+        try
+        {
+            var items = await wikidata.ItemsAsync(ids, ct);
+            var names = await wikidata.NamesAsync([.. items.Values.SelectMany(i => i.Of(FilmFacts.InstanceOf).Take(1)).Where(WikidataClient.IsId).Distinct()], ct);
+            return items.Values.Where(i => FirstYearOf(i) is not null).ToDictionary(i => i.Id, i => $"{FirstYearOf(i)} {KindOf(i, names)}");
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
+        {
+            log.LogWarning("Searched films and TV without some years ({Failure}): {Reason}", FailureOf(e), e.Message);
+            return new Dictionary<string, string>();
+        }
+    }
+
+    /// <summary>None: there is too much to list, so items are found by search.</summary>
+    public Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct) => Task.FromResult<IReadOnlyList<SourceItem>>([]);
+
+    /// <summary>
+    /// One item, under the name a journey started from it gets: its English Wikipedia article's title, such as "Dune (1984
+    /// film)", which tells it from its namesakes wherever only a Concept's name is seen, as by the model and by Wikipedia.
+    /// </summary>
+    public async Task<SourceItem?> ItemAsync(string key, CancellationToken ct)
+    {
+        if (IdOf(key) is not { } id)
+        {
+            return null;
+        }
+
+        return await InTimeAsync("read an item", async limited =>
+        {
+            if ((await wikidata.ItemsAsync([id], limited)).GetValueOrDefault(id) is not { } item || (item.Article ?? item.Name) is not { } name)
+            {
+                return null;
+            }
+
+            string kind = KindOf(item, new Dictionary<string, string>());
+            if (item.Article is null)
+            {
+                // Only a name that needs telling apart waits for what the item is called.
+                var names = await wikidata.NamesAsync(
+                    [.. item.Of(FilmFacts.InstanceOf).Take(1).Concat(item.Of(FilmFacts.Occupation).Take(1)).Where(WikidataClient.IsId)], limited);
+                kind = KindOf(item, names);
+                string apart = $"{name} ({(IsWork(item) && FirstYearOf(item) is { } year ? $"{year} " : "")}{Named(item, FilmFacts.Occupation, names, 1).FirstOrDefault() ?? kind})";
+                name = apart.Length <= MapLimits.StartName ? apart : name;
+            }
+
+            return ItemOf(id, name, kind, item.Description);
+        }, ct);
+    }
+
+    /// <summary>
+    /// The items near one, by the name given: only when just one of them has that name, as "Dune" may be a film's book and a
+    /// film by the same director, and a topic tied to the wrong one would be written from it. Each is given under its
+    /// article's title, as <see cref="ItemAsync"/> gives it, where that can be read soon. Without an item to be near, none, as
+    /// every name would take a search.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct)
+    {
+        var matched = new Dictionary<string, SourceItem>();
+        if (IdOf(scopeKey) is null)
+        {
+            return matched;
+        }
+
+        var near = await NeighboursAsync(scopeKey!, ct);
+        foreach (string name in names.Distinct())
+        {
+            if (near.Where(n => SameName(n.Name, name)).ToList() is [var only])
+            {
+                matched[name] = only;
+            }
+        }
+
+        var titles = await TitlesAsync([.. matched.Values.Select(i => IdOf(i.Key)!).Distinct()], ct);
+        return matched.ToDictionary(m => m.Key, m => titles.GetValueOrDefault(m.Value.Key) is { } title ? m.Value with { Name = title } : m.Value);
+    }
+
+    /// <summary>The titles of some items' articles, by the item's key. None when Wikidata doesn't say soon: a tie does without.</summary>
+    private async Task<IReadOnlyDictionary<string, string>> TitlesAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter((deadline ?? Deadline) / 2);
+        try
+        {
+            return (await wikidata.ItemsAsync(ids, limited.Token)).Values.Where(i => i.Article is not null).ToDictionary(i => KeyOf(i.Id), i => i.Article!);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("Tied topics to films and TV without their titles ({Failure}): {Reason}", FailureOf(e), e.Message);
+            return new Dictionary<string, string>();
+        }
+    }
+
+    /// <summary>
+    /// For a film or show, who made it and is in it, its genres, movements and series, what it is based on, and other works by
+    /// its first director or creator. For anything else, the films and shows tied to it. Each says what part it has.
+    /// </summary>
+    public async Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct)
+    {
+        if (IdOf(key) is not { } id)
+        {
+            return [];
+        }
+
+        if (nearby.TryGetValue(id, out Near? known) && known is not null && clock.GetUtcNow() < known.Until)
+        {
+            return known.Items;
+        }
+
+        var (near, whole) = await InTimeAsync("find what is near an item", async Task<(IReadOnlyList<SourceItem> Items, bool Whole)> (limited) =>
+            (await wikidata.ItemsAsync([id], limited)).GetValueOrDefault(id) switch
+            {
+                null => ([], true),
+                var item when IsWork(item) => await NearWorkAsync(item, limited, ct),
+                _ => (WorksOf(await wikidata.TiesAsync([id], limited), id, MaxNear, "film or show they made", "film or show tied to it"), true),
+            }, ct);
+        nearby.Set(
+            id, new Near(near, clock.GetUtcNow() + (whole ? KeepNear : KeepPartly)),
+            new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = KeepNear, Size = 1 });
+        return near;
+    }
+
+    /// <returns>Whether that is all, or the other works by its maker couldn't be found.</returns>
+    private async Task<(IReadOnlyList<SourceItem> Items, bool Whole)> NearWorkAsync(WikidataItem work, CancellationToken limited, CancellationToken left)
+    {
+        // The closest first, as only so many are given, and a name's first part in the work is the one said.
+        (string Property, string Part, int Most)[] parts =
+        [
+            (FilmFacts.Director, "director", 3), (FilmFacts.Creator, "creator", 3), (FilmFacts.BasedOn, "what it is based on", 2),
+            (FilmFacts.Series, "series", 2), (FilmFacts.Movement, "movement", 2), (FilmFacts.Writer, "writer", 3),
+            (FilmFacts.Genre, "genre", 4), (FilmFacts.Cast, "cast", 6),
+        ];
+        var named = parts.SelectMany(p => work.Of(p.Property).Where(WikidataClient.IsId).Take(p.Most).Select(id => (Id: id, p.Part)))
+            .Where(p => p.Id != work.Id).DistinctBy(p => p.Id).ToList();
+        string[] makers = IsShow(work) ? [FilmFacts.Creator, FilmFacts.Director] : [FilmFacts.Director, FilmFacts.Creator];
+        string? maker = makers.SelectMany(work.Of).FirstOrDefault(WikidataClient.IsId);
+
+        var naming = wikidata.NamesAsync([.. named.Select(p => p.Id)], limited);
+        IReadOnlyList<SourceItem> others = [];
+        bool whole = true;
+        // As for the text, the query service may only have part of the time, so that the names are still given when it hangs.
+        using var tying = CancellationTokenSource.CreateLinkedTokenSource(limited);
+        tying.CancelAfter((deadline ?? Deadline) * TiesShare);
+        try
+        {
+            others = maker is null ? []
+                : WorksOf([.. (await wikidata.TiesAsync([maker], tying.Token)).Where(t => t.Kind == WikidataTieKind.MadeBy && t.Work != work.Id)],
+                    maker, MaxOtherWorks, "film or show by the same maker", "");
+        }
+        catch (Exception e) when (!left.IsCancellationRequested)
+        {
+            whole = false;
+            log.LogWarning("Found what is near a film without others by its maker ({Failure}): {Reason}", FailureOf(e), e.Message);
+        }
+
+        var names = await naming;
+        return ([.. named.Where(p => names.ContainsKey(p.Id)).Take(MaxNear - others.Count)
+            .Select(p => ItemOf(p.Id, names[p.Id], p.Part, null)).Concat(others).DistinctBy(i => i.Key)], whole);
+    }
+
+    /// <summary>The works tied to an item, what it made first and then the best known.</summary>
+    private static List<SourceItem> WorksOf(IReadOnlyList<WikidataTie> ties, string id, int most, string made, string tied) =>
+        [.. ties.Where(t => t.Topic == id && t.Work != id && t.Name is not null)
+            .OrderByDescending(t => t.Kind).ThenByDescending(t => t.Links).Take(most)
+            .Select(t => ItemOf(t.Work, t.Name!, t.Kind == WikidataTieKind.MadeBy ? made : tied, null))];
+
+    private static SourceItem ItemOf(string id, string name, string kind, string? detail) =>
+        new(KeyOf(id), name, kind, detail, HasChildren: false, $"https://{WikidataClient.Host}/wiki/{id}", null, null);
+
+    /// <summary>What Wikidata gives within the Source's own deadline. Every failure, being slow among them, is an <see cref="HttpRequestException"/>.</summary>
+    private async Task<T> InTimeAsync<T>(string what, Func<CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter(deadline ?? Deadline);
+        try
+        {
+            return await read(limited.Token);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("Films and TV couldn't {What} ({Failure}): {Reason}", what, FailureOf(e), e.Message);
+            if (e is HttpRequestException)
+            {
+                throw;
+            }
+
+            throw new HttpRequestException("Wikidata didn't answer, or not in time.", e);
+        }
+    }
 
     // What a Passage says.
 
@@ -468,7 +782,7 @@ public sealed partial class FilmsTvSource(
         new(0, item.Name ?? item.Id, kind, Cut(text), item.Revision.ToString(CultureInfo.InvariantCulture), item.ReadAt)
         {
             SourceId = Id,
-            ItemKey = $"{WikidataPrefix}{item.Id}",
+            ItemKey = KeyOf(item.Id),
             Byline = byline.Length == 0 ? null : byline,
             Presentation = Presentation.Record,
         };
@@ -518,6 +832,17 @@ public sealed partial class FilmsTvSource(
         static int? YearIn(string year) => int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int y) ? y : null;
     }
 
+    /// <summary>The year a film came out or a show began.</summary>
+    private static string? FirstYearOf(WikidataItem work) =>
+        (IsShow(work) ? work.Of(FilmFacts.Began).Order(StringComparer.Ordinal).FirstOrDefault() : null)
+            ?? work.Of(FilmFacts.Released).Order(StringComparer.Ordinal).FirstOrDefault();
+
+    /// <summary>What an item is, in a word or two, as Wikidata calls it, such as "film", "television series" or "film genre".</summary>
+    private static string KindOf(WikidataItem item, IReadOnlyDictionary<string, string> names) =>
+        item.Of(FilmFacts.InstanceOf).Contains(FilmFacts.Human) ? "person"
+            : Named(item, FilmFacts.InstanceOf, names, 1).FirstOrDefault()
+                ?? (IsShow(item) ? "television series" : IsWork(item) ? "film or show" : "topic");
+
     private static string? Years(int? from, int? to, bool ongoing) =>
         (from, to) switch
         {
@@ -565,6 +890,9 @@ public sealed partial class FilmsTvSource(
 
     [GeneratedRegex(@"\A[1-9][0-9]{0,18}\z")]
     private static partial Regex RevisionShape();
+
+    [GeneratedRegex(@"\b(?:18|19|20)[0-9]{2}\b")]
+    private static partial Regex Year();
 
     [GeneratedRegex(@"\A([^()]+)\(([^()]+)\)\z")]
     private static partial Regex Bracketed();

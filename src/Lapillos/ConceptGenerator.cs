@@ -13,9 +13,10 @@ namespace Lapillos;
 /// <param name="log">Told, for each Section written, what each Source offered and which of it the text cites.</param>
 /// <param name="pages">Reads the pages readers gave. None are read without it.</param>
 /// <param name="time">Tells the model today's date, which it can't know. The system's clock when empty.</param>
+/// <param name="tyingWait">How long to wait for a Source's items to tie topics to: for tests.</param>
 public partial class ConceptGenerator(
     ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null, ILogger<ConceptGenerator>? log = null,
-    GivenPages? pages = null, TimeProvider? time = null)
+    GivenPages? pages = null, TimeProvider? time = null, TimeSpan? tyingWait = null)
 {
     /// <summary>With Wikipedia, and with the reader's Zotero library when one is given: for tests.</summary>
     public ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSpan? waitForWikipedia = null, IZotero? zotero = null)
@@ -200,6 +201,8 @@ public partial class ConceptGenerator(
             yield break;
         }
 
+        var explorable = request.Kind is RequestKind.Explore or RequestKind.MoreTopics ? Explorable(request) : null;
+        Task<IReadOnlyList<SourceItem>?>? nearLookup = null;
         if (request.Kind != RequestKind.MoreTopics)
         {
             // The question heads its answer, so that the text still makes sense when read again later.
@@ -232,6 +235,8 @@ public partial class ConceptGenerator(
             // not waited for until the text is whole.
             var withMedia = first ? findings.FirstOrDefault(f => f.Source is IMediaSource && f.Finding.Passages.Count > 0) : default;
             var mediaLookup = withMedia.Source is IMediaSource other ? other.MediaAsync(withMedia.Finding, ct) : null;
+            // What is near is asked for once the Sources are read, so as not to compete with them, and never holds up the text.
+            nearLookup = explorable is null ? null : NearAsync(request, explorable, ct);
             await foreach (string chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages, time ?? TimeProvider.System), ct))
             {
                 if (lookup is not null)
@@ -284,15 +289,19 @@ public partial class ConceptGenerator(
             {
                 count = 0;
             }
-            var explorable = Explorable(request);
+            var near = explorable is null ? null : await (nearLookup ?? NearAsync(request, explorable, ct));
+            // What the map has already is no topic to suggest.
+            near = near is null ? null : [.. near.Where(i => !IsOnMap(request, explorable!, i.Key))];
             string json = await writer.GetJsonAsync(
-                ConnectingRules, ConnectingTask(request, text, count) + Nearby(request, explorable), ConnectionsSchema, ct);
+                ConnectingRules, ConnectingTask(request, text, count) + Nearby(explorable, near), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
 
             yield return new SummaryEvent(
                 MapLimits.Line(found.Summary, MapLimits.Summary) ?? "", SubjectNamed(found.Subject), KeptOtherNames(request, found.OtherNames));
             yield return new CrossLinksEvent(UsableLinks(request, found.CrossLinks ?? []));
-            yield return new RelatedTopicsEvent(Tied(request, NewTopics(request, found.RelatedTopics ?? [], count)));
+            // A Source that couldn't say what is near isn't asked again, as the reader is waiting for the topics now.
+            yield return new RelatedTopicsEvent(await TiedAsync(
+                request, NewTopics(request, found.RelatedTopics ?? [], count), near is null ? explorable : null, ct));
         }
 
         yield return new DoneEvent();
@@ -323,17 +332,51 @@ public partial class ConceptGenerator(
             : null;
 
     /// <summary>
+    /// How long a Source may take to say what is near a Concept, or which topics are items of its own. After that the topics
+    /// come without ties.
+    /// </summary>
+    private static readonly TimeSpan TyingWait = TimeSpan.FromSeconds(4);
+
+    /// <summary>The items near the Concept in the Source it is within, or nothing when the Source fails or is slow: never throws.</summary>
+    private async Task<IReadOnlyList<SourceItem>?> NearAsync(ConceptRequest request, IExplorableSource source, CancellationToken ct)
+    {
+        string key = request.Anchor?.SourceId == source.Manifest.Id ? request.Anchor.ItemKey : request.Scope!.ItemKey;
+        return await OrNothingAsync(source, "said what is near", waiting => source.NeighboursAsync(key, waiting), ct);
+    }
+
+    /// <summary>What a Source gives within <see cref="TyingWait"/>, or nothing: never throws.</summary>
+    private async Task<T?> OrNothingAsync<T>(ISource source, string what, Func<CancellationToken, Task<T>> ask, CancellationToken ct)
+        where T : class
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        waiting.CancelAfter(tyingWait ?? TyingWait);
+        try
+        {
+            return await ask(waiting.Token);
+        }
+        catch (Exception e)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                log?.LogWarning("Offered topics before {Source} {What}: {Reason}", source.Manifest.Id, what, e.Message);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
     /// For a Concept within an explorable Source, the items near it there, so that the model can suggest the patterns,
     /// technologies and tools they show as topics. Their names are untrusted material, as passages are.
     /// </summary>
-    private static string Nearby(ConceptRequest request, IExplorableSource? source)
+    private static string Nearby(IExplorableSource? source, IReadOnlyList<SourceItem>? near)
     {
-        if (source is null || request.Scope is not { } scope)
+        if (source is null || near is null)
         {
             return "";
         }
 
-        var items = source.Neighbours(request.Anchor?.SourceId == scope.SourceId ? request.Anchor.ItemKey : scope.ItemKey)
+        var items = near
             .Select(i => MapLimits.Line(i.Name, MapLimits.Name) is { } name ? $"{name} ({i.Kind})" : null)
             .OfType<string>()
             .ToList();
@@ -360,9 +403,13 @@ public partial class ConceptGenerator(
     /// <summary>
     /// The topics, each tied to the item its name matches in an explorable Source the journey uses: within the part of
     /// the Source the Concept is tied to, if it is, and anywhere in the Source otherwise, so that a journey that only
-    /// draws on code still finds its way to it. Only items the one who asks may use are tied.
+    /// draws on code still finds its way to it. Only items the one who asks may use are tied. One tied to an item found by
+    /// search gets the item's own title, such as "Dune (1984 film)", as the map holds one Concept of a name, and is left out
+    /// when the map has that item already, under another name.
     /// </summary>
-    private List<RelatedTopic> Tied(ConceptRequest request, List<RelatedTopic> topics)
+    /// <param name="failed">A Source that failed a moment ago, which isn't asked.</param>
+    private async Task<List<RelatedTopic>> TiedAsync(
+        ConceptRequest request, List<RelatedTopic> topics, IExplorableSource? failed, CancellationToken ct)
     {
         foreach (string id in (request.Sources ?? []).Distinct())
         {
@@ -371,21 +418,42 @@ public partial class ConceptGenerator(
                 break;
             }
 
-            if (request.Grant?.MayUse(id) == false || sources.Find(id) is not IExplorableSource source)
+            if (request.Grant?.MayUse(id) == false || sources.Find(id) is not IExplorableSource source || source == failed)
             {
                 continue;
             }
 
-            var matched = source.Match(request.Scope?.SourceId == id ? request.Scope.ItemKey : null,
-                topics.Where(t => t.Anchor is null).Select(t => t.Name));
+            string? scope = request.Scope?.SourceId == id ? request.Scope.ItemKey : null;
+            string[] names = [.. topics.Where(t => t.Anchor is null).Select(t => t.Name)];
+            if (await OrNothingAsync(source, "said which are its own", waiting => source.MatchAsync(scope, names, waiting), ct) is not { } matched)
+            {
+                continue;
+            }
+
             topics = [.. topics.Select(t => t.Anchor is null && matched.TryGetValue(t.Name, out var item)
                 && request.Grant?.MayUseItem(id, item.Key) != false
-                ? t with { Anchor = new ConceptAnchor(id, item.Key) }
-                : t)];
+                ? t with { Anchor = new ConceptAnchor(id, item.Key), Name = TitleIn(source, item) ?? t.Name }
+                : t)
+                .Where(t => t.Anchor?.SourceId != id || !IsOnMap(request, source, t.Anchor.ItemKey))];
+            if (source is ISearchableSource)
+            {
+                // A title may be a name the map has, where the topic's own wasn't.
+                topics = NewTopics(request, [.. topics], topics.Count);
+            }
         }
 
         return topics;
     }
+
+    private static string? TitleIn(IExplorableSource source, SourceItem item) =>
+        source is ISearchableSource ? MapLimits.Line(item.Name, MapLimits.Name) : null;
+
+    /// <summary>
+    /// Whether the map has a Concept that is this item. Being tied to an item found by search, such as a film, is being it.
+    /// Being tied to one of a repository's or a library's may only be a place to look within, as a Start on another subject is.
+    /// </summary>
+    private static bool IsOnMap(ConceptRequest request, IExplorableSource source, string key) =>
+        source is ISearchableSource && request.Tied.Contains(new(source.Manifest.Id, key));
 
     private static async Task<RelatedTopic> NameAsync(ILanguageModel model, ConceptRequest request, CancellationToken ct)
     {
@@ -979,7 +1047,7 @@ public partial class ConceptGenerator(
         var taken = new HashSet<string>([request.Concept, .. request.OnMap, .. request.Offered], StringComparer.OrdinalIgnoreCase);
         return [.. topics
             .OfType<RelatedTopic>()
-            .Select(t => new RelatedTopic(MapLimits.Line(t.Name, MapLimits.Name) ?? "", MapLimits.Line(t.Why, MapLimits.Why) ?? ""))
+            .Select(t => t with { Name = MapLimits.Line(t.Name, MapLimits.Name) ?? "", Why = MapLimits.Line(t.Why, MapLimits.Why) ?? "" })
             .Where(t => t.Name.Length > 0 && taken.Add(t.Name))
             .Take(count)];
     }

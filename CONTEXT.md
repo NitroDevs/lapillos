@@ -205,6 +205,12 @@ Wikipedia, or the reader's Zotero library, a Section can also draw on Wikipedia 
 references, through the Passages it cites. Each Section records what each Source gave it (its `SourceUse`): off,
 cited, nothing suitable, or why it gave nothing (unreachable, too slow, limited).
 
+**Tie**:
+What joins a Concept to one item of a Source, such as a project in a repository, an album in a Plex library or a film on
+Wikidata, so that it is written from that item. A journey started from an item has its first Concept tied to it, and Related
+Topics are tied to items near it that they name. `Anchor` in code.
+_Avoid_: Link (an address), Connection
+
 **Default Sources**:
 The Sources a Person usually writes from, which the start page ticks for them and a new journey copies when it names
 none. Each Person's own; changing them never changes a journey.

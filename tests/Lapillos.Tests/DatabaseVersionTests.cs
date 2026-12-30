@@ -73,6 +73,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [41] = "41E0EC1379282F75C5C39F3ABCABCF7604AAD4784506AC99602956FDF71FCE59",
         // DatedEvents and Eras.
         [42] = "D292A87D043923A264B04BCAAE3607F2B12EC2BF3559EE34C39BED2760F8D24C",
+        // No table changed: a Concept may be tied to an item of Films and TV.
+        [43] = "D292A87D043923A264B04BCAAE3607F2B12EC2BF3559EE34C39BED2760F8D24C",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

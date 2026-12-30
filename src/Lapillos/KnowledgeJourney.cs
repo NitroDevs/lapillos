@@ -523,7 +523,11 @@ public partial class KnowledgeJourney
         Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null,
         // The newest first, as only so many are read.
         Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)],
-        Documents: documents);
+        Documents: documents)
+        {
+            Tied = [.. Concepts.Where(c => c == concept || c.Status != ExplorationStatus.Unexplored || c.Parent == concept)
+                .Select(c => c.Anchor).OfType<ConceptAnchor>()],
+        };
 
     /// <summary>
     /// The pages one Section of a Concept is written afresh from: the Concept's own, then those added to the topics that
@@ -806,14 +810,21 @@ public partial class KnowledgeJourney
     /// </summary>
     private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader, Guid? readerId)
     {
-        var topic = FindOnMap(named.Name);
-        if (topic is not null)
+        var known = FindOnMap(named.Name);
+        // What this Concept leads to itself comes before a short name's meaning elsewhere on the map, which has to be the only one.
+        var own = known is not null ? null
+            : ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name)) ?? FindTitled(named.Name, ChildrenOf(concept));
+        if (known is null && own is null && FindTitled(named.Name, Concepts) is { ExploredAt: not null } titled && titled != concept)
         {
-            Link(concept, "also leads to", topic, now);
+            known = titled;
         }
 
-        topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-            ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
+        if (known is not null)
+        {
+            Link(concept, "also leads to", known, now);
+        }
+
+        var topic = known ?? own ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
         UpdatedAt = now;
         return topic;
     }
@@ -856,13 +867,21 @@ public partial class KnowledgeJourney
     }
 
     /// <summary>
+    /// The one Concept tied to an item found by search whose title is this name but for its words in brackets, as "Dune" is
+    /// "Dune (1984 film)": the title came from the item, and readers and texts use the short name. None when several are.
+    /// </summary>
+    private static Concept? FindTitled(string name, IEnumerable<Concept> among) =>
+        among.Where(c => c.Anchor is { } tie && SourceCatalog.Find(tie.SourceId)?.Roles.Contains(SourceRole.Searchable) == true
+            && Concept.KeyOf(Concept.WithoutBrackets(c.Name)) == Concept.KeyOf(name)).ToList() is [var only] ? only : null;
+
+    /// <summary>
     /// The Concept that a topic of this name most likely is, of any status: by <see cref="FindOnMap"/>, then by one waiting
     /// under it, then by an explored one's name or other name with punctuation and a plural aside. For leading a reader to
     /// what is there rather than adding it twice.
     /// </summary>
     public Concept? FindAnyOnMap(string name)
     {
-        if ((FindOnMap(name) ?? Named(name)) is { } known)
+        if ((FindOnMap(name) ?? Named(name) ?? FindTitled(name, Concepts)) is { } known)
         {
             return known;
         }
@@ -1049,6 +1068,10 @@ public class Concept(string name, string why, DateTime suggestedAt)
         : ExplorationStatus.Unexplored;
 
     public static string KeyOf(string name) => name.Trim().ToLowerInvariant();
+
+    /// <summary>A title without the words in brackets at its end that tell it from its namesakes: "Dune" for "Dune (1984 film)".</summary>
+    public static string WithoutBrackets(string title) =>
+        title.EndsWith(')') && title.LastIndexOf(" (", StringComparison.Ordinal) is var bracket and > 0 ? title[..bracket] : title;
 
     /// <summary>What an agent changes about a Concept it added. What is left out stays as it is.</summary>
     public void Revise(string? name, string? why, string? summary)

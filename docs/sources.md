@@ -63,7 +63,8 @@ When the name leaves open which article is meant, the model that writes chooses 
 titles and openings, the route to the Concept and the journey's [Goal](using-the-app.md): Jupiter in a journey on Roman
 religion is the god, not the planet. It may also find that none will do, and then the text is written without Wikipedia. This is
 one more small call to the AI, counted in Costs with the text. If it takes over 4 seconds or fails, the likeliest article by name
-is used. A name can still be read wrongly, so give the journey a Goal that says what you mean.
+is used. A name that is an article's whole title with its brackets, such as "Dune (1984 film)", takes that article without asking.
+A name can still be read wrongly, so give the journey a Goal that says what you mean.
 [ADR 0036](adr/0036-the-model-chooses-the-wikipedia-article.md) gives the reasons.
 
 The model cites a passage by its number, and the server removes any number it did not hand out.
@@ -463,6 +464,38 @@ If they have not answered within 5 seconds, the text is written with what had ar
 down, a film or show is still found by its name, and genres and people are not. When TVmaze is down, the facts from
 Wikidata are given without it.
 
+### Starting from a film, show or person
+
+A journey can start from the very film you mean rather than its name, as many share one. A search finds it on Wikidata,
+and shows up to six films, shows, people, genres, movements, series, awards and studios of that name, each with a few
+words that tell it apart, such as "1984 film by David Lynch". Anything that has no film or show tied to it is left out.
+The app's part of this, a search box on the start page, comes with
+[#189](https://github.com/NitroDevs/lapillos/issues/189); the server's is below.
+
+The journey's first Concept is then tied to that item, and named by its English Wikipedia article, such as "Dune (1984
+film)", or else by its own name with its year and kind. It is written from that item and nothing else of its name: when the item can't
+be read in time, the text is written without this Source, and says so.
+
+When the model suggests related topics, it is given the names of what is near the item: for a film or show, who directed,
+created and wrote it and is in it, its genres, movements and series, what it is based on, and up to five other works by its
+first director or creator; for anything else, the films and shows tied to it. A topic named as one of these is tied to
+that item too, unless two of them share the name, so exploring it starts from there. It gets the item's title, as
+the Start does. What is near is looked up while the text
+is written. If it takes over 4 seconds or fails, the topics come without ties. A topic the map has already under another name is left out.
+
+A journey started [from a topic](using-the-app.md#journeys-started-from-a-topic) that is tied to such an item is tied to it too, and offered its article's title as a name.
+One from a topic below it isn't, as a film's composer isn't the film.
+See [ADR 0038](adr/0038-journeys-start-from-a-film-found-by-search.md).
+
+| Request | What it gives |
+| --- | --- |
+| `GET /api/sources` | Films and TV has the roles `Complements` and `Searchable`: it is searched, not browsed, so `/items` and `/item` are `404` |
+| `GET /api/sources/films-tv/search?q={words}` | Up to six items, best first, `[]` for none. `400` `searchInvalid` unless `q` is 1 to 200 characters on one line, `429` `sourceBusy` with `Retry-After` in seconds, `503` `sourceUnavailable`. `404` for a Source with no search, or one the Person may not use |
+| `POST /api/journeys` | Takes `anchor`: `{ "sourceId": "films-tv", "itemKey": "wikidata:Q114819" }`. Leave the name out, so that the server gives it. `400` when there is no such item, `503` `sourceUnavailable` when it can't be read now, and then no journey is made |
+
+An item found has `key`, `name`, `detail` (Wikidata's description, or the year and kind where that has no year), `kind`
+(`film or show`, or `topic` for anything else) and `link`, its page on Wikidata. `hasChildren` is `false`, and `path` and `line` are `null`.
+
 ### Setting it up
 
 ```powershell
@@ -496,7 +529,7 @@ Both are free services that ask apps to go easy, and Lapillos says who it is as 
 | Service | What it allows (December 2026) | What Lapillos does |
 | --- | --- | --- |
 | Wikimedia's sites, Wikidata's API among them | 200 requests a minute for an app that says who it is, three at once | One at a time to Wikidata's API and one to Wikipedia's. At most 100 a minute to Wikidata, and 180 to both together |
-| Wikidata's query service | About 240 queries a minute, each at most 60 seconds | One at a time, at most 60 a minute, each at most 3 seconds |
+| Wikidata's query service | About 240 queries a minute, each at most 60 seconds | One at a time, at most 60 a minute, each at most 3 seconds. At most 20 of those are readers' searches |
 | TVmaze | At least 20 requests in 10 seconds | Two at once, at most 15 in 10 seconds |
 
 When a service says it is asked too much, the server asks it nothing for as long as it says, a day at most, or 5 seconds when it doesn't
@@ -516,6 +549,10 @@ Set `Sources:FilmsTv:Enabled` to `true`, and start the server. Then:
 3. Start one on a director, such as "Agnès Varda", and see films she directed.
 4. Start one on "Photosynthesis", and see that the last line says nothing suitable was found.
 5. Look in the log for "Read 6 passages from Wikidata and TVmaze in ... ms". Well under 5,000 is as it should be.
+6. Open `/api/sources/films-tv/search?q=Dune` in the browser where you use the app, then the same for `Blade Runner`, `Solaris`,
+   `Steve McQueen` and `Twin Peaks`. Each should list the one you'd mean, and the `detail` of each film and show should
+   have its year. See that Dune has both the 1984 and the 2021 film, and Steve McQueen both the actor and the director. Then
+   try `film noir` and `Studio Ghibli`, which should list the genre and the studio.
 
 ## Plex
 
