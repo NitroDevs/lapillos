@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { whenOf } from "./eventDate.ts";
-import { byEra } from "./timelines.ts";
+import { byEra, conceptsByEra } from "./timelines.ts";
 
 const NOW = 2026.5;
 const dated = (name, date) => ({ name, date, when: whenOf(date, NOW) });
@@ -32,4 +32,25 @@ test("an Era that ends with a year has none of the next", () => {
   ]);
   // A single day ends with it too.
   assert.deepEqual(erasOf(["1300-05-06"], ["1300-05-05"]), [null]);
+});
+
+test("an Era lights up the Concepts with an Event during it", () => {
+  const eras = [
+    { id: 1, ...dated("Early", "1789-04-30/1829-03-04") },
+    { id: 2, ...dated("Middle", "1829-03-04/1861") },
+    { id: 3, ...dated("Late", "1900/1910") },
+  ];
+  const events = [
+    // Ends as the next Era starts, so it was not during that one.
+    { conceptId: "adams", ...dated("A term", "1825-03-04/1829-03-04") },
+    { conceptId: "jackson", ...dated("Another term", "1829-03-04/1837-03-04") },
+    // Under way in the second, though it began before.
+    { conceptId: "bank", ...dated("The bank", "1816/1836") },
+    { conceptId: "bank", ...dated("Its veto", "1832-07-10") },
+    { conceptId: "gap", ...dated("Between the eras", "1870") },
+  ].toSorted((a, b) => a.when.start - b.when.start);
+  const lit = conceptsByEra({ events, eras });
+  assert.deepEqual(lit.get(1), new Set(["adams", "bank"]));
+  assert.deepEqual(lit.get(2), new Set(["bank", "jackson"]));
+  assert.deepEqual(lit.get(3), new Set());
 });

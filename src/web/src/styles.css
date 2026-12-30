@@ -1446,6 +1446,12 @@ span.mark.filled {
   background: color-mix(in srgb, var(--stone) 38%, var(--ash));
   box-shadow: 0 0 0 1px rgb(43 50 48 / 0.12);
 }
+/* The start is dark, and only an Era ever dims it: pale too, with words that still read. */
+.stone[data-tone="0"][data-dimmed]:not(:has(:hover)) {
+  --on-stone-soft: var(--ink);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--stone) 20%, var(--ash));
+}
 .stone[data-cursor]:not([data-open]) {
   outline: 3px solid var(--basalt);
   outline-offset: 4px;
@@ -3179,6 +3185,54 @@ figure.picture img {
 .bridge-bar .bridge-status {
   color: var(--ink-soft);
   font-size: 13.5px;
+}
+/* The Era whose Concepts are lit up, in the place of the Bridge's bar. Always above the toolbar, which a journey with
+   dates has made longer. */
+.era-bar {
+  bottom: 72px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 48px 8px 8px;
+  box-shadow: var(--lift-2);
+}
+.era-bar p {
+  display: block;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 8px solid var(--era);
+}
+.era-bar strong {
+  display: block;
+}
+.era-bar span {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+.era-bar .step {
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border-radius: 50%;
+}
+.era-bar .step:hover {
+  background: var(--quiet);
+}
+.era-bar .step[aria-disabled="true"] {
+  background: none;
+  opacity: 0.35;
+  cursor: default;
+}
+.era-bar .step svg {
+  display: block;
+  width: 16px;
+  margin: auto;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 /* Where the toolbar takes the bottom of a narrow window, the bar sits above it. */
 @media (max-width: 1000px) {
@@ -6983,6 +7037,10 @@ i.key-line.tree-cross {
   display: block;
   color: var(--ink-soft);
   font: 400 var(--text-s) / 1.4 var(--sans);
+}
+.timeline-list .show-era {
+  margin: 2px 10px 6px;
+  font-size: var(--text-s);
 }
 .timeline-list ul {
   margin: 0;

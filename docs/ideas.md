@@ -127,7 +127,7 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 stored:
 
 - a **Find dates** button with its Cost shown, editing Events in the app, and dates in journey plans;
-- lighting up an Era's Concepts on the map, and a chosen Concept's Cross-links across time;
+- a chosen Concept's Cross-links across time. Lighting up an Era's Concepts on the map is built;
 - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
   civilizations. An Event's Concept already has its place on the map to draw the paths from, but the paths need more
   width than the switchback leaves, so it wants a prototype of its own;

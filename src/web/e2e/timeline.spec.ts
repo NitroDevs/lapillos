@@ -332,6 +332,144 @@ test("only the last Event chosen unfolds its branch", async ({ page }) => {
   await expect(stone(page, "One leaf")).toHaveCount(0);
 });
 
+const ERA_CONCEPTS: Record<string, Dated[]> = {
+  "Without a date": [],
+  "Old kiln": [{ name: "A kiln is lit", date: "1210" }],
+  "Long trade": [{ name: "Glass is traded", date: "1220/1295" }],
+  "New kiln": [{ name: "A furnace opens", date: "1291-11-08" }],
+};
+const eraBar = (page: Page) => page.getByRole("region", { name: "Era" });
+/** The names of the stones that are lit, or null when nothing is dimmed. */
+const lit = (page: Page) =>
+  page.evaluate((names) => {
+    const stones = [
+      ...document.querySelectorAll(
+        ".react-flow__node:not(.folded) .stone:not([data-open])",
+      ),
+    ];
+    if (!stones.some((s) => s.hasAttribute("data-dimmed"))) return null;
+    return stones
+      .filter((s) => !s.hasAttribute("data-dimmed"))
+      .map((s) => names.find((n) => s.textContent.startsWith(n)))
+      .toSorted((a, b) => String(a).localeCompare(String(b)));
+  }, Object.keys(ERA_CONCEPTS));
+
+test("an Era lights up its Concepts on the map, and leads to the next", async ({
+  page,
+}) => {
+  const id = await makeJourney(
+    page,
+    ERA_CONCEPTS,
+    [...ERAS, { name: "An empty era", date: "1400/1450" }],
+    { "Old kiln": "Without a date" },
+  );
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await view(page)
+    .getByRole("button", { name: "Show on the map: The early trade" })
+    .click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page)).toHaveCount(0);
+  await expect(eraBar(page)).toBeFocused();
+  await expect(eraBar(page).getByRole("status")).toHaveText(
+    "The early trade1201 to 1290 · 2 Concepts",
+  );
+  await expect.poll(() => lit(page)).toEqual(["Long trade", "Old kiln"]);
+  for (const name of ["Long trade", "Old kiln"])
+    await expect(stone(page, name)).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: test.info().outputPath("era.png") });
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join()}`),
+  ).toEqual([]);
+
+  // To the next one, and no further: the last has nothing to light up.
+  await eraBar(page)
+    .getByRole("button", { name: "Next era: The island" })
+    .click();
+  await expect.poll(() => lit(page)).toEqual(["Long trade", "New kiln"]);
+  const next = eraBar(page).getByRole("button", { name: /^Next era/ });
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await expect(next).toBeFocused();
+
+  // A card sets it aside while it is open.
+  await stone(page, "New kiln").click();
+  await expect(card(page)).toBeVisible();
+  await expect(eraBar(page)).toHaveCount(0);
+  await page.keyboard.press("f");
+  await expect(card(page)).toHaveCount(0);
+  await expect(eraBar(page)).toBeVisible();
+
+  // So does the Timeline, and looking at it changes nothing.
+  await page.keyboard.press("t");
+  await expect(eraBar(page)).toHaveCount(0);
+  await page.keyboard.press("t");
+  await expect(eraBar(page)).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(eraBar(page)).toHaveCount(0);
+  await expect(page.locator("[data-stone]:focus")).toHaveCount(1);
+  await expect.poll(() => lit(page)).toBeNull();
+
+  // The stone that hides one of its Concepts stands for it, and stays collapsed.
+  await stone(page, "Without a date").focus();
+  await page.keyboard.press("b");
+  await expect(stone(page, "Old kiln")).toHaveCount(0);
+  await page.keyboard.press("t");
+  await view(page)
+    .getByRole("button", { name: "Show on the map: The early trade" })
+    .click();
+  await expect(eraBar(page).getByRole("status")).toHaveText(
+    "The early trade1201 to 1290 · 2 Concepts, 1 in collapsed branches",
+  );
+  await expect.poll(() => lit(page)).toEqual(["Long trade", "Without a date"]);
+});
+
+test("on a phone an Era fits the screen, above the toolbar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = await makeJourney(page, ERA_CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await page.getByRole("button", { name: /^Map options/ }).click();
+  await timelineButton(page).click();
+  await view(page)
+    .getByRole("button", { name: "Show on the map: The early trade" })
+    .click();
+  await expect.poll(() => lit(page)).toEqual(["Long trade", "Old kiln"]);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: test.info().outputPath("era-phone.png") });
+  const bar = (await eraBar(page).boundingBox())!;
+  const toolbar = (await page
+    .getByRole("navigation", { name: "Map" })
+    .boundingBox())!;
+  expect(bar.x).toBeGreaterThanOrEqual(0);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(390);
+  expect(bar.y + bar.height).toBeLessThanOrEqual(toolbar.y);
+  for (const name of ["Long trade", "Old kiln"]) {
+    const at = (await stone(page, name).boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(390);
+    expect(at.y + at.height).toBeLessThanOrEqual(bar.y);
+  }
+  // Choosing an Event afterwards leaves the Era.
+  await page.getByRole("button", { name: /^Map options/ }).click();
+  await timelineButton(page).click();
+  await event(page, "A furnace opens").click();
+  await view(page)
+    .getByRole("button", { name: "Show on the map", exact: true })
+    .click();
+  await expect(stone(page, "New kiln")).toBeFocused();
+  await expect(eraBar(page)).toHaveCount(0);
+});
+
 test("a journey's lock shows on the Timeline too, and lets go there", async ({
   page,
 }) => {
