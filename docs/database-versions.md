@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **42**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **43**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 42, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 43, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
@@ -31,8 +31,9 @@ suggest, how many topics a reply was written without, and the reply a Loose topi
 places as [Map Assets](using-the-app.md#map-assets), in both. Version 40 keeps which
 journeys their owners put on the [Public list](sign-in-and-sharing.md#the-public-list), in the database only. Version 41 keeps
 the [plan](using-the-app.md#write-an-approved-plan) a journey is being written from, in the database only, and whether a
-Passage is [an agent's paraphrase](mcp-server.md#citing-pages-on-the-web), in both. Version 42 lets a Concept be tied to a
-film, show, person or the like ([Films and TV](sources.md#starting-from-a-film-show-or-person)), in both, in the tables of 41. A version 28
+Passage is [an agent's paraphrase](mcp-server.md#citing-pages-on-the-web), in both. Version 42 keeps each Concept's Dated
+Events and each journey's Eras ([Dating a journey](mcp-server.md#dating-a-journey)), in both. Version 43 lets a Concept be tied to a
+film, show, person or the like ([Films and TV](sources.md#starting-from-a-film-show-or-person)), in both, in the tables of 42. A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 
@@ -42,8 +43,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 42 |
-| Version 42 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 43 |
+| Version 43 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |

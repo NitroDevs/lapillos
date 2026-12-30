@@ -50,4 +50,4 @@ services that need no key: Wikidata, and TVmaze for TV shows. It is a public Sou
 - The query service is new, and Wikimedia calls its limits subject to change. If it stops answering, people and genres
   give nothing, and films and shows by name still work.
 - The query for the films tied to an item is sent in the request's body, since the service refuses a long address: see
-  [ADR 0037](0037-journeys-start-from-a-film-found-by-search.md#what-the-real-wikidata-showed).
+  [ADR 0038](0038-journeys-start-from-a-film-found-by-search.md#what-the-real-wikidata-showed).

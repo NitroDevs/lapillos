@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261229223530_Version42")]
-partial class _20261229223530_Version42
+[Migration("20261229222823_Version42")]
+partial class _20261229222823_Version42
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -352,6 +352,106 @@ partial class _20261229223530_Version42
                     .IsUnique();
 
                 b.ToTable("CrossLinks");
+            });
+
+        modelBuilder.Entity("Lapillos.DatedEvent", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AgentName")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AgentReader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("AgentReaderId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Date")
+                    .IsRequired()
+                    .HasMaxLength(25)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Model")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Quote")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("WrittenAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConceptId");
+
+                b.ToTable("DatedEvents");
+            });
+
+        modelBuilder.Entity("Lapillos.Era", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AgentName")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AgentReader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("AgentReaderId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Date")
+                    .IsRequired()
+                    .HasMaxLength(25)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Model")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("WrittenAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConceptId");
+
+                b.HasIndex("JourneyId");
+
+                b.ToTable("Eras");
             });
 
         modelBuilder.Entity("Lapillos.Highlight", b =>
@@ -1382,6 +1482,31 @@ partial class _20261229223530_Version42
                 b.Navigation("To");
             });
 
+        modelBuilder.Entity("Lapillos.DatedEvent", b =>
+            {
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany("Events")
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.Era", b =>
+            {
+                b.HasOne("Lapillos.Concept", "Concept")
+                    .WithMany()
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("Eras")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Concept");
+            });
+
         modelBuilder.Entity("Lapillos.Highlight", b =>
             {
                 b.HasOne("Lapillos.Person", null)
@@ -1856,6 +1981,8 @@ partial class _20261229223530_Version42
             {
                 b.Navigation("EarlierSections");
 
+                b.Navigation("Events");
+
                 b.Navigation("Pages");
 
                 b.Navigation("Sections");
@@ -1875,6 +2002,8 @@ partial class _20261229223530_Version42
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+
+                b.Navigation("Eras");
 
                 b.Navigation("LooseTopics");
 

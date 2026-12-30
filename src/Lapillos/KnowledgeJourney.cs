@@ -240,6 +240,8 @@ public partial class KnowledgeJourney
     /// without them.
     /// </summary>
     public List<JourneyAsset> Assets { get; private set; } = [];
+    /// <summary>The stretches its Timeline is divided into. Loaded only where asked for.</summary>
+    public List<Era> Eras { get; private set; } = [];
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
@@ -454,9 +456,9 @@ public partial class KnowledgeJourney
         }
 
         // A stone on a Bridge stays, since taking it away would cut off the stones after it, and so does any other topic
-        // that something grew from, that others were merged into, or that has pages of its own. The reader is led to the Concept that has its name
+        // that something grew from, that others were merged into, or that has pages or Events of its own. The reader is led to the Concept that has its name
         // instead, and it stays Unexplored, as the map can't hold two explored Concepts of one name.
-        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || topic.Pages.Count > 0 || ChildrenOf(topic).Any())
+        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || topic.Pages.Count > 0 || topic.Events.Count > 0 || ChildrenOf(topic).Any())
         {
             return existing;
         }
@@ -1049,6 +1051,8 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public List<Section> EarlierSections { get; private set; } = [];
     /// <summary>Web pages readers added to it, read again for whatever is written here.</summary>
     public List<LinkedPage> Pages { get; private set; } = [];
+    /// <summary>What its text dates, for the journey's Timeline.</summary>
+    public List<DatedEvent> Events { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
     public DateTime? ExploredAt { get; set; }
     /// <summary>Empty until the reader has opened it, for Concepts explored in the background.</summary>

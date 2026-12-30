@@ -37,7 +37,7 @@ others are read ahead and kept in memory. Wikidata is asked over the network, wi
   would have needed state carried between two calls.
 - **Each Source says which keys are its items'** (`SourceManifest.IsItemKey`), for ties in a journey file or from an agent.
   The import had known the shapes of two Sources' keys itself.
-- **Data version 42, with no table changed.** Builds before it refuse a journey file with such a tie.
+- **Data version 43, with no table changed.** Builds before it refuse a journey file with such a tie.
 
 ## What the real Wikidata showed
 

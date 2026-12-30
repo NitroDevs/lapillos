@@ -12,7 +12,7 @@ namespace Lapillos.Tests;
 
 /// <summary>
 /// Starting a journey from a film, show, person or the like found by search, and tying topics to what is near it (ADR
-/// 0037), against Wikidata answered by hand. Nothing here goes online.
+/// 0038), against Wikidata answered by hand. Nothing here goes online.
 /// </summary>
 public class FilmsTvItemsTests
 {
@@ -552,6 +552,35 @@ public class FilmsTvItemsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync(app, TiedTo(file, "wikipedia", "Harbor Lights"))).StatusCode);
         // A Source from a newer build may have items this one can't know.
         Assert.Equal(HttpStatusCode.OK, (await ImportAsync(app, TiedTo(file, "from-the-future", "any key"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_film_a_journey_is_tied_to_can_be_dated_from_its_Record_and_a_file_carries_both()
+    {
+        await using var app = await RunningApp.StartAsync("--Sources:FilmsTv:Scripted=true");
+        var (id, root, _) = await StartAsync(app, "wikidata:Q900000000010");
+        await ExploreAsync(app, id, root);
+
+        var file = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetStringAsync($"/api/journeys/{id}/export"))!;
+        var start = file["concepts"]![0]!;
+        start["events"] = JsonSerializer.SerializeToNode(new[]
+        {
+            new { name = "The film comes out", date = "1961", writtenAt = "2026-12-30T00:00:00Z", visibility = "public", quote = "Year: 1961" },
+        });
+        file["eras"] = JsonSerializer.SerializeToNode(new[]
+        {
+            new { name = "The sixties", date = "1960/1969", writtenAt = "2026-12-30T00:00:00Z", conceptId = (string?)start["id"] },
+        });
+        var made = await ImportAsync(app, file.ToJsonString());
+        string? copy = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        var timeline = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{copy}/timeline");
+        // The quote is found in the film's own Record from Wikidata, which the Concept cites.
+        Assert.Equal("Harbor Lights", timeline.GetProperty("events")[0].GetProperty("citation").GetProperty("title").GetString());
+        var again = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetStringAsync($"/api/journeys/{copy}/export"))!;
+        Assert.Equal(start["anchor"]!.ToJsonString(), again["concepts"]![0]!["anchor"]!.ToJsonString());
+        Assert.Equal("The film comes out", (string?)again["concepts"]![0]!["events"]![0]!["name"]);
+        Assert.Equal((string?)again["concepts"]![0]!["id"], (string?)again["eras"]![0]!["conceptId"]);
     }
 
     [Fact]

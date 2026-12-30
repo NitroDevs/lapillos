@@ -485,7 +485,7 @@ is written. If it takes over 4 seconds or fails, the topics come without ties. A
 
 A journey started [from a topic](using-the-app.md#journeys-started-from-a-topic) that is tied to such an item is tied to it too, and offered its article's title as a name.
 One from a topic below it isn't, as a film's composer isn't the film.
-See [ADR 0037](adr/0037-journeys-start-from-a-film-found-by-search.md).
+See [ADR 0038](adr/0038-journeys-start-from-a-film-found-by-search.md).
 
 | Request | What it gives |
 | --- | --- |

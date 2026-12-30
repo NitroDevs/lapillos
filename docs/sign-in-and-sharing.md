@@ -805,6 +805,7 @@ routes below.
 | `GET /api/public/journeys?skip=&take=` | The Public list, a page at a time |
 | `GET /api/public/{token}` | The map, as a journey's view without owner, sharing, Readers or where reading stopped |
 | `GET /api/public/{token}/concepts/{conceptId}/sections` | A Concept's current text, personal Passages without their text |
+| `GET /api/public/{token}/timeline` | The public Events of the Concepts the map shows, and the Eras, as in [Dating a journey](mcp-server.md#dating-a-journey) |
 
 ### While the database is held
 

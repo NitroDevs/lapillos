@@ -22,11 +22,13 @@ public static class ExportPurposes
 /// </summary>
 /// <param name="Format">Says what the file is, for anyone who finds it later.</param>
 /// <param name="Version">The <see cref="DataVersion"/> of the build that exported it.</param>
+/// <param name="Eras">The stretches its Timeline is divided into, none overlapping another. Not before version 42.</param>
 public sealed record JourneyExport(
     string Format, int Version, DateTime ExportedAt, JourneyExport.JourneyPart Journey,
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks,
     IReadOnlyList<JourneyExport.VisitPart> Visits, IReadOnlyList<JourneyExport.LooseTopicPart>? LooseTopics = null,
-    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null, IReadOnlyList<JourneyExport.AssetPart>? Assets = null) : IDisposable
+    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null, IReadOnlyList<JourneyExport.AssetPart>? Assets = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JourneyExport.EraPart>? Eras = null) : IDisposable
 {
     public const string FormatName = "lapillos-journey";
     /// <summary>The version a file is exported with: the same number as the database's.</summary>
@@ -40,6 +42,7 @@ public sealed record JourneyExport(
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
     /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
     /// image or PDF be named by a reference to where its file is, as an agent's export does. Version 39 adds Map Assets.
+    /// Version 42 adds the Events that Concepts date, and Eras.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -109,6 +112,7 @@ public sealed record JourneyExport(
     /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
     /// <param name="Pages">Web pages readers added to it. Left out without personal text. Not before version 36.</param>
     /// <param name="MergedNames">The names of the Concepts merged into it, the latest first. Not before version 37.</param>
+    /// <param name="Events">What its text dates, for the journey's Timeline. Not before version 42.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
@@ -117,7 +121,38 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HopLabel = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MergedNames = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MergedNames = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EventPart>? Events = null);
+
+    /// <summary>Something in time that a Concept's text describes. Not before version 42.</summary>
+    /// <param name="Name">One line of at most 60 characters.</param>
+    /// <param name="Date">
+    /// A day 1841-03-04, a month 1841-03, a year 1841, a decade 163X or a century 17XX, each with ~ after it for about or ?
+    /// for disputed. A stretch is 1789/1801, or 1789/.. when it still goes on. A year before the common era is negative,
+    /// with 0000 for 1 BCE.
+    /// </param>
+    /// <param name="Quote">Words of a Passage the Concept cites that say so, at most 300 characters. Without it, the Event is its writer's claim.</param>
+    /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
+    /// <param name="Agent">The agent that gave it, when one did.</param>
+    /// <param name="Model">The model that agent said it was.</param>
+    public record EventPart(
+        string Name, string Date, DateTime WrittenAt,
+        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quote = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentWriter? Agent = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null);
+
+    /// <summary>A named stretch of the journey's time. Not before version 42.</summary>
+    /// <param name="Name">One line of at most 60 characters.</param>
+    /// <param name="Date">When it ran, as an Event's date is given.</param>
+    /// <param name="ConceptId">The Concept it is about, if one is on the map.</param>
+    /// <param name="Agent">The agent that gave it, when one did.</param>
+    /// <param name="Model">The model that agent said it was.</param>
+    public record EraPart(
+        string Name, string Date, DateTime WrittenAt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConceptId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentWriter? Agent = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null);
 
     /// <summary>A web page a reader added to a Concept, for what is written there to draw on. Not before version 36.</summary>
     /// <param name="Url">Its address, over https.</param>
@@ -341,6 +376,8 @@ public sealed record JourneyExport(
             .ThenInclude(s => s.Passages.OrderBy(p => p.Number))
             .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Highlights)
             .Include(j => j.Concepts).ThenInclude(c => c.Pages)
+            .Include(j => j.Concepts).ThenInclude(c => c.Events)
+            .Include(j => j.Eras)
             .Include(j => j.Visits.Where(v => v.PersonId == personId))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -461,7 +498,7 @@ public sealed record JourneyExport(
                     s.Sources,
                     View.Of(s.Media),
                     s.Id,
-                    s.Agent is { } agent && forRepository ? agent with { ReaderId = null, Reader = null } : s.Agent,
+                    Writer(s.Agent),
                     s.Visibility))],
                 forRepository ? null : c.Reader,
                 personalText || c.Anchor is not { } item || !SourceCatalog.IsPersonal(item.SourceId, item.ItemKey) ? c.Anchor : null,
@@ -471,7 +508,10 @@ public sealed record JourneyExport(
                 c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null,
                 !personalText || c.Pages.Count == 0 ? null
                     : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))],
-                c.MergedNames.Count == 0 ? null : c.MergedNames))],
+                c.MergedNames.Count == 0 ? null : c.MergedNames,
+                Timelines.Shown(c.Events, new(c.Sections), personalText ? Timelines.Reader.OfAll : Timelines.Reader.OfPublic) is not { Count: > 0 } events ? null
+                    : [.. events.Select(e => new EventPart(
+                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))]))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
@@ -496,7 +536,12 @@ public sealed record JourneyExport(
                         : null,
                     assetReferences && a.Kind.HasFile() && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null,
                     a.Map)
-                { File = assetFiles![a.Id] })]);
+                { File = assetFiles![a.Id] })],
+            journey.Eras.Count == 0 ? null
+                : [.. Timelines.InOrder(journey.Eras).Select(e => new EraPart(
+                    e.Name, e.Date, e.WrittenAt, e.Concept is null ? null : View.Id(e.Concept), Writer(e.Agent), e.Model))]);
+
+        AgentWriter? Writer(AgentWriter? agent) => forRepository && agent is not null ? agent with { ReaderId = null, Reader = null } : agent;
     }
 
     /// <summary>

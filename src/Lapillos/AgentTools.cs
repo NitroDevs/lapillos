@@ -52,7 +52,7 @@ public static class AgentTools
         [Description("Only journeys of this Subject, such as Physics.")] Subject? subject = null,
         [Description("The archived journeys instead of the rest.")] bool archived = false,
         [Description("How many to skip, to read on.")] int skip = 0,
-        [Description("How many to give, at most 50.")] int take = JourneyLibrary.MaxTake,
+        [Description("How many to give, at most 60.")] int take = JourneyLibrary.MaxTake,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
@@ -554,13 +554,13 @@ public static class AgentTools
     internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
 
-    private static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
+    internal static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
         "This is personal. Making it public needs a token that includes personal text.");
 
-    private static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+    internal static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
         "This is personal. Only the journey's owner may make it public.");
 
-    private static CallToolResult Invalid(ImportException e) =>
+    internal static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
 
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>

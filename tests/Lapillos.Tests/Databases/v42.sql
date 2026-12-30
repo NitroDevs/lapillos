@@ -561,6 +561,42 @@ CREATE TABLE "JourneyPlans" (
     CONSTRAINT "FK_JourneyPlans_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE
 );
 
+CREATE TABLE "DatedEvents" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_DatedEvents" PRIMARY KEY AUTOINCREMENT,
+    "Name" TEXT NOT NULL,
+    "Date" TEXT NOT NULL,
+    "Quote" TEXT NULL,
+    "Visibility" TEXT NOT NULL,
+    "AgentName" TEXT NULL,
+    "AgentReaderId" TEXT NULL,
+    "AgentReader" TEXT NULL,
+    "Model" TEXT NULL,
+    "WrittenAt" TEXT NOT NULL,
+    "ConceptId" INTEGER NOT NULL,
+    CONSTRAINT "FK_DatedEvents_Concepts_ConceptId" FOREIGN KEY ("ConceptId") REFERENCES "Concepts" ("Id") ON DELETE CASCADE
+);
+
+CREATE TABLE "Eras" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Eras" PRIMARY KEY AUTOINCREMENT,
+    "Name" TEXT NOT NULL,
+    "Date" TEXT NOT NULL,
+    "ConceptId" INTEGER NULL,
+    "AgentName" TEXT NULL,
+    "AgentReaderId" TEXT NULL,
+    "AgentReader" TEXT NULL,
+    "Model" TEXT NULL,
+    "WrittenAt" TEXT NOT NULL,
+    "JourneyId" TEXT NOT NULL,
+    CONSTRAINT "FK_Eras_Concepts_ConceptId" FOREIGN KEY ("ConceptId") REFERENCES "Concepts" ("Id") ON DELETE SET NULL,
+    CONSTRAINT "FK_Eras_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE
+);
+
+CREATE INDEX "IX_DatedEvents_ConceptId" ON "DatedEvents" ("ConceptId");
+
+CREATE INDEX "IX_Eras_ConceptId" ON "Eras" ("ConceptId");
+
+CREATE INDEX "IX_Eras_JourneyId" ON "Eras" ("JourneyId");
+
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261216012159_CreateJourneys', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261216032134_BridgesBetweenConcepts', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261220055255_Version30', '11.0.1');
@@ -575,7 +611,7 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('2
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227225708_Version39', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227234519_Version40', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261229015108_Version41', '11.0.1');
-INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261229223530_Version42', '11.0.1');
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261229222823_Version42', '11.0.1');
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('019B1A00-0000-7000-8000-000000000001', '', NULL, 0, 'Admin', '2026-12-16 03:47:03.6779661', NULL, NULL, NULL, 0);
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('8D1B9D63-4F3B-4C1E-9A55-1F2F3A4B5C6D', 'Robin', 'robin@example.com', 1, 'Reader', '2026-12-16 03:00:00', '019B1A00-0000-7000-8000-000000000001', NULL, NULL, 1);
 INSERT INTO "Journeys" ("Id", "OwnerId", "StartedAt", "UpdatedAt", "Sources", "Goal", "Subject", "Sharing", "SharedAt", "PublicToken", "PublicSince", "ArchivedAt", "LockedById", "LockedAt", "LockedUntil", "Began_Agent", "Began_ExportedAt", "Began_From", "Began_ImportedAt", "Began_KnowsWhereItCameFrom", "Began_Way", "ListedAt", "ListedToken") VALUES ('01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001', '2026-12-16 03:47:04.7838441', '2026-12-16 03:47:06.6528361', '[]', 'Understand how lava flows', 'EarthAndSpace', 'Private', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Name', NULL, NULL, 'Home', NULL, NULL);
@@ -592,7 +628,6 @@ INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "S
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (8, 'Giant''s Causeway', 'giant''s causeway', '', 7, 'Loose', 1, 1, '', '[]', NULL, NULL, NULL, NULL, '5A1D0E2B-0000-4000-8000-000000000001', 'Basalt cools into columns of', '7C3E9F40-0000-4000-8000-000000000001', '2026-12-16 03:48:00', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (9, 'Volcanic glass', 'volcanic glass', '', 1, 'Bridge', -1, 2, '', '[]', NULL, NULL, NULL, NULL, '5A1D0E2B-0000-4000-8000-000000000002', 'Lava quenched fast becomes', NULL, '2026-12-16 03:49:00', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (10, 'Ash', 'ash', '', NULL, 'Start', 1, 0, 'A scripted summary of Ash.', '[]', NULL, '019B1A00-0000-7000-8000-000000000001', NULL, NULL, NULL, NULL, NULL, '2026-12-16 04:10:00', '2026-12-16 04:12:00', NULL, '01A27D10-0000-7000-8000-000000000002', '[]');
-INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (11, 'Blade Runner', 'blade runner', 'Ash hangs over its city', 10, 'Suggested', 1, 1, '', '[]', NULL, NULL, 'films-tv', 'wikidata:Q184843', NULL, NULL, NULL, '2026-12-16 04:12:00', NULL, NULL, '01A27D10-0000-7000-8000-000000000002', '[]');
 INSERT INTO "CrossLinks" ("Id", "FromId", "ToId", "Label", "CreatedAt", "JourneyId") VALUES (1, 9, 3, 'cools into', '2026-12-16 03:49:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
 INSERT INTO "ModelCalls" ("Id", "At", "Provider", "Model", "Kind", "JourneyId", "ConceptId", "PersonId", "AgentTokenId", "InputTokens", "CachedInputTokens", "OutputTokens", "ReasoningTokens", "Cost") VALUES (1, '2026-12-16 03:47:05.9199844', 'Scripted', 'scripted', 'Explore', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 1, '019B1A00-0000-7000-8000-000000000001', NULL, 281, 0, 65, 0, NULL);
 INSERT INTO "ModelCalls" ("Id", "At", "Provider", "Model", "Kind", "JourneyId", "ConceptId", "PersonId", "AgentTokenId", "InputTokens", "CachedInputTokens", "OutputTokens", "ReasoningTokens", "Cost") VALUES (2, '2026-12-16 03:47:06.1071812', 'Scripted', 'scripted', 'Explore', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 1, '019B1A00-0000-7000-8000-000000000001', NULL, 503, 0, 286, 0, NULL);
@@ -634,3 +669,7 @@ INSERT INTO "Chats" ("Id", "ConceptId", "DrawOnSources", "JourneyId", "PersonId"
 INSERT INTO "LooseTopics" ("Id", "CreatedAt", "FromReplyId", "JourneyId", "Name", "NameKey", "PersonId", "Reader", "Why") VALUES ('7C3E9F40-0000-4000-8000-000000000001', '2026-12-16 03:48:00', NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 'Giant''s Causeway', 'giant''s causeway', '019B1A00-0000-7000-8000-000000000001', NULL, NULL);
 INSERT INTO "LooseTopics" ("Id", "CreatedAt", "FromReplyId", "JourneyId", "Name", "NameKey", "PersonId", "Reader", "Why") VALUES ('7C3E9F40-0000-4000-8000-000000000002', '2026-12-27 20:16:00', 4, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 'Hot spot', 'hot spot', '019B1A00-0000-7000-8000-000000000001', NULL, NULL);
 INSERT INTO "JourneyPlans" ("JourneyId", "State", "FinishedAt") VALUES ('01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '{"approach":"Overview","grouping":"By question","reference":"","inventory":["Pumice"],"stones":[{"id":1,"name":"Lava"},{"id":3,"name":"Pumice"}],"maxConcepts":30,"maxDepth":3,"maxWidth":6,"maxCrossLinks":15,"detailed":false,"stopAt":0.5,"failures":[],"links":[],"proposals":[],"linkedAt":null}', NULL);
+INSERT INTO "DatedEvents" ("Id", "Name", "Date", "Quote", "Visibility", "AgentName", "AgentReaderId", "AgentReader", "Model", "WrittenAt", "ConceptId") VALUES (1, 'Pompeii is buried', '0079-08-24?', 'the scripted model', 'Public', 'Claude Code', '019B1A00-0000-7000-8000-000000000001', NULL, 'claude-opus', '2026-12-29 22:00:00', 1);
+INSERT INTO "DatedEvents" ("Id", "Name", "Date", "Quote", "Visibility", "AgentName", "AgentReaderId", "AgentReader", "Model", "WrittenAt", "ConceptId") VALUES (2, 'A visit to Etna', '2026-05', NULL, 'Personal', 'Claude Code', NULL, 'Ada', NULL, '2026-12-29 22:00:00', 3);
+INSERT INTO "Eras" ("Id", "Name", "Date", "ConceptId", "AgentName", "AgentReaderId", "AgentReader", "Model", "WrittenAt", "JourneyId") VALUES (1, 'Antiquity', '-07XX/0476', 1, 'Claude Code', '019B1A00-0000-7000-8000-000000000001', NULL, 'claude-opus', '2026-12-29 22:00:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
+INSERT INTO "Eras" ("Id", "Name", "Date", "ConceptId", "AgentName", "AgentReaderId", "AgentReader", "Model", "WrittenAt", "JourneyId") VALUES (2, 'Today', '1945/..', NULL, NULL, NULL, NULL, NULL, '2026-12-29 22:00:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
