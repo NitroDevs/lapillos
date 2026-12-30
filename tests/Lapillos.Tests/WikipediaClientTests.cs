@@ -375,13 +375,13 @@ public class WikipediaClientTests
     [Fact]
     public async Task Waiting_for_another_request_does_not_count_against_a_search()
     {
-        // The second search waits its turn for longer than one try may take.
-        var wikipedia = new Answers(Search, Article(PlanetArticle)) { Delay = TimeSpan.FromMilliseconds(250) };
-        var client = new WikipediaClient(Contact, NullLogger<WikipediaClient>.Instance, wikipedia, searchTry: TimeSpan.FromMilliseconds(400));
+        // The last search waits its turn for longer than one try may take. An answer comes well within that, on a busy computer too.
+        var wikipedia = new Answers(Search, Article(PlanetArticle)) { Delay = TimeSpan.FromMilliseconds(300) };
+        var client = new WikipediaClient(Contact, NullLogger<WikipediaClient>.Instance, wikipedia, searchTry: TimeSpan.FromSeconds(1));
 
-        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.FindAsync("Mercury", null, null, CancellationToken.None)));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.FindAsync("Mercury", null, null, CancellationToken.None)));
 
-        Assert.Equal(6, wikipedia.Asked.Count);
+        Assert.Equal(12, wikipedia.Asked.Count);
     }
 
     private static WikipediaClient Hasty(HttpMessageHandler wikipedia) =>
