@@ -1173,7 +1173,7 @@ test.describe("on a phone", () => {
     await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
     // One button holds the toolbar's options, and marks a map drawn by one of them.
     const options = page.getByRole("button", { name: /^Map options/ });
-    const age = page.getByRole("checkbox", { name: "Age" });
+    const age = page.getByRole("checkbox", { name: "Age", exact: true });
     await expect(age).toBeHidden();
     await options.tap();
     for (const control of await page
@@ -1516,7 +1516,7 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   });
 
   // The keyboard shows a checkbox's, and the pointer may rest on the key it names.
-  const age = page.getByRole("checkbox", { name: "Age" });
+  const age = page.getByRole("checkbox", { name: "Age", exact: true });
   await page.getByRole("checkbox", { name: /^Cross-links/ }).focus();
   await page.keyboard.press("Tab");
   await expect(age).toBeFocused();

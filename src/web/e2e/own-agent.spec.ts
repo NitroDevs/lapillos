@@ -71,7 +71,7 @@ test("Explore goes to the reader's own agent, which writes it, and can be cancel
   });
 
   await page.goto(`/journeys/${journey.id}`);
-  await page.getByRole("button", { name: "Whole map" }).click();
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
   await page.getByRole("checkbox", { name: "My agent" }).check();
   const panel = page.getByRole("region", { name: "Your agent" });
   const topic = page.locator(".face.topic", { hasText: "Sea urchin" });
