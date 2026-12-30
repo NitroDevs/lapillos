@@ -31,6 +31,30 @@ public class WikipediaClientTests
         Assert.Contains("pltitles=", Assert.Single(answers.Asked).Query);
     }
 
+    [Theory]
+    [InlineData("P(A | B)")]
+    [InlineData("C#")]
+    [InlineData("List<T>")]
+    [InlineData("Array[index]")]
+    [InlineData("{set}")]
+    public async Task An_invalid_article_title_only_skips_its_adjacent_Hops(string name)
+    {
+        var answers = new Answers("""
+            {"query":{"pages":[
+              {"pageid":1,"ns":0,"title":"Lava","links":[{"title":"Basalt"}]},
+              {"pageid":2,"ns":0,"title":"Basalt"},
+              {"pageid":3,"ns":0,"title":"Glass"},
+              {"pageid":4,"ns":0,"title":"Ice"}
+            ]}}
+            """);
+        using var client = Hasty(answers);
+        bool?[] checks = await client.LinksAsync(["Lava", "Basalt", name, "Glass", "Ice"], CancellationToken.None);
+        Assert.Equal(new bool?[] { true, null, null, false }, checks);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Assert.Single(answers.Asked).Query);
+        Assert.Equal("Lava|Basalt|Glass|Ice", query["titles"].ToString());
+        Assert.Equal(query["titles"], query["pltitles"]);
+    }
+
     [Fact]
     public async Task Unavailable_Wikipedia_leaves_Hops_unchecked()
     {

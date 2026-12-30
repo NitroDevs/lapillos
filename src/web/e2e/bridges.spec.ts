@@ -494,6 +494,13 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   // Deleting the topic it ends on says the Bridge goes too, and it does.
   await explored(first).click();
   await expect(heading).toHaveText(first);
+  // Escape dismisses the Hop explanation and leaves the reading card in place.
+  const detail = page.locator(".hop-detail:popover-open");
+  await page.locator(".hop-mark").last().press("Enter");
+  await expect(detail).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await expect(heading).toHaveText(first);
   await chooseInTopic(card(page), "Delete…");
   const asked = page.getByRole("dialog", {
     name: `Delete “${first}” for good?`,

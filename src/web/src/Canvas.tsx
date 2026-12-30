@@ -1323,8 +1323,9 @@ function JourneyMap({
 
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // A dialog over the map, such as People or Costs, has the keys to itself.
-    if (document.querySelector("dialog[open]")) return;
+    // Leave Escape to the browser while a Hop explanation is open.
+    if (document.querySelector("dialog[open], .hop-detail:popover-open"))
+      return;
     // Letters, arrows and Backspace belong to whatever is being typed. From the question box, Escape goes back to the
     // text.
     if (

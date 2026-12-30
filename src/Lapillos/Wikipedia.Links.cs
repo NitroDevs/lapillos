@@ -7,7 +7,10 @@ public sealed partial class WikipediaClient
     public async Task<bool?[]> LinksAsync(IReadOnlyList<string> names, CancellationToken ct)
     {
         bool?[] results = new bool?[names.Count - 1];
-        if (names.Any(n => n.Contains('|')))
+        // Removing a forbidden character could change the subject (C# to C). Keep each
+        // original position so skipping a title never creates a Hop across it.
+        bool[] eligible = names.Select(name => name.AsSpan().IndexOfAny("#<>[]|{}") < 0).ToArray();
+        if (!Enumerable.Range(0, results.Length).Any(i => eligible[i] && eligible[i + 1]))
         {
             return results;
         }
@@ -16,7 +19,7 @@ public sealed partial class WikipediaClient
         limit.CancelAfter(TimeSpan.FromSeconds(3));
         try
         {
-            string titles = string.Join('|', names.Distinct());
+            string titles = string.Join('|', names.Where((_, i) => eligible[i]).Distinct());
             var json = await GetAsync(new()
             {
                 ["titles"] = titles,
@@ -59,6 +62,11 @@ public sealed partial class WikipediaClient
 
             for (int i = 0; i < results.Length; i++)
             {
+                if (!eligible[i] || !eligible[i + 1])
+                {
+                    continue;
+                }
+
                 string a = normalized.GetValueOrDefault(names[i], names[i]);
                 string b = normalized.GetValueOrDefault(names[i + 1], names[i + 1]);
                 if (a != b && articles.TryGetValue(a, out var first) && articles.TryGetValue(b, out var second))

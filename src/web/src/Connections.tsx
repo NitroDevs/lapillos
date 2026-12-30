@@ -166,7 +166,7 @@ export function Connections({
           id: link.id,
           curve,
           near,
-          w: (link.label.length * 6.7 + 48) * room,
+          w: (link.label.length * 6.7 + 24) * room,
           h: 28 * room,
         },
       ];
