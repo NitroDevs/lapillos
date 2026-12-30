@@ -6,6 +6,7 @@ import {
   fetchAsks,
   fetchMcpStatus,
   nameOwners,
+  SignInExpiredError,
   type AskView,
   type ConceptView,
 } from "./ai.ts";
@@ -16,8 +17,9 @@ const WITH_AGENT_KEY = "lapillos.exploreWithAgent";
 /** How often to ask after the agent while something waits for it, and while nothing does. */
 const ASKED_EVERY = 2000;
 const IDLE_EVERY = 10_000;
-/** How soon to ask the server again whether it has this on, when it didn't answer. */
-const ASK_AGAIN = 3000;
+/** How soon to ask the server again whether it has this on, when it didn't answer, and at most how late. */
+const ASK_AGAIN = 2000;
+const ASK_AGAIN_MOST = 30_000;
 
 const messageOf = (error: unknown) =>
   error instanceof ConceptError ? error.message : "Something went wrong.";
@@ -87,6 +89,8 @@ export function useAgentAsks(
   const [offered, setOffered] = useState<boolean | null>(null);
   const [chosen, setChosen] = useState(wasWithAgent);
   const [listening, setListening] = useState(false);
+  /** An agent of theirs is writing something, on this journey or another. */
+  const [isAtWork, setIsAtWork] = useState(false);
   const [asks, setAsks] = useState<AskView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const changed = useRef(onChanged);
@@ -99,20 +103,24 @@ export function useAgentAsks(
     if (!canAsk || offered !== null) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
-    const find = () =>
+    const find = (wait: number) =>
       fetchMcpStatus().then(
         (mcp) => gone || setOffered(!!mcp.asks),
         // Not taken for a no: Explore would go to the in-app model, which the reader chose against.
-        () => {
-          if (!gone) timer = setTimeout(find, ASK_AGAIN);
+        (e: unknown) => {
+          if (gone || !chosen || e instanceof SignInExpiredError) return;
+          timer = setTimeout(
+            () => void find(Math.min(wait * 2, ASK_AGAIN_MOST)),
+            wait,
+          );
         },
       );
-    void find();
+    void find(ASK_AGAIN);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
-  }, [canAsk, offered]);
+  }, [canAsk, offered, chosen]);
 
   const look = useCallback(async () => {
     const at = ++looks.current.asked;
@@ -121,6 +129,7 @@ export function useAgentAsks(
     looks.current.seen = at;
     const mine = found.asks.filter((a) => a.journeyId === journeyId);
     setListening(found.listening);
+    setIsAtWork(found.asks.some((a) => a.state === "taken"));
     const now = JSON.stringify(mine);
     // The same asks again are the same list, so that nothing is drawn again.
     if (known.current === now) return;
@@ -199,6 +208,7 @@ export function useAgentAsks(
     /** False while it isn't known yet whether Explore goes to the agent. */
     isKnown: !canAsk || !chosen || offered !== null,
     listening,
+    isAtWork,
     asks,
     error,
     ask,

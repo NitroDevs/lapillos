@@ -84,7 +84,8 @@ For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools]
 
 `add_section` and `add_concept` take an optional `askId`. It shows that the agent is still at work, and the write is
 refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. A Section for the Ask's
-own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if anyone else has written there.
+own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if others wrote it before the agent's first part. Once
+that part is there, a reader may go on with the text and so may the agent.
 
 Two chats with the same token are one agent to Lapillos. Each hears of an Ask, and still only one takes it.
 
@@ -101,7 +102,7 @@ client in beta may leave it out.
 
 All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp.asks`.
 
-- `POST /api/journeys/{id}/concepts/{conceptId}/ask-agent` asks for a Concept to be explored, and answers the Ask: `id`,
+- `POST /api/journeys/{id}/concepts/{conceptId}/askAgent` asks for a Concept to be explored, and answers the Ask: `id`,
   `kind`, `journeyId`, `conceptIds`, `state`, `by` (the token's name), `note`, `progress` (`{ done, of }` or null) and
   `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written,
   409 `alreadyOnMap` if another topic of its name is explored, 429

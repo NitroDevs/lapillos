@@ -442,8 +442,9 @@ function JourneyMap({
   useEffect(() => {
     if (!isKnown || held.length === 0) return;
     setHeld([]);
-    for (const id of held) explore(id);
-  }, [isKnown, held, explore]);
+    // Someone may have locked the journey, or taken a topic away, meanwhile.
+    if (canEdit) for (const id of held) if (id in mapped.current) explore(id);
+  }, [isKnown, held, explore, canEdit]);
   /** It isn't being written here, so there is nothing to show of it yet. */
   const isLeft = withAgent || !isKnown;
   // Writing may keep its Diagrams as Assets as it ends.
@@ -1621,12 +1622,13 @@ function JourneyMap({
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const asked = useMemo(
     () =>
-      new Map(
-        agent.asks
+      new Map([
+        ...held.map((id) => [id, "Asking the server…"] as const),
+        ...agent.asks
           .filter(isOpenAsk)
           .flatMap((a) => a.conceptIds.map((id) => [id, askLine(a)] as const)),
-      ),
-    [agent.asks],
+      ]),
+    [agent.asks, held],
   );
   const actions = useMemo<StoneActions>(
     () => ({
@@ -2565,7 +2567,9 @@ function JourneyMap({
           !inTimeline && (
             <AskPanel
               asks={agent.asks}
+              withAgent={withAgent}
               listening={agent.listening}
+              isAtWork={agent.isAtWork}
               error={agent.error}
               nameOf={(id) => concepts[id]?.name}
               onCancel={(id) => void agent.cancel(id)}

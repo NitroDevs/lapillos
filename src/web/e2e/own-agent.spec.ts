@@ -158,3 +158,30 @@ test("with the reader's agent chosen, a new journey's start waits for it, and th
     })
     .toBe("cancelled");
 });
+
+test("a choice of the reader's agent from before does nothing once the server has it off", async ({
+  page,
+  request,
+}) => {
+  const started = (await (
+    await request.post("/api/journeys", {
+      data: { concept: `Sponge ${Date.now().toString(36)}` },
+    })
+  ).json()) as { id: string };
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = (await response.json()) as { mcp: object };
+    await route.fulfill({
+      response,
+      json: { ...me, mcp: { ...me.mcp, asks: false } },
+    });
+  });
+
+  await page.goto(`/journeys/${started.id}`);
+  await expect(page.locator(".card")).toContainText("scripted model");
+  await expect(page.getByRole("region", { name: "Your agent" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "My agent" })).toHaveCount(0);
+});

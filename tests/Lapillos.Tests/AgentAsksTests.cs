@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -484,6 +483,27 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_stream_starts_after_what_is_older_than_it_wants_and_says_so()
+    {
+        var app = await StartAsync(On);
+        string bearer = await TokenAsync(app.Client);
+        string cursor = (string)(await FirstAsync(app, bearer, "events/poll", Named()))["result"]!["cursor"]!;
+        var (old, oldRoot) = await JourneyAsync(app.Client);
+        await AskedAsync(app.Client, old, oldRoot);
+        await Task.Delay(20);
+        var args = Named(cursor);
+        args["maxAgeMs"] = 1;
+        await using var stream = SendAsync(app, bearer, "events/stream", args).GetAsyncEnumerator();
+
+        await NextAsync(stream);
+        Assert.True((bool)stream.Current["params"]!["truncated"]!);
+        var (id, root) = await JourneyAsync(app.Client, "Pumice");
+        string askId = await AskedAsync(app.Client, id, root);
+        Assert.Equal("notifications/events/event", await NextAsync(stream));
+        Assert.Equal(askId, (string)stream.Current["params"]!["data"]!["askId"]!);
+    }
+
+    [Fact]
     public async Task Cancelling_stops_the_agent_from_finishing()
     {
         var app = await StartAsync(On);
@@ -531,6 +551,22 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Contains(AskCodes.AlreadyExplored, Text(await AddSectionAsync(mcp, id, root, askId)), StringComparison.Ordinal);
         Assert.Equal("done", (await StateAsync(app.Client)).State);
         Assert.DoesNotContain("volcanic glass", await app.Client.GetStringAsync($"/api/journeys/{id}/concepts/{root}/sections"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_reader_who_goes_on_with_the_first_part_doesnt_stop_the_agent()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await AskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+        await WriteAsync(mcp, id, root, askId);
+        Assert.Contains("\"type\":\"done\"",
+            await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/tellMeMore", null)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        await WriteAsync(mcp, id, root, askId);
+        Assert.Equal("done", Json(await FinishAsync(mcp, askId, "done")).GetProperty("state").GetString());
     }
 
     [Fact]
@@ -789,7 +825,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     private static Task<HttpResponseMessage> AskAsync(HttpClient client, string id, string concept) =>
-        client.PostAsync($"/api/journeys/{id}/concepts/{concept}/ask-agent", null);
+        client.PostAsync($"/api/journeys/{id}/concepts/{concept}/askAgent", null);
 
     private static async Task<string> AskedAsync(HttpClient client, string id, string concept)
     {

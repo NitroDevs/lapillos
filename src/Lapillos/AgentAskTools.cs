@@ -1,7 +1,5 @@
 using System.ComponentModel;
 
-using Microsoft.EntityFrameworkCore;
-
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;

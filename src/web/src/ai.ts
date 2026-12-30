@@ -891,7 +891,7 @@ export const askAgent = async (
 ): Promise<AskView> =>
   (
     await answer(
-      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(conceptId)}/ask-agent`,
+      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(conceptId)}/askAgent`,
       { method: "POST" },
     )
   ).json();

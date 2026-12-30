@@ -121,11 +121,12 @@ public static class AgentEvents
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(
             ct, http.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
         var (after, truncated) = await asks.PlaceAsync(me.Person.Id, CursorOf(call), ct);
-        var (first, skipped) = Recent((await asks.WaitingAfterAsync(me.Person.Id, after, ct)).Waiting, call);
+        var all = (await asks.WaitingAfterAsync(me.Person.Id, after, ct)).Waiting;
+        var (first, skipped) = Recent(all, call);
         if (skipped)
         {
-            // Begins at the first that is recent enough, or at now.
-            (after, truncated) = (first.Count > 0 ? first[0].Seq - 1 : (await asks.PlaceAsync(me.Person.Id, null, ct)).After, true);
+            // Begins at the first that is recent enough, or after the last that isn't.
+            (after, truncated) = (first.Count > 0 ? first[0].Seq - 1 : all[^1].Seq, true);
         }
 
         long saidAt = 0;
@@ -200,7 +201,7 @@ public static class AgentEvents
     }
 
     /// <summary>
-    /// Those that began to wait no longer ago than the <c>maxAgeMs</c> asked for, and whether any was left out. Starting
+    /// Those that came to wait no longer ago than the <c>maxAgeMs</c> asked for, and whether any was left out. Starting
     /// from now, there is nothing old.
     /// </summary>
     private static (IReadOnlyList<Ask> Recent, bool Skipped) Recent(IReadOnlyList<Ask> waiting, RequestContext<JsonNode?> call)
@@ -211,7 +212,7 @@ public static class AgentEvents
         }
 
         var now = call.Services!.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
-        var recent = waiting.Where(a => (now - a.WaitingSince).TotalMilliseconds <= age).ToList();
+        var recent = waiting.Where(a => (now - TimeOf(a)).TotalMilliseconds <= age).ToList();
         return (recent, recent.Count < waiting.Count);
     }
 
@@ -239,10 +240,13 @@ public static class AgentEvents
         // An ask that waits again is news again.
         eventId = $"{ask.Id}.{ask.Seq}",
         name = Name,
-        timestamp = ask.WaitingSince,
+        timestamp = TimeOf(ask),
         data = new { askId = ask.Id, kind = ask.Kind, journeyId = ask.JourneyId },
         cursor = AgentAsks.Cursor(ask.Seq),
     };
+
+    /// <summary>When it came to its place in the queue, which is later than its click if it was put back.</summary>
+    private static DateTime TimeOf(Ask ask) => DateTimeOffset.FromUnixTimeMilliseconds(ask.Seq).UtcDateTime;
 
     private static JsonNode? Node(object value) => JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web);
 }

@@ -59,9 +59,9 @@ public partial class JourneyWriter
     /// <see cref="SetSectionVisibilityAsync"/> would let it make it so.
     /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
-    /// <param name="onlyWriter">Not to a text anyone else has written in, as when it was unexplored when the agent was asked for it.</param>
+    /// <param name="firstWriter">Not to a text that others began, as the Concept was unexplored when the agent was asked for it.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, bool onlyWriter = false)
+        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, bool firstWriter = false)
     {
         var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
@@ -73,7 +73,9 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (onlyWriter && concept.Sections.Exists(s => s.Agent?.Name != agent.Name || s.Agent.ReaderId != personId))
+            // Once a part of its own is there, it was the first, whatever a reader had written after it.
+            if (firstWriter && concept.Sections.Count > 0
+                && !concept.Sections.Concat(concept.EarlierSections).Any(s => s.Agent?.Name == agent.Name && s.Agent.ReaderId == personId))
             {
                 result = new(AgentChange.WrittenByOthers);
                 return;

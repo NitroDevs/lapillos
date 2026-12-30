@@ -432,7 +432,7 @@ public static class AgentTools
         int concept = JourneyEndpoints.IdOf(conceptId);
         var result = await writer.AddSectionByAgentAsync(
             journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(),
-            onlyWriter: ask?.ConceptIds.Contains(concept) == true);
+            firstWriter: ask?.ConceptIds.Contains(concept) == true);
         return result.Change == AgentChange.WrittenByOthers
             ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
             : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));

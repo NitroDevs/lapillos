@@ -4,7 +4,10 @@ import { askLine, isOpenAsk } from "./agentAsks";
 
 interface AskPanelProps {
   asks: AskView[];
+  /** Explore goes to the agent, and not only what was left to it before. */
+  withAgent: boolean;
   listening: boolean;
+  isAtWork: boolean;
   error: string | null;
   nameOf: (conceptId: string) => string | undefined;
   onCancel: (askId: string) => void;
@@ -14,14 +17,15 @@ interface AskPanelProps {
 /** What the reader left to their own agent, plainly (docs/explore-with-your-own-agent.md). */
 export function AskPanel({
   asks,
+  withAgent,
   listening,
+  isAtWork,
   error,
   nameOf,
   onCancel,
   onOpen,
 }: AskPanelProps) {
   const panel = useRef<HTMLElement>(null);
-  const isWriting = asks.some((a) => a.state === "taken");
   return (
     <section
       ref={panel}
@@ -31,8 +35,10 @@ export function AskPanel({
     >
       <p role="status">
         {listening
-          ? "Your agent is listening. Explore goes to it."
-          : isWriting
+          ? withAgent
+            ? "Your agent is listening. Explore goes to it."
+            : "Your agent is listening."
+          : isAtWork
             ? "Your agent is at work."
             : "No agent is listening. In its chat, say: Listen to my Lapillos asks."}
       </p>

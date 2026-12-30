@@ -388,7 +388,7 @@ public static class AskEndpoints
 {
     public static void MapAsks(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/journeys/{id:guid}/concepts/{conceptId}/ask-agent", async (
+        app.MapPost("/api/journeys/{id:guid}/concepts/{conceptId}/askAgent", async (
             Guid id, string conceptId, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
         {
             int concept = JourneyEndpoints.IdOf(conceptId);
@@ -400,10 +400,7 @@ public static class AskEndpoints
                     StatusCodes.Status409Conflict, BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
                 { Status: not ExplorationStatus.Unexplored } => SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.AlreadyExplored,
                     "This has its text already, or it is being written now."),
-                _ => await asks.AddAsync(me.Id, Ask.Explore, id, [concept], ct) is { } ask
-                    ? Results.Json(AskView.Of(ask), SignIn.Json)
-                    : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
-                        $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one."),
+                _ => await AskAsync(asks, me.Id, id, concept, ct),
             };
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
@@ -414,6 +411,22 @@ public static class AskEndpoints
             await asks.EndAsync(me.Id, askId, AskState.Cancelled, ct: ct) is null && await asks.FindAsync(me.Id, askId, ct) is null
                 ? Results.NotFound()
                 : Results.NoContent());
+    }
+
+    private static async Task<IResult> AskAsync(AgentAsks asks, Guid personId, Guid journeyId, int concept, CancellationToken ct)
+    {
+        try
+        {
+            return await asks.AddAsync(personId, Ask.Explore, journeyId, [concept], ct) is { } ask
+                ? Results.Json(AskView.Of(ask), SignIn.Json)
+                : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
+                    $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one.");
+        }
+        catch (DbUpdateException)
+        {
+            // The journey was deleted at that moment.
+            return Results.NotFound();
+        }
     }
 
     /// <summary>The other Concept that has a topic's name, where the map can't hold both explored.</summary>
