@@ -203,8 +203,11 @@ const MASTHEAD_ROOM = 320;
 const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
 const REPLAY_ROOM = 56;
-/** What the bar for an Era takes above the toolbar. */
-const ERA_ROOM = 64;
+/** What the bar for an Era takes of the map, above the toolbar's room. A long name makes it higher on a phone. */
+const eraRoom = () => {
+  const bar = document.querySelector(".era-bar")?.getBoundingClientRect();
+  return bar ? Math.max(0, innerHeight - margins().bottom - bar.top + 8) : 0;
+};
 
 /** A map narrower than this has no room for a full card with whole stones on both sides of it. */
 const NARROW_MAP = 1240;
@@ -603,6 +606,23 @@ function JourneyMap({
     [stones, isReplaying, replay.step],
   );
   const frame = useSettling(shownStones);
+  /** The stone that is seen for a Concept: its own, or the one it is collapsed or folded away behind. */
+  const seenAs = (id: string) => {
+    let at = hidden.get(id) ?? id;
+    for (let up; stones.get(at)?.folded && (up = concepts[at].parentId);)
+      at = up;
+    return at;
+  };
+  // The same object each time, or every stone of it would be drawn again.
+  const litColor = useMemo(
+    () => era && eraColor(timeline.eras.indexOf(era)),
+    [era, timeline],
+  );
+  const eraStones = useMemo(
+    () => era && new Set([...duringEra.get(era.id)!].map(seenAs)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [era, duringEra, stones, hidden],
+  );
   /** The Concept the reader is at, or was at that step. */
   const placeId = replay.moment?.placeId ?? activeId;
 
@@ -619,10 +639,8 @@ function JourneyMap({
     () =>
       focusId
         ? foregroundOf(journey, focusId, openId, pointedLinkId)
-        : era
-          ? { concepts: duringEra.get(era.id)!, crossLinks: new Set<string>() }
-          : null,
-    [journey, focusId, openId, pointedLinkId, era, duringEra],
+        : eraStones && { concepts: eraStones, crossLinks: new Set<string>() },
+    [journey, focusId, openId, pointedLinkId, eraStones],
   );
 
   // ---- Camera -------------------------------------------------------------------------------------
@@ -652,16 +670,14 @@ function JourneyMap({
         ease: glide,
       });
     } else {
-      // Those of an Era, or what they are hidden behind.
+      // A small screen shows a part of the map, which had better be the Era's.
       const those =
-        cameraMove.to === "era" && era
-          ? [...duringEra.get(era.id)!].map((id) =>
-              stones.get(hidden.get(id) ?? id)!,
-            )
+        eraStones && (cameraMove.to === "era" || isSmall())
+          ? [...eraStones].map((id) => stones.get(id)!)
           : null;
       const b = boundsOf(those ?? stones.values());
       const { top, bottom } = margins();
-      const below = isReplaying ? REPLAY_ROOM : those ? ERA_ROOM : 0;
+      const below = isReplaying ? REPLAY_ROOM : era ? eraRoom() : 0;
       const height = innerHeight - top - bottom - below - 60;
       const fit = Math.min(
         1,
@@ -682,6 +698,16 @@ function JourneyMap({
 
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
+  const isEraLit = useRef(false);
+  isEraLit.current = !!era;
+  /** Where the camera goes when the room for the map changes: to what the reader was looking at. */
+  const refit = useCallback(
+    () =>
+      moveCamera(
+        latest.current.isOpen ? "card" : isEraLit.current ? "era" : "map",
+      ),
+    [moveCamera],
+  );
   // The open Concept went, deleted or merged away elsewhere: the one that stands in for it may be out of sight.
   const isStandingIn = activeId !== activeAt;
   useEffect(() => {
@@ -698,12 +724,12 @@ function JourneyMap({
     setCard(cardSize());
     if (besidePanel !== hadPanel.current) {
       hadPanel.current = besidePanel;
-      moveCamera(latest.current.isOpen ? "card" : "map");
+      refit();
     }
     return () => {
       aside = 0;
     };
-  }, [besidePanel, moveCamera]);
+  }, [besidePanel, refit]);
   const closeChat = () => {
     setChatting(false);
     focusStone(activeId);
@@ -718,16 +744,18 @@ function JourneyMap({
   useEffect(() => {
     const onResize = () => {
       setCard(cardSize());
-      moveCamera(latest.current.isOpen ? "card" : "map");
+      refit();
     };
     addEventListener("resize", onResize);
     return () => removeEventListener("resize", onResize);
-  }, [moveCamera]);
+  }, [refit]);
 
   const bringIntoView = (s: Stone, highest = 20) => {
     const { x, y, zoom: z } = flow.getViewport();
     const lowest =
-      innerHeight - margins().bottom - (isReplaying ? REPLAY_ROOM : 0);
+      innerHeight -
+      margins().bottom -
+      (isReplaying ? REPLAY_ROOM : era ? eraRoom() : 0);
     const [left, right] = [(s.x - s.w / 2) * z + x, (s.x + s.w / 2) * z + x];
     const [top, bottom] = [(s.y - s.h / 2) * z + y, (s.y + s.h / 2) * z + y];
     const dx =
@@ -907,6 +935,7 @@ function JourneyMap({
     closing: CrossLinkView | null = null,
   ) => {
     setIsOpen(false);
+    setEraId(null);
     setPointedLink(null);
     forgetHover();
     const links = closing ? [closing] : [];
@@ -1277,6 +1306,10 @@ function JourneyMap({
   const closeEra = () => {
     setEraId(null);
     focusStone(cursorId);
+    // The whole map is lit again, and not only what the Concept pointed to is linked to.
+    setAtRest(true);
+    const at = stones.get(cursorId);
+    if (at && !at.folded) bringIntoView(at);
   };
   /** Once the map can take the focus again. */
   const whenBack = (then: () => void) => {
@@ -1466,8 +1499,9 @@ function JourneyMap({
     if (isOpen || isReplaying || inTimeline) return;
     if (toEraBar.current) {
       toEraBar.current = false;
-      document.querySelector<HTMLElement>(".era-bar")?.focus();
-      return;
+      // There is none while a Bridge at work has its place.
+      const bar = document.querySelector<HTMLElement>(".era-bar");
+      if (bar) return bar.focus();
     }
     let wait = 0;
     let tries = 0;
@@ -1744,6 +1778,7 @@ function JourneyMap({
           showAge: showAge && !isReplaying,
           goal: concept.parentId === null ? goal : null,
           dimmed: !!lit && !lit.has(id),
+          era: eraStones?.has(id) ? litColor : null,
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
           reader: saved.reader ?? null,
@@ -1835,7 +1870,7 @@ function JourneyMap({
             onChange={(e) => {
               setCompact(e.target.checked);
               keepCompact(e.target.checked);
-              if (!isOpen) moveCamera("map");
+              if (!isOpen) refit();
             }}
           />
           Compact
@@ -2378,10 +2413,11 @@ function JourneyMap({
           <EraBar
             era={era}
             eras={erasToShow}
-            color={eraColor(timeline.eras.indexOf(era))}
+            color={litColor!}
             concepts={duringEra.get(era.id)!.size}
             hidden={
-              [...duringEra.get(era.id)!].filter((id) => hidden.has(id)).length
+              [...duringEra.get(era.id)!].filter((id) => seenAs(id) !== id)
+                .length
             }
             onEra={lightEra}
             onClose={closeEra}

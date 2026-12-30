@@ -22,7 +22,8 @@ A journey's Dated Events need a view of their own, for as few as one and as many
 - **Eras have colours of their own**, eight of them, as the map's tints nearly vanish on the ground.
 - **An Era lights up on the map every Concept with an Event during it**, not only those that start in it, as the list
   has them: a term already under way is part of what was going on. The rest dim, as they do for a Concept's
-  Cross-links, and nothing unfolds.
+  Cross-links, and nothing unfolds. A ring in the Era's colour ties the stones to it. The stones keep their tints, which
+  say whose branch each is.
 - **Places on the ribbon are worked out, not sampled**, and only what is near the reader is drawn. 500 Events are laid out
   in about 30 ms, so no package is needed.
 

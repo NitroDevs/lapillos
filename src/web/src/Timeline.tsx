@@ -162,7 +162,7 @@ export function EraBar({
   color: CSSProperties;
   /** How many Concepts it has. */
   concepts: number;
-  /** How many of them are in collapsed branches, whose stones are lit up for them. */
+  /** How many of them are folded away behind another stone, which is lit up for them. */
   hidden: number;
   onEra: (era: Era) => void;
   onClose: () => void;
@@ -187,16 +187,17 @@ export function EraBar({
       className="bridge-bar era-bar"
       style={color}
       role="region"
-      aria-label="Era"
+      aria-label={`Era: ${era.name}`}
+      aria-describedby="era-about"
       tabIndex={-1}
     >
       {step(eras[i - 1], "Previous", "M10 3L5 8l5 5")}
       <p role="status">
         <strong>{era.name}</strong>
-        <span>
+        <span id="era-about">
           {era.when.years} ·{" "}
           {concepts === 1 ? "1 Concept" : `${concepts} Concepts`}
-          {hidden > 0 && `, ${hidden} in collapsed branches`}
+          {hidden > 0 && `, ${hidden} folded away`}
         </span>
       </p>
       {step(eras[i + 1], "Next", "M6 3l5 5-5 5")}

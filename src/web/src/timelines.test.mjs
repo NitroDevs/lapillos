@@ -34,6 +34,23 @@ test("an Era that ends with a year has none of the next", () => {
   assert.deepEqual(erasOf(["1300-05-06"], ["1300-05-05"]), [null]);
 });
 
+test("what happened in a year two Eras share lights up only the later", () => {
+  const eras = [
+    { id: 1, ...dated("Early", "1607/1663") },
+    { id: 2, ...dated("Late", "1663/1689") },
+  ];
+  const events = [
+    { conceptId: "colony", ...dated("Before both", "1600/1670") },
+    // Somewhere in the decade, and so not under way as the later one began.
+    { conceptId: "decade", ...dated("Some time then", "166X") },
+    { conceptId: "charter", ...dated("The charter", "1663") },
+    { conceptId: "war", ...dated("The war", "1663/1670") },
+  ];
+  const lit = conceptsByEra({ events, eras });
+  assert.deepEqual(lit.get(1), new Set(["colony", "decade"]));
+  assert.deepEqual(lit.get(2), new Set(["charter", "colony", "war"]));
+});
+
 test("an Era lights up the Concepts with an Event during it", () => {
   const eras = [
     { id: 1, ...dated("Early", "1789-04-30/1829-03-04") },

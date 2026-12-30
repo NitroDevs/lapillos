@@ -1475,6 +1475,24 @@ span.mark.filled {
 .stone[data-journeys][data-cursor]:not([data-open]) {
   outline-offset: 18px;
 }
+/* One of the Era's, in its colour on the Timeline. The stone keeps its own tint, which says whose branch it is. As wide
+   however far out the map is, and there too while a Concept's Cross-links dim it. */
+.stone[data-era]:not([data-open]) {
+  --ring: calc(4.5px / clamp(0.45, var(--zoom), 1));
+  box-shadow: 0 0 0 var(--ring) var(--era);
+}
+.stone[data-era][data-journeys]:not([data-open]) {
+  box-shadow:
+    0 0 0 var(--ring) var(--era),
+    0 0 0 calc(var(--ring) + 5px) var(--ash),
+    0 0 0 calc(var(--ring) + 7.5px) rgb(44 85 144 / 0.6);
+}
+.stone[data-era][data-cursor]:not([data-open]) {
+  outline-offset: calc(var(--ring) + 3px);
+}
+.stone[data-era][data-journeys][data-cursor]:not([data-open]) {
+  outline-offset: calc(var(--ring) + 11px);
+}
 .stone[data-journeys][data-dimmed]:not(:has(:hover)) {
   box-shadow:
     0 0 0 5px var(--ash),
