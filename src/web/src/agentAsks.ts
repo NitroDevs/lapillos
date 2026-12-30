@@ -16,6 +16,11 @@ const WITH_AGENT_KEY = "lapillos.exploreWithAgent";
 /** How often to ask after the agent while something waits for it, and while nothing does. */
 const ASKED_EVERY = 2000;
 const IDLE_EVERY = 10_000;
+/** How soon to ask the server again whether it has this on, when it didn't answer. */
+const ASK_AGAIN = 3000;
+
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
 
 const wasWithAgent = () => {
   try {
@@ -87,39 +92,62 @@ export function useAgentAsks(
   const changed = useRef(onChanged);
   changed.current = onChanged;
   const known = useRef<string | null>(null);
+  /** The number of the last look, and of the latest one whose answer was taken in: an older answer says nothing new. */
+  const looks = useRef({ asked: 0, seen: 0 });
 
   useEffect(() => {
-    if (!canAsk) return;
+    if (!canAsk || offered !== null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
-    fetchMcpStatus().then(
-      (mcp) => gone || setOffered(!!mcp.asks),
-      () => gone || setOffered(false),
-    );
+    const find = () =>
+      fetchMcpStatus().then(
+        (mcp) => gone || setOffered(!!mcp.asks),
+        // Not taken for a no: Explore would go to the in-app model, which the reader chose against.
+        () => {
+          if (!gone) timer = setTimeout(find, ASK_AGAIN);
+        },
+      );
+    void find();
     return () => {
       gone = true;
+      clearTimeout(timer);
     };
-  }, [canAsk]);
+  }, [canAsk, offered]);
 
   const look = useCallback(async () => {
+    const at = ++looks.current.asked;
     const found = await fetchAsks();
+    if (at < looks.current.seen) return;
+    looks.current.seen = at;
     const mine = found.asks.filter((a) => a.journeyId === journeyId);
     setListening(found.listening);
-    setAsks(mine);
     const now = JSON.stringify(mine);
-    if (known.current !== null && known.current !== now) changed.current();
+    // The same asks again are the same list, so that nothing is drawn again.
+    if (known.current === now) return;
+    setAsks(mine);
+    if (known.current !== null) changed.current();
     known.current = now;
   }, [journeyId]);
 
   const isOn = canAsk && offered === true;
   const withAgent = isOn && chosen;
   const isAsked = asks.some(isOpenAsk);
+  // Once in any case: something may wait from before the reader chose the in-app model.
+  useEffect(() => {
+    if (isOn) void look().catch(console.warn);
+  }, [isOn, chosen, look]);
   const follows = isOn && (chosen || isAsked);
   useEffect(() => {
     if (!follows) return;
-    const again = () => void look().catch(console.warn);
-    again();
+    const again = () => {
+      if (!document.hidden) void look().catch(console.warn);
+    };
     const timer = setInterval(again, isAsked ? ASKED_EVERY : IDLE_EVERY);
-    return () => clearInterval(timer);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
   }, [follows, isAsked, look]);
 
   const ask = useCallback(
@@ -127,22 +155,34 @@ export function useAgentAsks(
       setError(null);
       try {
         await askAgent(journeyId, conceptId);
-        await look();
       } catch (e) {
-        setError(
-          e instanceof ConceptError ? e.message : "Something went wrong.",
-        );
+        setError(messageOf(e));
       }
+      await look().catch(console.warn);
     },
     [journeyId, look],
   );
   const cancel = useCallback(
     async (askId: string) => {
-      // One that ended meanwhile is said by looking again.
-      await cancelAsk(askId).catch(console.warn);
+      setError(null);
+      try {
+        await cancelAsk(askId);
+      } catch (e) {
+        setError(messageOf(e));
+      }
       await look().catch(console.warn);
     },
     [look],
+  );
+  /** Cancels what waits or is being written for a Concept, as the in-app model is to write it now. */
+  const openAsks = useRef<AskView[]>([]);
+  openAsks.current = asks.filter(isOpenAsk);
+  const stopAsking = useCallback(
+    (conceptId: string) => {
+      for (const a of openAsks.current)
+        if (a.conceptIds.includes(conceptId)) void cancel(a.id);
+    },
+    [cancel],
   );
   const choose = useCallback((on: boolean) => {
     setChosen(on);
@@ -163,6 +203,7 @@ export function useAgentAsks(
     error,
     ask,
     cancel,
+    stopAsking,
     choose,
   };
 }

@@ -135,10 +135,14 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     /// <summary>How long after an agent last listened it still counts as listening, as it may be between two calls.</summary>
     public static readonly TimeSpan ListeningFor = TimeSpan.FromSeconds(60);
 
+    /// <summary>How many ended asks are kept for a Person, the newest: asking and cancelling over and over adds no more.</summary>
+    public const int MostEnded = 20;
+
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly ConcurrentDictionary<Guid, (int Now, DateTime Last)> listeners = [];
     private long last;
-    private volatile TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>For each Person someone waits on, what the next change to an ask of theirs completes.</summary>
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource> changes = [];
 
     /// <summary>Asks the Person's own agents for something. While an ask for the same is open, asking again gives that one.</summary>
     /// <returns>Nothing when the Person has <see cref="MostOpen"/> open already.</returns>
@@ -179,11 +183,11 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     public Task<Ask?> FindAsync(Guid personId, Guid id, CancellationToken ct = default) =>
         WithAsync(personId, (_, mine, _) => mine.Find(a => a.Id == id), ct);
 
-    /// <summary>The Person's asks that wait and came after a place in the queue, and what completes when any ask changes.</summary>
+    /// <summary>The Person's asks that wait and came after a place in the queue, and what completes when one of theirs changes.</summary>
     public async Task<(IReadOnlyList<Ask> Waiting, Task Changed)> WaitingAfterAsync(Guid personId, long after, CancellationToken ct = default)
     {
         // Before looking, so that a change meanwhile isn't missed.
-        var next = changed.Task;
+        var next = changes.GetOrAdd(personId, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
         return (await WithAsync(
             personId, (_, mine, _) => mine.Where(a => a.State == AskState.Waiting && a.Seq > after).OrderBy(a => a.Seq).ToList(), ct), next);
     }
@@ -196,6 +200,19 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
             if (ask is not null)
             {
                 (ask.State, ask.TokenId, ask.By, ask.HeardAt) = (AskState.Taken, tokenId, by, now);
+            }
+
+            return ask;
+        }, ct);
+
+    /// <summary>An agent took an ask and never got it, as its call ended first: it waits again, with what is left of its hour.</summary>
+    public Task<Ask?> PutBackAsync(Guid personId, Guid tokenId, Guid id, CancellationToken ct = default) =>
+        WithAsync(personId, (_, mine, now) =>
+        {
+            var ask = Held(mine, tokenId, id);
+            if (ask is not null)
+            {
+                WaitAgain(ask, mine, now);
             }
 
             return ask;
@@ -267,6 +284,19 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     /// </summary>
     private async Task<T> WithAsync<T>(Guid personId, Func<LapillosDb, List<Ask>, DateTime, T> act, CancellationToken ct)
     {
+        try
+        {
+            return await OnceAsync(personId, act, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // The journey or the token of an ask went at that moment, as neither is deleted through here. Look again.
+            return await OnceAsync(personId, act, ct);
+        }
+    }
+
+    private async Task<T> OnceAsync<T>(Guid personId, Func<LapillosDb, List<Ask>, DateTime, T> act, CancellationToken ct)
+    {
         await gate.WaitAsync(ct);
         try
         {
@@ -276,9 +306,9 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
             var mine = await db.Asks.Where(a => a.PersonId == personId).ToListAsync(ct);
             Tidy(db, mine, now);
             var result = act(db, mine, now);
-            if (await db.SaveChangesAsync(ct) > 0)
+            if (await db.SaveChangesAsync(ct) > 0 && changes.TryRemove(personId, out var waited))
             {
-                Interlocked.Exchange(ref changed, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+                waited.TrySetResult();
             }
 
             return result;
@@ -292,7 +322,8 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     /// <summary>Lets waiting asks run out, puts back those whose agent went quiet or lost its token, and forgets those that ended long ago.</summary>
     private void Tidy(LapillosDb db, List<Ask> mine, DateTime now)
     {
-        foreach (var ask in mine.Where(a => a.EndedAt is { } ended && now - ended >= Lasts).ToList())
+        foreach (var ask in mine.Where(a => a.EndedAt is not null).OrderByDescending(a => a.EndedAt)
+            .Where((a, i) => i >= MostEnded || now - a.EndedAt >= Lasts).ToList())
         {
             db.Asks.Remove(ask);
             mine.Remove(ask);
@@ -306,11 +337,18 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
             }
             else if (ask.State == AskState.Taken && (ask.TokenId is null || now - ask.HeardAt >= Quiet))
             {
-                // Its hour starts over, or it would run out at once. It is news again to whoever listens.
-                (ask.State, ask.Seq, ask.WaitingSince) = (AskState.Waiting, Next(mine, now), now);
-                (ask.TokenId, ask.By, ask.Note, ask.Done, ask.Of, ask.HeardAt) = (null, null, null, null, null, null);
+                // Its hour starts over, or it would run out at once.
+                ask.WaitingSince = now;
+                WaitAgain(ask, mine, now);
             }
         }
+    }
+
+    /// <summary>It is news again to whoever listens.</summary>
+    private void WaitAgain(Ask ask, List<Ask> mine, DateTime now)
+    {
+        (ask.State, ask.Seq) = (AskState.Waiting, Next(mine, now));
+        (ask.TokenId, ask.By, ask.Note, ask.Done, ask.Of, ask.HeardAt) = (null, null, null, null, null, null);
     }
 
     private static Ask? Held(List<Ask> mine, Guid tokenId, Guid id) =>
@@ -354,9 +392,12 @@ public static class AskEndpoints
             Guid id, string conceptId, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
         {
             int concept = JourneyEndpoints.IdOf(conceptId);
-            return (await writer.FindAsync(id, me.Id))?.Concepts.Find(c => c.Id == concept) switch
+            var journey = await writer.FindAsync(id, me.Id);
+            return journey?.Concepts.Find(c => c.Id == concept) switch
             {
                 null => Results.NotFound(),
+                { } topic when AlreadyThere(journey, topic) is { } existing => SignIn.Problem(
+                    StatusCodes.Status409Conflict, BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
                 { Status: not ExplorationStatus.Unexplored } => SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.AlreadyExplored,
                     "This has its text already, or it is being written now."),
                 _ => await asks.AddAsync(me.Id, Ask.Explore, id, [concept], ct) is { } ask
@@ -369,8 +410,15 @@ public static class AskEndpoints
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
         mine.MapGet("", async (AgentAsks asks, CurrentPerson me, CancellationToken ct) => Results.Json(await asks.OfAsync(me.Id, ct), SignIn.Json));
         mine.MapDelete("{askId:guid}", async (Guid askId, AgentAsks asks, CurrentPerson me, CancellationToken ct) =>
-            await asks.EndAsync(me.Id, askId, AskState.Cancelled, ct: ct) is null ? Results.NotFound() : Results.NoContent());
+            // One that ended a moment before is as good as cancelled.
+            await asks.EndAsync(me.Id, askId, AskState.Cancelled, ct: ct) is null && await asks.FindAsync(me.Id, askId, ct) is null
+                ? Results.NotFound()
+                : Results.NoContent());
     }
+
+    /// <summary>The other Concept that has a topic's name, where the map can't hold both explored.</summary>
+    public static Concept? AlreadyThere(KnowledgeJourney journey, Concept topic) =>
+        topic.Status == ExplorationStatus.Unexplored && journey.FindOnMap(topic.Name) is { } existing && existing != topic ? existing : null;
 
     private static ValueTask<object?> RefuseWhileOff(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
         context.HttpContext.RequestServices.GetRequiredService<McpSettings>().Asks

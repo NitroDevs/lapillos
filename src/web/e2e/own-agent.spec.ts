@@ -83,7 +83,7 @@ test("Explore goes to the reader's own agent, which writes it, and can be cancel
   await expect(page.locator(".card")).toHaveCount(0);
   await picture(page, info, "waiting");
 
-  await panel.getByRole("button", { name: "Cancel" }).click();
+  await panel.getByRole("button", { name: "Cancel Sea urchin" }).click();
   await expect(panel).toContainText("Sea urchin Cancelled.");
   await expect(topic).toContainText("What eats kelp");
 
@@ -112,11 +112,49 @@ test("Explore goes to the reader's own agent, which writes it, and can be cancel
   });
   await expect(panel).toContainText("Sea urchin Claude Code wrote it.");
   await picture(page, info, "done");
-  await panel.getByRole("button", { name: "Open" }).click();
+  await panel.getByRole("button", { name: "Open Sea urchin" }).click();
   await expect(page.locator(".card")).toContainText(
     "Urchins graze on kelp holdfasts.",
   );
   await picture(page, info, "open");
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
+
+test("with the reader's agent chosen, a new journey's start waits for it, and the in-app model can take over", async ({
+  page,
+  request,
+}) => {
+  const started = (await (
+    await request.post("/api/journeys", {
+      data: { concept: `Coral ${Date.now().toString(36)}` },
+    })
+  ).json()) as { id: string; rootId: string };
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  // The first answer is lost: that isn't taken for a no.
+  let asked = 0;
+  await page.route("**/api/me", (route) =>
+    asked++ === 0 ? route.abort() : route.continue(),
+  );
+
+  await page.goto(`/journeys/${started.id}`);
+  const panel = page.getByRole("region", { name: "Your agent" });
+  await expect(panel).toContainText("Waiting for your agent…");
+  await expect(panel).toContainText("No agent is listening.");
+  await expect(page.locator(".card")).toHaveCount(0);
+
+  // Back to the in-app model: it writes the start, and the ask is cancelled.
+  await page.getByRole("checkbox", { name: "My agent" }).uncheck();
+  await page.locator(".face", { hasText: "Coral" }).click();
+  await expect(page.locator(".card")).toContainText("scripted model");
+  await expect
+    .poll(async () => {
+      const { asks } = (await (await request.get("/api/me/asks")).json()) as {
+        asks: { journeyId: string; state: string }[];
+      };
+      return asks.find((a) => a.journeyId === started.id)?.state;
+    })
+    .toBe("cancelled");
 });

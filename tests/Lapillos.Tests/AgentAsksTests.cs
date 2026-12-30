@@ -288,6 +288,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync("/api/me/asks")).StatusCode);
         var mcp = await ConnectAsync(app, bearer);
         Assert.DoesNotContain((await mcp.ListToolsAsync()).Select(t => t.Name), AgentAskTools.Names.Contains);
+        Assert.DoesNotContain("take_ask", mcp.ServerInstructions, StringComparison.Ordinal);
         Assert.True((await mcp.CallToolAsync("take_ask")).IsError);
         Assert.False(mcp.ServerCapabilities.Extensions?.ContainsKey(AgentEvents.Extension) ?? false);
         Assert.Contains("error", await FirstAsync(app, bearer, "events/list"));
@@ -316,6 +317,8 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.DoesNotContain("Obsidian", said.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
         var mcp = await ConnectAsync(app, bearer);
+        Assert.StartsWith("Lapillos keeps", mcp.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("take_ask", mcp.ServerInstructions, StringComparison.Ordinal);
         var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
         Assert.Equal(askId, taken.GetProperty("askId").GetString());
         Assert.Equal("Obsidian", taken.GetProperty("material").GetProperty("concepts")[0].GetProperty("name").GetString());
@@ -338,15 +341,89 @@ public sealed class AgentAsksTests : IAsyncDisposable
         var (id, root) = await JourneyAsync(app.Client);
         var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
 
-        Assert.True(Json(await WaitAsync(mcp, 1)).GetProperty("nothing").GetBoolean());
         var waiting = WaitAsync(mcp, 30);
         while (!(await AsksAsync(app.Client)).GetProperty("listening").GetBoolean())
         {
             await Task.Delay(20);
         }
 
+        await Task.Delay(300);
+        Assert.False(waiting.IsCompleted);
         string askId = await AskedAsync(app.Client, id, root);
         Assert.Equal(askId, Json(await waiting.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("askId").GetString());
+        Assert.True(Json(await WaitAsync(mcp, 1)).GetProperty("nothing").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_server_that_stops_doesnt_wait_for_who_listens()
+    {
+        var app = await StartAsync(On);
+        string bearer = await TokenAsync(app.Client);
+        await using var stream = StreamAsync(app, bearer, null).GetAsyncEnumerator();
+        await NextAsync(stream);
+        var waiting = WaitAsync(await ConnectAsync(app, bearer), 600);
+        await Task.Delay(300);
+
+        app.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().StopApplication();
+
+        await NextAsync(stream);
+        Assert.Equal("complete", (string)stream.Current["result"]!["resultType"]!);
+        Assert.True(Json(await waiting.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("nothing").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Changes_to_anothers_asks_wake_nobody_else()
+    {
+        var asks = await QueueAsync();
+        var (_, changed) = await asks.WaitingAfterAsync(ada, 0);
+
+        await asks.AddAsync(bo, Ask.Explore, journey, [1]);
+        Assert.False(changed.IsCompleted);
+        await asks.AddAsync(ada, Ask.Explore, journey, [1]);
+        Assert.True(changed.IsCompleted);
+    }
+
+    [Fact]
+    public async Task One_an_agent_never_got_waits_again_with_what_is_left_of_its_hour()
+    {
+        var asks = await QueueAsync();
+        var ask = (await asks.AddAsync(ada, Ask.Explore, journey, [1]))!;
+        clock.Pass(TimeSpan.FromMinutes(59));
+        await asks.TakeAsync(ada, token, "Claude Code");
+
+        Assert.Null(await asks.PutBackAsync(ada, other, ask.Id));
+        Assert.Equal(AskState.Waiting, (await asks.PutBackAsync(ada, token, ask.Id))!.State);
+        clock.Pass(TimeSpan.FromMinutes(1));
+        Assert.Equal(AskState.Expired, (await asks.FindAsync(ada, ask.Id))!.State);
+    }
+
+    [Fact]
+    public async Task Only_the_newest_ended_asks_are_kept()
+    {
+        var asks = await QueueAsync();
+        var latest = Guid.Empty;
+        for (int i = 0; i < AgentAsks.MostEnded + 5; i++)
+        {
+            clock.Pass(TimeSpan.FromSeconds(1));
+            latest = (await asks.AddAsync(ada, Ask.Explore, journey, [1]))!.Id;
+            await asks.EndAsync(ada, latest, AskState.Cancelled);
+        }
+
+        var kept = (await asks.OfAsync(ada)).Asks;
+        Assert.Equal(AgentAsks.MostEnded, kept.Count);
+        Assert.Equal(latest, kept[^1].Id);
+    }
+
+    [Fact]
+    public async Task An_ask_of_a_journey_just_deleted_is_no_ask()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await AskedAsync(app.Client, id, root);
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.Services.GetRequiredService<AgentAsks>().AddAsync(ada, Ask.Explore, Guid.NewGuid(), [1]));
+
+        // The queue goes on after that.
+        Assert.Equal("waiting", (await StateAsync(app.Client)).State);
     }
 
     [Fact]
@@ -365,6 +442,48 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Polling_heeds_the_most_events_the_oldest_and_what_it_cant_take()
+    {
+        var app = await StartAsync(On);
+        string bearer = await TokenAsync(app.Client);
+        string cursor = (string)(await FirstAsync(app, bearer, "events/poll", Named()))["result"]!["cursor"]!;
+        foreach (string name in new[] { "Obsidian", "Pumice" })
+        {
+            var (id, root) = await JourneyAsync(app.Client, name);
+            await AskedAsync(app.Client, id, root);
+        }
+
+        var one = (await PolledAsync(new() { ["maxEvents"] = 1 }))["result"]!;
+        Assert.Single(one["events"]!.AsArray());
+        Assert.True((bool)one["hasMore"]!);
+        var rest = (await FirstAsync(app, bearer, "events/poll", Named((string)one["cursor"]!)))["result"]!;
+        Assert.Single(rest["events"]!.AsArray());
+        Assert.False((bool)rest["hasMore"]!);
+
+        await Task.Delay(20);
+        var none = (await PolledAsync(new() { ["maxAgeMs"] = 1 }))["result"]!;
+        Assert.Empty(none["events"]!.AsArray());
+        Assert.True((bool)none["truncated"]!);
+        Assert.Equal((string)rest["cursor"]!, (string)none["cursor"]!);
+        Assert.False((bool)(await PolledAsync(new() { ["maxAgeMs"] = 60_000 }))["result"]!["truncated"]!);
+
+        Assert.Equal(-32602, (int)(await PolledAsync(new() { ["arguments"] = new JsonObject { ["subject"] = "Physics" } }))["error"]!["code"]!);
+        Assert.Equal(-32602, (int)(await PolledAsync(new() { ["maxEvents"] = "many" }))["error"]!["code"]!);
+        Assert.Equal(-32023, (int)(await PolledAsync(new() { ["name"] = "journey.read" }))["error"]!["code"]!);
+
+        Task<JsonObject> PolledAsync(JsonObject more)
+        {
+            var args = Named(cursor);
+            foreach (var (key, value) in more)
+            {
+                args[key] = value?.DeepClone();
+            }
+
+            return FirstAsync(app, bearer, "events/poll", args);
+        }
+    }
+
+    [Fact]
     public async Task Cancelling_stops_the_agent_from_finishing()
     {
         var app = await StartAsync(On);
@@ -380,8 +499,10 @@ public sealed class AgentAsksTests : IAsyncDisposable
             Assert.True((await ReportAsync(mcp, bad)).IsError);
         }
 
+        // Cancelling again is as good, and of no ask of theirs is not found.
         Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/me/asks/{askId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.DeleteAsync($"/api/me/asks/{askId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/me/asks/{askId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.DeleteAsync($"/api/me/asks/{Guid.NewGuid()}")).StatusCode);
         // The agent hears of it when it writes for the ask, when it reports, and at the end.
         Assert.Contains(AskCodes.AskNotYours, Text(await AddSectionAsync(mcp, id, root, askId)), StringComparison.Ordinal);
         Assert.Contains(AskCodes.AskNotYours, Text(await mcp.CallToolAsync("add_concept", new Dictionary<string, object?>
@@ -395,6 +516,77 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Contains(AskCodes.AskNotYours, Text(await ReportAsync(mcp, new() { ["askId"] = askId })), StringComparison.Ordinal);
         Assert.Contains(AskCodes.AskNotYours, Text(await FinishAsync(mcp, askId, "failed")), StringComparison.Ordinal);
         Assert.Equal("cancelled", (await StateAsync(app.Client)).State);
+    }
+
+    [Fact]
+    public async Task What_someone_else_wrote_meanwhile_gets_no_second_text()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await AskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+
+        Assert.Contains(AskCodes.AlreadyExplored, Text(await AddSectionAsync(mcp, id, root, askId)), StringComparison.Ordinal);
+        Assert.Equal("done", (await StateAsync(app.Client)).State);
+        Assert.DoesNotContain("volcanic glass", await app.Client.GetStringAsync($"/api/journeys/{id}/concepts/{root}/sections"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_may_write_a_topic_it_was_asked_for_in_several_parts()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await AskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+
+        await WriteAsync(mcp, id, root, askId);
+        await WriteAsync(mcp, id, root, askId);
+        Assert.Equal("done", Json(await FinishAsync(mcp, askId, "done")).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task A_topic_whose_name_is_explored_elsewhere_on_the_map_isnt_asked_for_or_given()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        var parents = new List<string>();
+        foreach (string name in new[] { "Glass", "Magma" })
+        {
+            parents.Add(await AddConceptAsync(mcp, id, root, name));
+        }
+
+        // Two topics of one name, which only the database can be made to hold here.
+        string first = await AddConceptAsync(mcp, id, parents[0], "Perlite"), second = await AddConceptAsync(mcp, id, parents[1], "Perlit");
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Concept>().Where(c => c.Name == "Perlit")
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.Name, "Perlite").SetProperty(c => c.NameKey, "perlite"));
+        }
+
+        await AskedAsync(app.Client, id, second);
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{first}/explore", null)).Content.ReadAsStringAsync();
+
+        Assert.True(Json(await mcp.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
+        Assert.Equal("failed", (await StateAsync(app.Client)).State);
+        Assert.Contains("alreadyOnMap", await (await AskAsync(app.Client, id, second)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_topic_deleted_meanwhile_cant_be_finished_as_done()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string concept = await AddConceptAsync(mcp, id, root, "Perlite"), askId = await AskedAsync(app.Client, id, concept);
+        await mcp.CallToolAsync("take_ask");
+        (await app.Client.DeleteAsync($"/api/journeys/{id}/concepts/{concept}")).EnsureSuccessStatusCode();
+
+        Assert.Contains("nothingWritten", Text(await FinishAsync(mcp, askId, "done")), StringComparison.Ordinal);
+        Assert.Equal("failed", Json(await FinishAsync(mcp, askId, "failed")).GetProperty("state").GetString());
     }
 
     [Fact]
@@ -465,6 +657,10 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.True(Json(await hers.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId })).GetProperty("nothing").GetBoolean());
         Assert.Single((await FirstAsync(app, berts, "events/poll", Named(start)))["result"]!["events"]!.AsArray());
         Assert.Equal(askId, Json(await (await ConnectAsync(app, berts)).CallToolAsync("take_ask")).GetProperty("askId").GetString());
+
+        // Nor can she write or report as if it were hers.
+        Assert.Contains(AskCodes.AskNotYours, Text(await AddSectionAsync(hers, id, root, askId)), StringComparison.Ordinal);
+        Assert.Contains(AskCodes.AskNotYours, Text(await ReportAsync(hers, new() { ["askId"] = askId })), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -501,6 +697,31 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal(-32024, (int)stream.Current["params"]!["error"]!["code"]!);
         await NextAsync(stream);
         Assert.Equal("complete", (string)stream.Current["result"]!["resultType"]!);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_token_that_ends_while_a_tool_waits_gets_nothing_more(bool removed)
+    {
+        var app = await StartSignedInAsync();
+        var bert = await AddPersonAsync(app, "Bert", "bert@example.com");
+        var (id, _) = await JourneyAsync(bert);
+        var waiting = WaitAsync(await ConnectAsync(app, await TokenAsync(bert)), 60);
+        await Task.Delay(300);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var past = DateTime.UtcNow.AddMinutes(-1);
+            // Removed or run out behind the call's back, so that only its own check can tell.
+            await (removed
+                ? db.People.Where(p => p.Email == "bert@example.com").ExecuteUpdateAsync(u => u.SetProperty(p => p.RemovedAt, past))
+                : db.AgentTokens.ExecuteUpdateAsync(u => u.SetProperty(t => t.ExpiresAt, past)));
+            var me = await db.Journeys.Where(j => j.Id == Guid.Parse(id)).Select(j => new { j.OwnerId, Root = j.Concepts.First().Id }).SingleAsync();
+            await app.Services.GetRequiredService<AgentAsks>().AddAsync(me.OwnerId, Ask.Explore, Guid.Parse(id), [me.Root]);
+        }
+
+        Assert.Contains("tokenInvalid", Text(await waiting.WaitAsync(TimeSpan.FromSeconds(5))), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -561,9 +782,9 @@ public sealed class AgentAsksTests : IAsyncDisposable
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
 
     /// <summary>A journey whose start isn't explored yet.</summary>
-    private static async Task<(string Id, string Root)> JourneyAsync(HttpClient client)
+    private static async Task<(string Id, string Root)> JourneyAsync(HttpClient client, string concept = "Obsidian")
     {
-        var started = await (await client.PostAsJsonAsync("/api/journeys", new { concept = "Obsidian" })).Content.ReadFromJsonAsync<JsonElement>();
+        var started = await (await client.PostAsJsonAsync("/api/journeys", new { concept })).Content.ReadFromJsonAsync<JsonElement>();
         return (started.GetProperty("id").GetString()!, started.GetProperty("rootId").GetString()!);
     }
 
@@ -609,6 +830,15 @@ public sealed class AgentAsksTests : IAsyncDisposable
 
     private static Task<CallToolResult> FinishAsync(McpClient mcp, string askId, string outcome) =>
         mcp.CallToolAsync("finish_ask", new Dictionary<string, object?> { ["askId"] = askId, ["outcome"] = outcome }).AsTask();
+
+    private static async Task<string> AddConceptAsync(McpClient mcp, string journeyId, string parentId, string name) =>
+        Json(await mcp.CallToolAsync("add_concept", new Dictionary<string, object?>
+        {
+            ["journeyId"] = journeyId,
+            ["parentId"] = parentId,
+            ["name"] = name,
+            ["why"] = "Worth a look",
+        })).GetProperty("conceptId").GetString()!;
 
     private static Task<CallToolResult> ReportAsync(McpClient mcp, Dictionary<string, object?> args) => mcp.CallToolAsync("report_ask", args).AsTask();
 

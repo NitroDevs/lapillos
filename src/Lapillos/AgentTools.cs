@@ -353,9 +353,14 @@ public static class AgentTools
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        if ((await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) ?? await AgentAskTools.CheckAsync(http, me, askId, journeyId, ct)) is { } refused)
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        if ((await AgentAskTools.ForAsync(http, me, askId, journeyId, ct)).Refused is { } notYours)
+        {
+            return notYours;
         }
 
         // A call can give null for either.
@@ -398,9 +403,15 @@ public static class AgentTools
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        if ((await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) ?? await AgentAskTools.CheckAsync(http, me, askId, journeyId, ct)) is { } refused)
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, ct);
+        if (notYours is not null)
+        {
+            return notYours;
         }
 
         if (Lines(("summary", summary, MapLimits.Summary, summary is not null)) is { } invalid)
@@ -418,9 +429,13 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer, summary?.Trim()),
-            linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
+        int concept = JourneyEndpoints.IdOf(conceptId);
+        var result = await writer.AddSectionByAgentAsync(
+            journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(),
+            onlyWriter: ask?.ConceptIds.Contains(concept) == true);
+        return result.Change == AgentChange.WrittenByOthers
+            ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
+            : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]

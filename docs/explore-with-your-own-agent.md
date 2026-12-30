@@ -65,9 +65,11 @@ while it waits, and each empty wait is another turn.
 | `cancelled` | The reader cancelled it. What the agent then writes for it is refused, and what it wrote before stays |
 
 - Pressing a topic again gives the same Ask while it is open. A Person has 10 open at most.
-- One explored some other way before an agent takes it is closed as done, and no agent gets it.
+- One explored some other way meanwhile is closed as done when an agent comes to take it, or to write its first part, and
+  gets no second text. In the app, exploring it with the in-app model cancels the reader's own Ask.
+- A topic whose name another one on the map has explored isn't asked for: the app makes it a Cross-link, as it always does.
 - With two agents listening, the first to take it has it.
-- Ended ones are listed for an hour, then forgotten.
+- Ended ones are listed for an hour, the newest 20, then forgotten.
 
 ## The tools
 
@@ -81,14 +83,19 @@ For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools]
 | `finish_ask` | `askId`, `outcome`, `note` | Ends it as `done`, `declined` or `failed`. A note is one line of at most 200 characters, with no web address |
 
 `add_section` and `add_concept` take an optional `askId`. It shows that the agent is still at work, and the write is
-refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey.
+refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. A Section for the Ask's
+own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if anyone else has written there.
+
+Two chats with the same token are one agent to Lapillos. Each hears of an Ask, and still only one takes it.
 
 ## The event
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
 clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` always `explore` for now. An Ask
-that waits again is a new event. A cursor stays good over a restart of the server. Only a write token can subscribe, and
-revoking it ends the stream within 15 seconds.
+that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
+`maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
+`Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
+client in beta may leave it out.
 
 ## The api, for the web app
 
@@ -96,7 +103,8 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
 
 - `POST /api/journeys/{id}/concepts/{conceptId}/ask-agent` asks for a Concept to be explored, and answers the Ask: `id`,
   `kind`, `journeyId`, `conceptIds`, `state`, `by` (the token's name), `note`, `progress` (`{ done, of }` or null) and
-  `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written, 429
+  `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written,
+  409 `alreadyOnMap` if another topic of its name is explored, 429
   `tooManyAsks` past 10 open.
 - `GET /api/me/asks` answers `{ listening, asks }`: the Person's open Asks and those that ended in the last hour, on every
   journey, and whether an agent of theirs listened in the last minute.

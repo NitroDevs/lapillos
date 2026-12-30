@@ -410,22 +410,42 @@ function JourneyMap({
     canEdit && !isPublic,
     () => void catchUp().catch(console.warn),
   );
-  const { withAgent, ask: askOwnAgent } = agent;
+  const { withAgent, isKnown, ask: askOwnAgent, stopAsking } = agent;
   const mapped = useRef(journey.concepts);
   mapped.current = journey.concepts;
+  /** Topics pressed before it is known who explores them, which then are. */
+  const [held, setHeld] = useState<string[]>([]);
   /**
    * Explores a topic with the model chosen in the app, or leaves it to the reader's own agent, where it stays Unexplored
    * until the agent has written it. Returns the id of the Concept to show.
    */
   const explore = useCallback(
     (id: string) => {
-      if (!withAgent) return exploreHere(id);
       const target = exploreTarget(mapped.current, id);
-      if (isUnexplored(mapped.current, target)) void askOwnAgent(target);
-      return target;
+      if (!isUnexplored(mapped.current, target))
+        // Where the name is on the map already, the server makes this topic a Cross-link to it, and asks no model.
+        return exploreHere(id);
+      if (!isKnown) {
+        setHeld((all) => (all.includes(id) ? all : [...all, id]));
+        return target;
+      }
+      if (withAgent) {
+        void askOwnAgent(target);
+        return target;
+      }
+      // The reader changed their mind, or the two would write it both.
+      stopAsking(target);
+      return exploreHere(id);
     },
-    [withAgent, exploreHere, askOwnAgent],
+    [withAgent, isKnown, exploreHere, askOwnAgent, stopAsking],
   );
+  useEffect(() => {
+    if (!isKnown || held.length === 0) return;
+    setHeld([]);
+    for (const id of held) explore(id);
+  }, [isKnown, held, explore]);
+  /** It isn't being written here, so there is nothing to show of it yet. */
+  const isLeft = withAgent || !isKnown;
   // Writing may keep its Diagrams as Assets as it ends.
   const writing = Object.values(journey.concepts).filter(
     (c) => c.status === "Loading" || c.busy || c.writing,
@@ -806,12 +826,12 @@ function JourneyMap({
 
   const started = useRef(false);
   useEffect(() => {
-    if (mapStart !== null || !agent.isKnown || started.current) return;
+    if (mapStart !== null || !isKnown || started.current) return;
     started.current = true;
     explore(startId);
     if (withAgent && isUnexplored(mapped.current, startId)) setIsOpen(false);
     else markOpened(startId);
-  }, [explore, markOpened, startId, mapStart, agent.isKnown, withAgent]);
+  }, [explore, markOpened, startId, mapStart, isKnown, withAgent]);
 
   const needsText =
     isOpen && active.status === "Reading" && active.sections === null;
@@ -861,7 +881,7 @@ function JourneyMap({
     if (!canEdit && concepts[id]?.status === "Unexplored") return;
     const target = explore(id); // May be an existing Concept with the same name.
     // There is nothing to read until the agent has written it. The reader stays where they are meanwhile.
-    if (withAgent && isUnexplored(concepts, target)) return setCursor(target);
+    if (isLeft && isUnexplored(concepts, target)) return setCursor(target);
     markOpened(target);
     replay.stop();
     setTrail((t) => (t.at(-1) === target ? t : [...t, target]));

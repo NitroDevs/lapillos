@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -23,6 +24,9 @@ public static class AgentEvents
 
     /// <summary>The extension's own error codes.</summary>
     private const int NotFound = -32023, Forbidden = -32024;
+
+    /// <summary>How many events a poll gives unless it asks for fewer.</summary>
+    private const int MostEvents = 50;
 
     /// <summary>How often a stream with nothing to say says so, and how soon it ends once its token has gone.</summary>
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(15);
@@ -92,14 +96,18 @@ public static class AgentEvents
         var (asks, _, me) = Subscriber(call);
         using var listening = asks.Listen(me.Person.Id);
         var (after, truncated) = await asks.PlaceAsync(me.Person.Id, CursorOf(call), ct);
-        var (waiting, _) = await asks.WaitingAfterAsync(me.Person.Id, after, ct);
+        var all = (await asks.WaitingAfterAsync(me.Person.Id, after, ct)).Waiting;
+        var (waiting, skipped) = Recent(all, call);
+        int most = Math.Clamp((int?)NumberOf(call, "maxEvents") ?? MostEvents, 1, MostEvents);
+        bool hasMore = waiting.Count > most;
+        waiting = [.. waiting.Take(most)];
         return Node(new
         {
             resultType = "complete",
             events = waiting.Select(Occurrence),
-            cursor = AgentAsks.Cursor(waiting.Count > 0 ? waiting[^1].Seq : after),
-            truncated,
-            hasMore = false,
+            cursor = AgentAsks.Cursor(hasMore ? waiting[^1].Seq : all.Count > 0 ? all[^1].Seq : after),
+            truncated = truncated || skipped,
+            hasMore,
             nextPollMs = 2000,
         });
     }
@@ -109,7 +117,18 @@ public static class AgentEvents
         var (asks, http, me) = Subscriber(call);
         var time = http.RequestServices.GetRequiredService<TimeProvider>();
         using var listening = asks.Listen(me.Person.Id);
+        // A server that stops ends the stream itself, or it would wait for it.
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(
+            ct, http.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
         var (after, truncated) = await asks.PlaceAsync(me.Person.Id, CursorOf(call), ct);
+        var (first, skipped) = Recent((await asks.WaitingAfterAsync(me.Person.Id, after, ct)).Waiting, call);
+        if (skipped)
+        {
+            // Begins at the first that is recent enough, or at now.
+            (after, truncated) = (first.Count > 0 ? first[0].Seq - 1 : (await asks.PlaceAsync(me.Person.Id, null, ct)).After, true);
+        }
+
+        long saidAt = 0;
         await SendAsync("active", new { cursor = AgentAsks.Cursor(after), truncated, heartbeatMs = (int)Heartbeat.TotalMilliseconds });
         while (true)
         {
@@ -126,9 +145,24 @@ public static class AgentEvents
                 after = ask.Seq;
             }
 
-            if (waiting.Count == 0 && await Task.WhenAny(changed, Task.Delay(Heartbeat, ct)) != changed)
+            if (waiting.Count > 0)
             {
+                continue;
+            }
+
+            // Whatever wakes it, a heartbeat goes out once nothing has been said for as long as that.
+            var left = Heartbeat - Stopwatch.GetElapsedTime(saidAt);
+            if (left > TimeSpan.Zero)
+            {
+                await Task.WhenAny(changed, Task.Delay(left, ending.Token));
                 ct.ThrowIfCancellationRequested();
+                if (ending.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
+            else
+            {
                 await SendAsync("heartbeat", new { cursor = AgentAsks.Cursor(after) });
             }
         }
@@ -142,6 +176,7 @@ public static class AgentEvents
             var fields = Node(value)!.AsObject();
             fields["_meta"] = Node(Subscription());
             await call.Server.SendMessageAsync(new JsonRpcNotification { Method = "notifications/events/" + what, Params = fields }, ct);
+            saidAt = Stopwatch.GetTimestamp();
         }
     }
 
@@ -154,10 +189,39 @@ public static class AgentEvents
             throw new McpProtocolException("Answering what the Person asks for needs a token that may write.", (McpErrorCode)Forbidden);
         }
 
-        return call.Params?["name"] is JsonValue name && name.TryGetValue(out string? text) && text == Name
+        if (call.Params?["name"] is not JsonValue name || !name.TryGetValue(out string? text) || text != Name)
+        {
+            throw new McpProtocolException($"The only event is {Name}.", (McpErrorCode)NotFound);
+        }
+
+        return call.Params["arguments"] is null or JsonObject { Count: 0 }
             ? (http.RequestServices.GetRequiredService<AgentAsks>(), http, me)
-            : throw new McpProtocolException($"The only event is {Name}.", (McpErrorCode)NotFound);
+            : throw new McpProtocolException($"{Name} takes no arguments.", McpErrorCode.InvalidParams);
     }
+
+    /// <summary>
+    /// Those that began to wait no longer ago than the <c>maxAgeMs</c> asked for, and whether any was left out. Starting
+    /// from now, there is nothing old.
+    /// </summary>
+    private static (IReadOnlyList<Ask> Recent, bool Skipped) Recent(IReadOnlyList<Ask> waiting, RequestContext<JsonNode?> call)
+    {
+        if (NumberOf(call, "maxAgeMs") is not { } age || CursorOf(call) is null)
+        {
+            return (waiting, false);
+        }
+
+        var now = call.Services!.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        var recent = waiting.Where(a => (now - a.WaitingSince).TotalMilliseconds <= age).ToList();
+        return (recent, recent.Count < waiting.Count);
+    }
+
+    private static long? NumberOf(RequestContext<JsonNode?> call, string name) =>
+        call.Params?[name] switch
+        {
+            null => null,
+            JsonValue value when value.TryGetValue(out long number) && number >= 0 => number,
+            _ => throw new McpProtocolException($"{name} is a whole number, 0 or more.", McpErrorCode.InvalidParams),
+        };
 
     private static string? CursorOf(RequestContext<JsonNode?> call) =>
         call.Params?["cursor"] switch
@@ -175,7 +239,7 @@ public static class AgentEvents
         // An ask that waits again is news again.
         eventId = $"{ask.Id}.{ask.Seq}",
         name = Name,
-        timestamp = ask.AskedAt,
+        timestamp = ask.WaitingSince,
         data = new { askId = ask.Id, kind = ask.Kind, journeyId = ask.JourneyId },
         cursor = AgentAsks.Cursor(ask.Seq),
     };

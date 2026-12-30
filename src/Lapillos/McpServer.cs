@@ -61,13 +61,6 @@ public static class McpServer
         services.AddSingleton(provider => new AgentPassageRefs(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<LargeCalls>();
         services.AddSingleton<AgentAsks>();
-        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<McpSettings>((options, settings) =>
-        {
-            if (settings.Asks)
-            {
-                AgentEvents.Add(options);
-            }
-        });
         services.AddSingleton(provider => PartitionedRateLimiter.Create<Guid, Guid>(token =>
             RateLimitPartition.GetSlidingWindowLimiter(token, _ => new SlidingWindowRateLimiterOptions
             {
@@ -122,6 +115,14 @@ public static class McpServer
                         ? AgentTools.Refused(StatusCodes.Status429TooManyRequests, AgentTokenCodes.LargeCallLimit, LargeCallLimit, retryAfter: 10)
                         : await next(context, ct));
             });
+        // After the options above, which it adds to.
+        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<McpSettings>((options, settings) =>
+        {
+            if (settings.Asks)
+            {
+                AgentEvents.Add(options);
+            }
+        });
         return services;
     }
 
