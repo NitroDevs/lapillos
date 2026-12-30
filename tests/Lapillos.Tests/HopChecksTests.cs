@@ -8,6 +8,34 @@ public class HopChecksTests
     private static readonly Hop[] Hops = [new("Basalt", "becomes", ""), new("Glass", "leads to", "")];
 
     [Theory]
+    [InlineData("Temperature was −100 degrees", true)]
+    [InlineData("Temperature was 100 degrees", false)]
+    public async Task Displayed_quotes_preserve_the_sign_in_the_Passage(string quote, bool accepted)
+    {
+        var wikipedia = new ConceptGeneratorTests.FakeWikipedia(
+            [new(1, "Basalt", null, "Temperature was −100 degrees.", null, DateTime.UtcNow) { SourceId = WikipediaSource.Id }]);
+        var sources = new SourceRegistry([new WikipediaSource(wikipedia)]);
+        var checks = new HopChecks(sources, new SourceAccess(new ConfigurationBuilder().Build()), NullLogger<HopChecks>.Instance);
+        var model = new ConceptGeneratorTests.FakeModel
+        {
+            Json = System.Text.Json.JsonSerializer.Serialize(new { checks = new[] { new { hop = 1, passage = 1, quote } } }),
+        };
+        var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
+            model, _ => { }, () => Task.FromResult(true), CancellationToken.None);
+        Assert.Equal(accepted ? quote : null, result[0].Evidence?.Quote);
+    }
+
+    [Fact]
+    public void A_personal_quote_without_an_item_key_requires_access_to_personal_items()
+    {
+        var quote = new HopEvidence("git", "Code", "from a local folder", true);
+        Assert.Null(quote.ForAgent(null));
+        Assert.Null(quote.ForAgent(new SourceGrant(false, new HashSet<string>())));
+        Assert.Same(quote, quote.ForAgent(new SourceGrant(false, new HashSet<string> { "git" })));
+        Assert.Same(quote, quote.ForAgent(SourceGrant.Everything));
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("""{"checks":[{"hop":1,"passage":1,"quote":"Entirely invented quote"}]}""")]
     [InlineData("""{"checks":[{"hop":1,"passage":5,"quote":"A scripted passage"}]}""")]

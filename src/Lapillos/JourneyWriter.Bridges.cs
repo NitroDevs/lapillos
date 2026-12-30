@@ -524,6 +524,11 @@ public partial class JourneyWriter
                 return (null, new("One end of the bridge is gone from the map.", false));
             }
 
+            if (from.Name != plan.Ends.Value.From.Name || to.Name != plan.Ends.Value.To.Name)
+            {
+                return (null, new("A bridge endpoint was renamed. Try again.", false));
+            }
+
             var (going, refused) = ReplacingBetween(journey, personId, from, to, replacingId);
             if (refused is not null)
             {
@@ -693,7 +698,7 @@ public partial class JourneyWriter
                     events.TryWrite(new BridgeStepEvent(
                         plan.Ends is (_, var to) ? $"Joining the bridge to {to.Name}" : $"Joining {named!.Name} to the map", spent));
                     var (bridged, unfit) = plan.Ends is null
-                        ? await SaveBridgeAsync(plan, planned.From!.Id, hops)
+                        ? await SaveBridgeAsync(plan, planned.From!, hops)
                         : await SaveBridgeBetweenAsync(plan, hops);
                     if (bridged is not null || unfit is not { AskAgain: true })
                     {
@@ -773,8 +778,9 @@ public partial class JourneyWriter
     /// Checks the Bridge again against the map as it is now, and saves it, removing the one it replaces in the same
     /// change. Says why when it can't, and whether asking the model again could mend it.
     /// </summary>
-    private async Task<(BridgedEvent? Bridged, BridgePlans.Unfit? Unfit)> SaveBridgeAsync(BridgePlan plan, int fromId, IReadOnlyList<Hop> hops)
+    private async Task<(BridgedEvent? Bridged, BridgePlans.Unfit? Unfit)> SaveBridgeAsync(BridgePlan plan, Concept start, IReadOnlyList<Hop> hops)
     {
+        int fromId = start.Id;
         var (journeyId, personId, looseId, replacingId) = (plan.JourneyId, plan.PersonId, plan.Key, plan.ReplacingId);
         await changing.WaitAsync();
         try
@@ -786,6 +792,11 @@ public partial class JourneyWriter
                 || journey.Concepts.Find(c => c.Id == fromId) is not { } from)
             {
                 return (null, new("The bridge's start or its loose topic is gone from the map.", false));
+            }
+
+            if (from.Name != start.Name)
+            {
+                return (null, new("The bridge’s starting Concept was renamed. Try again.", false));
             }
 
             var (going, refused) = Replacing(journey, personId, loose, replacingId);

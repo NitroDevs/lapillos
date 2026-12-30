@@ -438,10 +438,50 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(pumice, bridge.GetProperty("toId").GetString());
     }
 
-    private async Task<RunningApp> StartWithAdminAsync()
+    [Fact]
+    public async Task A_rename_during_a_link_check_prevents_saving_the_old_relationship()
+    {
+        var wikipedia = new RenamingWikipedia();
+        var app = await StartWithAdminAsync(wikipedia);
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client, useWikipedia: true);
+        string target = await AgentTopicAsync(app, id, pumice, "Granite");
+        wikipedia.Rename = async () =>
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await db.Journeys.SingleAsync(j => j.Id == Guid.Parse(id));
+            var writer = app.Services.GetRequiredService<JourneyWriter>();
+            int number = int.Parse(target[1..], System.Globalization.CultureInfo.InvariantCulture);
+            await writer.ReviseConceptByAgentAsync(journey.Id, journey.OwnerId, number, "Marble", null, null);
+        };
+
+        var response = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges", new { from = obsidian, to = target });
+        Assert.Contains("renamed", await response.Content.ReadAsStringAsync());
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
+    }
+
+    private sealed class RenamingWikipedia : ScriptedWikipedia, IWikipedia
+    {
+        public Func<Task> Rename { get; set; } = () => Task.CompletedTask;
+
+        async Task<bool?[]> IWikipedia.LinksAsync(IReadOnlyList<string> names, CancellationToken ct)
+        {
+            await Rename();
+            return await LinksAsync(names, ct);
+        }
+    }
+
+    private async Task<RunningApp> StartWithAdminAsync(IWikipedia? wikipedia = null)
     {
         var app = await RunningApp.StartAsync(
-            s => s.AddSingleton<ILoggerProvider>(logs),
+            s =>
+            {
+                s.AddSingleton<ILoggerProvider>(logs);
+                if (wikipedia is not null)
+                {
+                    s.AddSingleton(wikipedia);
+                }
+            },
             "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
         apps.Add(app);
         string token = logs.Newest("SetupLink")!.Split('#')[1];

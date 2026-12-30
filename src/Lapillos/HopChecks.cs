@@ -105,7 +105,8 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
                     result[index] = hops[index] with { Evidence = new(null, null, null, passages.Any(Personal)) };
                 }
                 else if (check.Passage is int n && n > 0 && n <= passages.Length && check.Quote is { Length: > 0 and <= 500 } quote
-                    && CitationCheck.IsIn(quote, question.Passages[n - 1].Text))
+                    && CitationCheck.IsIn(quote, question.Passages[n - 1].Text)
+                    && question.Passages[n - 1].Text.Contains(quote, StringComparison.Ordinal))
                 {
                     var passage = passages[n - 1];
                     result[index] = hops[index] with { Evidence = new(passage.SourceId, passage.Title, quote, Personal(passage)) };

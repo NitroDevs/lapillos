@@ -27,10 +27,15 @@ Source configuration and credentials stay outside these settings.
   24,000 characters of Passage text across the Bridge. One structured Model Call judges all Hops with Passages.
   Costs include paid searches. Check both spending limits with the current request's pending usage before another
   paid call. As with planning, the last call can cross a cap.
-- Only a quote found by CitationCheck.IsIn in the numbered Passage offered for that Hop counts. Keep its text,
-  title, Source and whether it is personal. The model judges the relationship. The text match cannot prove it.
+- Require a verbatim substring of the numbered Passage offered for that Hop as well as the word and length
+  checks in CitationCheck.IsIn. A missing minus sign could reverse a measurement. Keep the quote, title, Source
+  and whether it is personal. The model judges the relationship. The text match cannot prove it.
   An explicit answer of no support is distinct from missing data, an invalid quote or an unavailable check.
 - Keep an assessment beside the Wikipedia result on each stone and the closing Hop on the Bridge. Omit personal
   results from public links, exports without personal text and Agents without that access. A negative assessment
   is personal when any Passage considered for it was personal. Data version 45 carries assessments in journey
   files. Runtime settings stay with the database.
+- Agents need both permission to read personal text and permission to use the personal Source. No item key is
+  saved, so a personal result from a mixed Source requires access to all its items.
+- If an Agent renames an endpoint, discard the Wikipedia and Passage results for just the Hops touching it.
+  If either endpoint changed names during planning, refuse to save the stale Bridge.
