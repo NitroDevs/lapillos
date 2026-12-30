@@ -50,7 +50,7 @@ turned away by Wikidata's name search with "too many requests". So this much is 
   "Steve McQueen", "Film noir" and "Studio Ghibli".
 - **The largest genres still take too long.** "Drama film" took 9 to 13 seconds and "comedy film" nearly 4, and Lapillos waits 3. A text on one gets nothing
   from this Source, or only the genre's own facts when the Concept is tied to it. A search with one among the first four items of
-  the name fails as a whole, with any film of that name, and says that Wikidata can't be reached.
+  the name fails as a whole, with any film of that name, and says to try again in a while or type the name instead.
 - **Descriptions give a film's year, and often not a show's.** Of 11,337 films with a page on some Wikipedia, 97% have it, and all of the 689
   best known. Of 4,406 shows, 20% do, and half of the 156 best known. That was counted for the films of four years and the shows begun in six. So
   the item is read for the year of many shows, which costs one or two more requests.
