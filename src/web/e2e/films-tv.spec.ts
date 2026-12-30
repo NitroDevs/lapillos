@@ -41,3 +41,48 @@ test("a topic draws on films and TV data, and each citation links to its record 
     "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0).",
   );
 });
+
+test("search distinguishes a film from a show and follows its director", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator(".source-picker summary").click();
+  await page
+    .getByRole("button", { name: "Start from something in films and TV data" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const query = dialog.getByRole("searchbox");
+  await query.fill("No such film");
+  await query.press("Enter");
+  await expect(dialog).toContainText("Nothing found");
+  await query.fill("Harbor Lights");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  const film = dialog.getByRole("listitem").filter({ hasText: "1961" });
+  await expect(
+    film.getByRole("link", { name: "Open on Wikidata" }),
+  ).toBeVisible();
+  const exploreFilm = film.getByRole("button");
+  await page.route(
+    "**/api/journeys",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: "sourceUnavailable", message: "Try again later." },
+      }),
+    { times: 1 },
+  );
+  await exploreFilm.click();
+  await expect(dialog.getByRole("alert")).toHaveText("Try again later.");
+  await exploreFilm.click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Harbor Lights (1961 film)",
+  );
+  await page
+    .getByRole("button", { name: /^Tomas Reyes/ })
+    .first()
+    .click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Tomas Reyes",
+  );
+});

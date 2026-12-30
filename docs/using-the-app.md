@@ -1288,6 +1288,16 @@ In the web app:
   website's does, and after the title where there is no address, as for an MCP server's document. A citation's look
   shows it after the title, as Zotero's authors are shown.
 
+## Films and TV
+
+Under **Use films and TV data**, choose **Start from something in films and TV data**. Type the name of a film,
+show, person, genre or studio and press Enter or **Search**. Compare the details of up to six matches or open
+their Wikidata records. **Explore** starts a journey from that record using its Wikipedia title when available.
+Related Topics can lead straight to other records, such as the film's director.
+
+Everyone shares a limit of 20 searches per minute. If a search fails or finds nothing, you can still type the
+name on the New Journey form.
+
 ## Plex
 
 A server can offer **Your Plex library** on the start page, once its admin has set the Plex server's address and token.

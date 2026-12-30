@@ -1691,7 +1691,7 @@ export const startJourney = async (
     await answer("/api/journeys", {
       method: "POST",
       json: {
-        concept,
+        concept: anchor && !concept ? undefined : concept,
         sources,
         picture,
         goal: goal?.trim() || undefined,
@@ -1731,6 +1731,16 @@ export const getSourceItems = async (
     )
   ).json();
 
+export const searchSourceItems = async (
+  sourceId: string,
+  query: string,
+): Promise<SourceItem[]> =>
+  (
+    await answer(
+      `/api/sources/${encodeURIComponent(sourceId)}/search?${new URLSearchParams({ q: query })}`,
+    )
+  ).json();
+
 /** How the Plex libraries were read, for those who may use Plex. */
 export interface PlexLibraries {
   status: "Waiting" | "Reading" | "Ready" | "Failed";
@@ -1764,7 +1774,7 @@ export interface SourceManifest {
   includes?: string[] | null;
   /** How long a Section waits for it, in seconds. */
   waitSeconds?: number;
-  /** Complements, and Explorable when a journey can start from one of its items. */
+  /** Complements, and Explorable or Searchable when a journey can start from one of its items. */
   roles?: string[];
 }
 

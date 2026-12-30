@@ -272,7 +272,7 @@ const OFFERS: Record<string, { label: string; does: string }> = {
   },
   "films-tv": {
     label: "Use films and TV data",
-    does: "write from facts about films, shows and their makers, and cite them",
+    does: "cite facts about films, shows, people, genres and studios",
   },
 };
 /** A word under a Source's tick-box, where readers may wonder what it reads. */
@@ -382,7 +382,7 @@ function Start({
   const [writer, setWriter] = useState<ModelView | null>(null);
 
   /** The explorable Source whose items are open, to start from one. */
-  const [browsing, setBrowsing] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState<SourceManifest | null>(null);
   const isAdmin = useIsAdmin();
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) =>
@@ -641,15 +641,19 @@ function Start({
                           {NOTES[source.id]}
                         </small>
                       )}
-                      {!planning && source.roles?.includes("Explorable") && (
-                        <button
-                          type="button"
-                          className="button inline start-from-open"
-                          onClick={() => setBrowsing(source.id)}
-                        >
-                          Start from something in {wordsFor(source.id).name}
-                        </button>
-                      )}
+                      {!planning &&
+                        source.roles?.some(
+                          (role) =>
+                            role === "Explorable" || role === "Searchable",
+                        ) && (
+                          <button
+                            type="button"
+                            className="button inline start-from-open"
+                            onClick={() => setBrowsing(source)}
+                          >
+                            Start from something in {wordsFor(source.id).name}
+                          </button>
+                        )}
                       {source.id === "plex" && isAdmin && <PlexStatus />}
                     </div>
                   );
@@ -777,12 +781,14 @@ function Start({
       )}
       {browsing && (
         <StartFromItem
-          sourceId={browsing}
+          sourceId={browsing.id}
+          searchable={!!browsing.roles?.includes("Searchable")}
+          opening={opening}
+          startError={error}
           onClose={() => setBrowsing(null)}
           onExplore={(item) => {
-            setBrowsing(null);
             onStart("", chosen, undefined, goalGiven, {
-              sourceId: browsing,
+              sourceId: browsing.id,
               itemKey: item.key,
             });
           }}
