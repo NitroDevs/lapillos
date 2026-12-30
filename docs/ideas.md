@@ -398,7 +398,17 @@ in how two things connect. It answers the side chat's third step, on hold above.
    [issue 25](https://github.com/NitroDevs/lapillos/issues/25), then the web in
    [issue 27](https://github.com/NitroDevs/lapillos/issues/27)). Until Hops are checked, a try's further calls are the
    model asked again when its Bridge doesn't fit the map.
-3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
+3. Checking Hops ([#185](https://github.com/NitroDevs/lapillos/issues/185)). Wikipedia links are
+   [built](adr/0040-wikipedia-links-on-bridge-hops.md). Two changes follow.
+   - **Passages and runtime settings.** Add one typed, database-backed admin setting for paid checks and repair.
+     Disabled by default, admins only, or everyone, enforced for the requesting Person on each new request. Keep who
+     changed it and when. Leave Source configuration for later and personal keys to #183. Use only permitted Sources
+     selected for the journey. Bound retrieval time, concurrency and total input across Sources. Batch judgments,
+     validate quotes with CitationCheck.IsIn, keep attribution and respect personal Visibility. Distinguish a
+     supporting quote from a completed assessment that found none. Show either ahead of Wikipedia link evidence.
+   - **Repair.** Ask once for only the stretches with a completed assessment finding no support. Preserve endpoints,
+     reach and unaffected Hops, recheck replacements and keep the original on failure. Count all Model Calls against
+     the try's cap, Costs and the Daily cap. Missing links and unavailable checks never trigger repair.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge (*built*: the server in
    [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web in
    [issue 26](https://github.com/NitroDevs/lapillos/issues/26)).

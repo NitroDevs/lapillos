@@ -316,7 +316,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
     public async Task A_journeys_file_keeps_where_a_Bridge_ends_and_its_steer()
     {
         var app = await StartWithAdminAsync();
-        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client, useWikipedia: true);
         await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "through the rocks" });
         string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
 
@@ -326,6 +326,8 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         string copyId = (await copy.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
         var journey = await GetJsonAsync(app.Client, $"/api/journeys/{copyId}");
         var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        Assert.False(bridge.GetProperty("closingWikipediaLinked").GetBoolean());
+        Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c => c.TryGetProperty("wikipediaLinked", out var linked) && linked.ValueKind == JsonValueKind.True);
         string to = bridge.GetProperty("toId").GetString()!;
         Assert.Equal(("Pumice", "through the rocks", "leads to"),
             (journey.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == to).GetProperty("name").GetString(),
@@ -470,9 +472,9 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
     }
 
     /// <summary>A journey from Lava with Obsidian and Pumice, two of its Related Topics, explored.</summary>
-    private static async Task<(string Id, string Obsidian, string Pumice)> TwoExploredAsync(HttpClient client)
+    private static async Task<(string Id, string Obsidian, string Pumice)> TwoExploredAsync(HttpClient client, bool useWikipedia = false)
     {
-        var started = await GetJsonAsync(client, "/api/journeys", new { concept = "Lava" });
+        var started = await GetJsonAsync(client, "/api/journeys", new { concept = "Lava", useWikipedia });
         string id = started.GetProperty("id").GetString()!;
         await ExploreAsync(client, id, started.GetProperty("rootId").GetString()!);
         var concepts = (await GetJsonAsync(client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray().ToList();

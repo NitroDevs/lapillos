@@ -88,6 +88,7 @@ public sealed class BridgeTests : IAsyncDisposable
         string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
         var stones = bridged.GetProperty("concepts").EnumerateArray().ToList();
         Assert.Equal(2, stones.Count);
+        Assert.All(stones, s => Assert.Equal(JsonValueKind.Null, s.GetProperty("wikipediaLinked").ValueKind));
         Assert.Equal(("Bridge", root), (stones[0].GetProperty("origin").GetString(), stones[0].GetProperty("parentId").GetString()));
         Assert.Equal(("Loose", "Magma chamber", looseId),
             (stones[1].GetProperty("origin").GetString(), stones[1].GetProperty("name").GetString(), stones[1].GetProperty("looseTopicId").GetString()));

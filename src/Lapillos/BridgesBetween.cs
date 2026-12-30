@@ -20,9 +20,11 @@ public partial class KnowledgeJourney
         foreach (var hop in hops.SkipLast(1))
         {
             parent = Add(hop.Name, hop.Why, parent, ConceptOrigin.Bridge, now, bridge: bridge, hopLabel: hop.Label);
+            parent.WikipediaLinked = hop.WikipediaLinked;
             stones.Add(parent);
         }
 
+        bridge.ClosingWikipediaLinked = hops[^1].WikipediaLinked;
         var closing = new CrossLink(hops[^1].Label, now) { From = parent, To = to };
         CrossLinks.Add(closing);
         UpdatedAt = now;

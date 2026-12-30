@@ -110,6 +110,7 @@ export interface ConceptView {
   bridgeId?: string | null;
   /** How the stone before it on its Bridge leads to it, as "from label to". */
   hopLabel?: string | null;
+  wikipediaLinked?: boolean | null;
   /** The Loose topic it was, at the end of a Bridge. */
   looseTopicId?: string | null;
   /** Web pages readers added to it, which whatever is written here draws on. Never on a public link. */
@@ -2151,6 +2152,7 @@ export interface BridgeView {
   toId?: string | null;
   /** The label of the Cross-link from its last stone to `toId`: its last Hop. */
   toLabel?: string | null;
+  closingWikipediaLinked?: boolean | null;
   /** The way the reader asked it to go, if they said. */
   why?: string | null;
   /** Total Concepts and other Bridges lost on removal or replacement, until cemented. */
@@ -2175,6 +2177,7 @@ export type BridgeEvent =
       deleted: string[];
       /** For a Bridge between two Concepts: the Cross-link from its last stone to where it ends, already saved. */
       closing?: CrossLink | null;
+      closingWikipediaLinked?: boolean | null;
     }
   | { type: "noBridge"; reason: string };
 

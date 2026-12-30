@@ -1036,6 +1036,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// sentence.
     /// </summary>
     public string? HopLabel { get; init; }
+    public bool? WikipediaLinked { get; set; }
     /// <summary>The <see cref="LooseTopic"/> it is, once a Bridge joined it to the map. Empty for every other Concept.</summary>
     public Guid? LooseTopicId { get; init; }
 

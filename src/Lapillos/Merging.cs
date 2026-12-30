@@ -132,6 +132,7 @@ public partial class KnowledgeJourney
         foreach (var child in moving)
         {
             child.Parent = kept;
+            child.WikipediaLinked = null;
         }
 
         // One branch has one side and one colour. What hangs from the Start is a branch of its own, and stays as it was.
@@ -217,6 +218,7 @@ public partial class KnowledgeJourney
     private static void TakePlaceOf(Concept merged, Concept kept)
     {
         kept.Parent = merged.Parent;
+        kept.WikipediaLinked = null;
         if (merged.Parent is null)
         {
             // The journey starts from it now, and was started by whoever started it.
@@ -293,7 +295,11 @@ public partial class KnowledgeJourney
         foreach (var bridge in Bridges)
         {
             bridge.From = bridge.From == merged ? kept : bridge.From;
-            bridge.To = bridge.To == merged ? kept : bridge.To;
+            if (bridge.To == merged)
+            {
+                bridge.To = kept;
+                bridge.ClosingWikipediaLinked = null;
+            }
         }
 
         // One that would end where it starts, on one of its own stones, or by no Cross-link any more, has no end now.
@@ -303,6 +309,7 @@ public partial class KnowledgeJourney
             if (closing is null || (bridge.To == kept && (bridge.From == kept || kept.BridgeId == bridge.Id)))
             {
                 bridge.To = null;
+                bridge.ClosingWikipediaLinked = null;
                 if (closing is { From.ExploredAt: null } || (closing is not null && IsConnection(closing)))
                 {
                     CrossLinks.Remove(closing);

@@ -6,6 +6,9 @@ namespace Lapillos;
 /// </summary>
 public class ScriptedWikipedia : IWikipedia
 {
+    public Task<bool?[]> LinksAsync(IReadOnlyList<string> names, CancellationToken ct) =>
+        Task.FromResult(Enumerable.Range(0, names.Count - 1).Select(i => (bool?)(i % 2 == 0)).ToArray());
+
     public const long Revision = 1;
 
     public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct, ChooseArticle? choose = null) => Task.FromResult(new WikipediaFinding(

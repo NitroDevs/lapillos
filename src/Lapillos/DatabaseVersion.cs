@@ -52,8 +52,9 @@ public static class DataVersion
     /// Version 41 keeps the plan a journey is being written from (<see cref="JourneyPlan"/>), in the database only.
     /// Version 42 keeps each Concept's Dated Events and each journey's Eras (<see cref="DatedEvent"/>, ADR 0037), in both.
     /// Version 43 lets a Concept be tied to a film, show, person or the like in Films and TV, in both, in the tables of 42.
+    /// Version 44 keeps Wikipedia links for Bridge Hops.
     /// </summary>
-    public const int Current = 43;
+    public const int Current = 44;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
