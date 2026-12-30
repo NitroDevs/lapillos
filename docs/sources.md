@@ -551,7 +551,8 @@ Set `Sources:FilmsTv:Enabled` to `true`, and start the server. Then:
 5. Look in the log for "Read 6 passages from Wikidata and TVmaze in ... ms". Well under 5,000 is as it should be.
 6. Open `/api/sources/films-tv/search?q=Dune` in the browser where you use the app, then the same for `Blade Runner`, `Solaris`,
    `Steve McQueen` and `Twin Peaks`. Each should list the one you'd mean, and the `detail` of each film and show should
-   have its year. See that Dune has both the 1984 and the 2021 film, and Steve McQueen both the actor and the director.
+   have its year. See that Dune has both the 1984 and the 2021 film, and Steve McQueen both the actor and the director. Then
+   try `film noir` and `Studio Ghibli`, which should list the genre and the studio.
 
 ## Plex
 

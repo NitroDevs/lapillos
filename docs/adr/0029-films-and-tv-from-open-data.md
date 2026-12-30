@@ -49,3 +49,5 @@ services that need no key: Wikidata, and TVmaze for TV shows. It is a public Sou
 - Both services can change their limits. The numbers are in one line each, in `WikidataClient` and `TvmazeClient`.
 - The query service is new, and Wikimedia calls its limits subject to change. If it stops answering, people and genres
   give nothing, and films and shows by name still work.
+- The query for the films tied to an item was first tried against the real service in December 2026, where it ran out of time, and
+  was rewritten: see [ADR 0037](0037-journeys-start-from-a-film-found-by-search.md#what-the-real-wikidata-showed).

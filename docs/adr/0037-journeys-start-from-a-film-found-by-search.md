@@ -1,7 +1,7 @@
 # Journeys start from a film, show or person found by search
 
 Accepted, 29 December 2026. Issue [#189](https://github.com/NitroDevs/lapillos/issues/189). [Films and TV](../sources.md#starting-from-a-film-show-or-person)
-describes it as built. Two of its points are still to be tried against the real Wikidata: see [Unproven](#unproven).
+describes it as built. Part of it is still to be tried against the real Wikidata: see [What the real Wikidata showed](#what-the-real-wikidata-showed).
 
 A journey could start from an item of a repository or a Plex library, and be written from that very item. Films and TV
 ([ADR 0029](0029-films-and-tv-from-open-data.md)) could only add to a text, by the Concept's name, and many films share one. The
@@ -39,15 +39,27 @@ others are read ahead and kept in memory. Wikidata is asked over the network, wi
   The import had known the shapes of two Sources' keys itself.
 - **Data version 42, with no table changed.** Builds before it refuse a journey file with such a tie.
 
-## Unproven
+## What the real Wikidata showed
 
-Neither could be tried while this was built, as nothing there could reach Wikidata.
-[Checking it against the live services](../sources.md#checking-it-against-the-live-services) has the steps.
+Tried on 30 December 2026, from a place that could reach the query service at its older address, `query.wikidata.org`, but was
+turned away by Wikidata's name search with "too many requests". So this much is known:
 
-- That Wikidata's descriptions nearly always give a film's year. Where one doesn't, the film's item is read for it, which costs
-  one or two more requests.
-- That the first 20 items of a name hold the films meant, for one as common as "Dune", and that a person or genre is among the first
-  four, as the query service is asked for the films tied to only so many.
+- **The query for what is tied to a name had to be rewritten.** As it stood since [ADR 0029](0029-films-and-tv-from-open-data.md), it
+  ran out of Lapillos's 3 seconds on all eight sets of items tried, and of the service's own minute on the two given that long. It said once, after both ways a film can be tied to an item, what
+  makes something a film, and the service then went through every film it has. Said beside each way, the same query takes under a second for "Dune",
+  "Steve McQueen", "Film noir" and "Studio Ghibli".
+- **The largest genres still take too long.** "Drama film" took 9 seconds and "comedy film" nearly 4, and Lapillos waits 3. A search for them says that
+  Wikidata can't be reached, and a text on them is written without the films tied to them.
+- **Descriptions give a film's year, and often not a show's.** Of 13,722 films with a page on some Wikipedia, 97% have it, and all of the 1,725
+  best known. Of 4,434 shows, 20% do, and half of the 159 best known. That was counted for the films of four years and the shows begun in six. So the item is read for the year of many shows, which
+  costs one or two more requests.
+- **Being turned away is read as it was meant to be.** Wikidata answers `429` and says to wait 3 to 7 seconds, which reaches the reader as `sourceBusy`.
+
+Still to be tried, with the steps in [Checking it against the live services](../sources.md#checking-it-against-the-live-services):
+
+- That the first 20 items of a name hold the films meant, for one as common as "Dune", the name of 25 items with a page on some Wikipedia, and that
+  a person or genre is among the first four, as the query service is asked for the films tied to only so many.
+- The rewritten query on the newer service Lapillos asks, `query-next.wikidata.org`, which runs on another engine.
 
 ## Considered
 

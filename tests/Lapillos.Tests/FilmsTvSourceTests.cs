@@ -65,7 +65,7 @@ public class FilmsTvSourceTests
         Assert.Equal(["www.wikidata.org", "query-next.wikidata.org", "www.wikidata.org", "www.wikidata.org"], web.Asked.Select(u => u.Host));
         Assert.All(web.Asked, u => Assert.Equal("https", u.Scheme));
         Assert.All(web.UserAgents, a => Assert.Equal("Lapillos/0.1 (+https://github.com/NitroDevs/lapillos)", a));
-        Assert.Contains("VALUES ?topic { wd:Q185867 }", Uri.UnescapeDataString(web.Asked[1].Query));
+        Assert.Contains("VALUES ?work { wd:Q185867 }", Uri.UnescapeDataString(web.Asked[1].Query));
 
         var again = await source.FindAsync(Noir, CancellationToken.None);
 
@@ -266,8 +266,11 @@ public class FilmsTvSourceTests
     {
         string query = WikidataClient.TiesQuery([.. Enumerable.Range(1, 10).Select(i => $"Q{i}")]);
 
-        Assert.Contains("VALUES ?topic { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
+        Assert.Contains("VALUES ?work { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
         Assert.Equal(4, query.Split("LIMIT 50").Length - 1);
+        // Once for the items themselves, and beside each of the two ways to each topic. Said once for both ways, the real
+        // service looked through every film it has, and ran out of time.
+        Assert.Equal(1 + (4 * 2), query.Split("wdt:P345 ?imdb").Length - 1);
         // It goes in an address, which services cut or refuse when it is much longer than this.
         Assert.InRange(Uri.EscapeDataString(query).Length, 1, 6_000);
     }

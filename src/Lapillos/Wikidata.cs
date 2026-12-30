@@ -226,22 +226,22 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
             FILTER(STRSTARTS(?imdb, "tt") && ?links > 0)
             FILTER NOT EXISTS { ?work wdt:P31 wd:{{FilmFacts.VideoGame}} }
             """;
-        // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs.
+        // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs. What a work
+        // must be stands beside each way it is found: said once for several ways, the service looks through all it has.
         var tied = ids.Take(MaxTopics).Select(id => $$"""
             UNION
             { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
-            VALUES ?topic { wd:{{id}} }
-            { ?work {{TiedBy}} ?topic . BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
-            UNION { ?work wdt:P57|wdt:P170 ?topic . BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
-            {{IsWork}}
+            { ?work {{TiedBy}} wd:{{id}} . {{IsWork}} BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
+            UNION { ?work wdt:P57|wdt:P170 wd:{{id}} . {{IsWork}} BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
+            BIND(wd:{{id}} AS ?topic)
             } ORDER BY DESC(?tie) DESC(?links) LIMIT {{MaxTies}} }
             """);
         return $$"""
             SELECT ?topic ?work ?workLabel ?tie ?links WHERE {
             { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
-            VALUES ?topic { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
-            BIND(?topic AS ?work) BIND({{(int)WikidataTieKind.Itself}} AS ?tie)
+            VALUES ?work { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
             {{IsWork}}
+            BIND(?work AS ?topic) BIND({{(int)WikidataTieKind.Itself}} AS ?tie)
             } }
             {{string.Join('\n', tied)}}
             SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" . }
