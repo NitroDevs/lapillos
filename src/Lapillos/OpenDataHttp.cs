@@ -108,16 +108,18 @@ public sealed class OpenDataHttp : IDisposable
 
     /// <summary>The JSON at a path of the service, or nothing when it says there is none (404).</summary>
     /// <param name="slowDown">Whether an answer that says 200 asks to slow down in its text.</param>
+    /// <param name="sent">What is sent with the request, for a question too long for an address. Nothing for a plain one.</param>
     /// <exception cref="HttpRequestException">
     /// It couldn't be reached, answered with an error, a redirect or something that isn't JSON, or is asked too much, with
     /// <see cref="HttpStatusCode.TooManyRequests"/>.
     /// </exception>
-    public async Task<JsonDocument?> JsonAsync(string path, CancellationToken ct, Func<JsonElement, bool>? slowDown = null)
+    public async Task<JsonDocument?> JsonAsync(
+        string path, CancellationToken ct, Func<JsonElement, bool>? slowDown = null, HttpContent? sent = null)
     {
         await turns.WaitAsync(ct);
         try
         {
-            using var response = await SendAsync(path, ct);
+            using var response = await SendAsync(path, ct, sent);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return null;
@@ -171,10 +173,11 @@ public sealed class OpenDataHttp : IDisposable
         turns.Dispose();
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string path, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(string path, CancellationToken ct, HttpContent? sent = null)
     {
         TakeTurn();
-        var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var request = new HttpRequestMessage(sent is null ? HttpMethod.Get : HttpMethod.Post, path) { Content = sent };
+        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
         {
             using (response)

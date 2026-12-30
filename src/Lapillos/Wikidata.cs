@@ -90,7 +90,7 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     private const int MaxTies = 50;
     /// <summary>
     /// How many of the items asked about may be a topic films are tied to, the first ones. Any may be a film itself. Each
-    /// makes the query longer, which is part of an address.
+    /// makes the query slower: with ten, the service ran out of time.
     /// </summary>
     private const int MaxTopics = 4;
     private const int MaxName = 200;
@@ -157,7 +157,9 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
         return await RememberAsync($"ties {string.Join(' ', ids)}", KeepItems, async () =>
         {
-            using var answer = await queries.JsonAsync($"sparql?timeout=3s&query={Uri.EscapeDataString(TiesQuery(ids))}", ct)
+            // Sent as a body: in an address, the service refuses a query for four topics as too long.
+            using var query = new FormUrlEncodedContent([new("query", TiesQuery(ids))]);
+            using var answer = await queries.JsonAsync("sparql?timeout=3s", ct, sent: query)
                 ?? throw new HttpRequestException("Wikidata's query service wasn't found.", null, HttpStatusCode.NotFound);
             return (IReadOnlyList<WikidataTie>)[.. Root(answer).Get("results").Get("bindings").Items()
                 .Select(row => (

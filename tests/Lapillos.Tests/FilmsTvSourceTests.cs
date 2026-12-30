@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -65,7 +66,7 @@ public class FilmsTvSourceTests
         Assert.Equal(["www.wikidata.org", "query-next.wikidata.org", "www.wikidata.org", "www.wikidata.org"], web.Asked.Select(u => u.Host));
         Assert.All(web.Asked, u => Assert.Equal("https", u.Scheme));
         Assert.All(web.UserAgents, a => Assert.Equal("Lapillos/0.1 (+https://github.com/NitroDevs/lapillos)", a));
-        Assert.Contains("VALUES ?work { wd:Q185867 }", Uri.UnescapeDataString(web.Asked[1].Query));
+        Assert.Contains("VALUES ?work { wd:Q185867 }", Assert.Single(web.Queries));
 
         var again = await source.FindAsync(Noir, CancellationToken.None);
 
@@ -209,7 +210,8 @@ public class FilmsTvSourceTests
         Assert.Equal(["2002", "1972"], plain.Passages.Select(p => p.Byline));
         Assert.Equal(["1972", "2002"], told.Passages.Select(p => p.Byline));
         // A name that only starts with the Concept's isn't it.
-        Assert.All(web.Asked.Where(u => u.Host.StartsWith("query", StringComparison.Ordinal)), u => Assert.DoesNotContain("wd:Q5 ", Uri.UnescapeDataString(u.Query)));
+        Assert.Equal(2, web.Queries.Count);
+        Assert.All(web.Queries, q => Assert.DoesNotContain("wd:Q5 ", q));
     }
 
     [Fact]
@@ -271,8 +273,6 @@ public class FilmsTvSourceTests
         // Once for the items themselves, and beside each of the two ways to each topic. Said once for both ways, the real
         // service looked through every film it has, and ran out of time.
         Assert.Equal(1 + (4 * 2), query.Split("wdt:P345 ?imdb").Length - 1);
-        // It goes in an address, which services cut or refuse when it is much longer than this.
-        Assert.InRange(Uri.EscapeDataString(query).Length, 1, 6_000);
     }
 
     [Fact]
@@ -591,6 +591,11 @@ public class FilmsTvSourceTests
         public Func<HttpResponseMessage>? Always { get; init; }
         public List<Uri> Asked { get; } = [];
         public List<string> UserAgents { get; } = [];
+        /// <summary>What the query service was asked, in full.</summary>
+        public List<string> Queries { get; } = [];
+
+        /// <summary>The longest address the query service takes, a little under what it did when tried in December 2026.</summary>
+        public const int LongestAddress = 4_000;
 
         public static OpenData FilmNoir() => new()
         {
@@ -699,7 +704,19 @@ public class FilmsTvSourceTests
                 return new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = SlowDown } };
             }
 
+            // As the real one does. Asked of all of them, since none says how long an address it takes.
+            if (uri.AbsoluteUri.Length > LongestAddress)
+            {
+                return new HttpResponseMessage(HttpStatusCode.RequestUriTooLong);
+            }
+
             string query = Uri.UnescapeDataString(uri.Query);
+            if (uri.Host == WikidataClient.QueryHost && request.Content is { } sent)
+            {
+                query = QueryHelpers.ParseQuery(await sent.ReadAsStringAsync(cancellationToken))["query"].ToString();
+                Queries.Add(query);
+            }
+
             if (Down.Contains(uri.Host) || (NamesDown && query.Contains("props=labels&", StringComparison.Ordinal)))
             {
                 return new HttpResponseMessage(HttpStatusCode.BadGateway);

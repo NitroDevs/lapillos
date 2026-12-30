@@ -68,6 +68,42 @@ public class FilmsTvItemsTests
         Assert.Contains("ids=Q60834962&", web.Asked[2].Query);
     }
 
+    [Theory]
+    [InlineData("Dune")]
+    // Each letter is nine characters in an address, and this is the longest a search may be.
+    [InlineData(null)]
+    public async Task A_name_that_twenty_items_share_is_asked_about_in_addresses_the_real_services_take(string? words)
+    {
+        words ??= new string('映', 200);
+        // The longest ids there are, so that nothing asked about them could be longer.
+        string[] ids = [.. Enumerable.Range(0, 20).Select(i => $"Q{999_999_999_900 + i}")];
+        var web = new OpenData
+        {
+            Search = [.. ids.Select(id => (id, words, (string?)null))],
+            Ties = [.. ids.Select(id => (id, id, words, 5, WikidataTieKind.Itself))],
+        };
+
+        // The stand-in refuses an address that is too long, as the real query service does.
+        var found = await Source(web).SearchAsync(words, CancellationToken.None);
+
+        Assert.Equal(6, found.Count);
+        Assert.All(ids, id => Assert.Contains($"wd:{id} ", Assert.Single(web.Queries)));
+        Assert.All(web.Asked, u => Assert.InRange(u.AbsoluteUri.Length, 1, OpenData.LongestAddress));
+    }
+
+    [Fact]
+    public async Task Fifty_items_at_once_are_asked_for_in_an_address_the_real_service_takes()
+    {
+        var web = new OpenData();
+        using var wikidata = new WikidataClient(Contact, web);
+        string[] ids = [.. Enumerable.Range(0, WikidataClient.MaxAtATime).Select(i => $"Q{999_999_999_900 + i}")];
+
+        await wikidata.ItemsAsync(ids, CancellationToken.None);
+        await wikidata.NamesAsync(ids, CancellationToken.None);
+
+        Assert.Equal(2, web.Asked.Count);
+    }
+
     [Fact]
     public async Task People_genres_and_studios_with_films_tied_to_them_are_found_by_their_own_names_six_at_most()
     {
