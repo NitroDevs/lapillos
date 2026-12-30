@@ -162,6 +162,10 @@ test("a suggestion with a merged name explores the kept topic, when an import le
   page,
 }) => {
   await startJourney(page, `Lava ${unique()}`);
+  // Its Related Topics come a moment after its text, and the file is to have them.
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
   const from = /journeys?\/([0-9a-f-]{36})/.exec(page.url())![1];
   const file = (await (
     await page.request.get(`/api/journeys/${from}/export`)
