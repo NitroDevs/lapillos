@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -760,16 +761,30 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     /// What every file in the folder takes, whether or not a row still points at it. A backup's, which nobody has put back
     /// yet, don't count.
     /// </summary>
+    /// <remarks>
+    /// No journey's folder goes while they are counted: Windows denies access to a folder that is just being deleted, which
+    /// can't be told from a folder the server may not read. A backup's folder is deleted without waiting for this, so it
+    /// isn't opened at all.
+    /// </remarks>
     public long UsedBytes()
     {
-        string unpacked = Path.GetFullPath(Unpacked) + Path.DirectorySeparatorChar;
-        return Directory.Exists(Folder)
-            ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories)
-                .Where(f => !f.FullName.StartsWith(unpacked, StringComparison.Ordinal))
-                .Sum(LengthOf)
-            : 0;
+        string unpacked = Path.GetFullPath(Unpacked);
+        lock (holding)
+        {
+            return Directory.Exists(Folder)
+                ? new FileSystemEnumerable<FileInfo>(
+                    Folder,
+                    (ref FileSystemEntry entry) => (FileInfo)entry.ToFileSystemInfo(),
+                    // Nothing is skipped, and a folder that can't be read is an error, neither of which is the default.
+                    new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
+                    ShouldRecursePredicate = (ref FileSystemEntry entry) => entry.ToFullPath() != unpacked,
+                }.Sum(LengthOf)
+                : 0;
+        }
 
-        // One may go while they are counted, as when a backup ends and lets go of the deletes it held back.
+        // A file just saved may take its own name while they are counted, and no longer be there under its temporary one.
         static long LengthOf(FileInfo file)
         {
             try
