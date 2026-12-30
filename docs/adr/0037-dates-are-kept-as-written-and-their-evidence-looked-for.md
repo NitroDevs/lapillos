@@ -1,7 +1,7 @@
 # Dates are kept as written, and their evidence is looked for each time
 
 Accepted, 29 December 2026. [Dating a journey](../mcp-server.md#dating-a-journey) describes it as built. The view is
-[planned](../ideas.md#historical-timeline).
+[ADR 0039](0039-the-timeline-winds-and-stands-in-for-the-map.md)'s.
 
 A journey about history has a second shape besides its map: when things happened. A prototype drew one from two real
 journeys. Of its 104 Events, 79 could point to words in a Passage their Concept cites. A Concept rarely has one date: a

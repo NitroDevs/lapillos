@@ -1,0 +1,356 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+// The Timeline shows a journey's dated Events. The scripted model writes the journey, and a copy of its file is given
+// Concepts, Events and Eras, as an agent would over MCP.
+
+const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
+const stone = (page: Page, name: string) =>
+  page
+    .locator('button.pebble:not([aria-hidden="true"])')
+    .filter({ has: page.getByText(name, { exact: true }) });
+const view = (page: Page) => page.getByRole("region", { name: "Timeline" });
+const timelineButton = (page: Page) =>
+  page.getByRole("button", { name: "Timeline", exact: true });
+const mapButton = (page: Page) =>
+  page.getByRole("button", { name: "Map", exact: true });
+/** An Event in the list, which is all of them. */
+const event = (page: Page, name: string) =>
+  view(page).getByRole("button", { name: new RegExp(`^${name}`) });
+
+interface Dated {
+  name: string;
+  date: string;
+  visibility?: "public" | "personal";
+}
+
+/** Makes a journey of a start and some Concepts on one branch, each with its Events. Answers its id. */
+async function makeJourney(
+  page: Page,
+  concepts: Record<string, Dated[]>,
+  eras: { name: string; date: string }[] = [],
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByLabel("What are you curious about?")
+    .fill(`Obsidian x${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
+  const file = await (
+    await page.request.get(`/api/journeys/${id}/export`)
+  ).json();
+  const start = file.concepts.find((c: any) => c.parentId === null);
+  const topic = file.concepts.find((c: any) => c.status === "Unexplored");
+  const writtenAt = start.exploredAt;
+  file.concepts = [
+    start,
+    { ...topic, name: "A topic to explore" },
+    ...Object.entries(concepts).map(([name, events], i) => ({
+      ...start,
+      id: `c9${i}`,
+      name,
+      parentId: start.id,
+      side: i % 2 ? 1 : -1,
+      origin: topic.origin,
+      why: topic.why,
+      suggestedAt: topic.suggestedAt,
+      events: events.map((e) => ({ visibility: "public", writtenAt, ...e })),
+    })),
+  ];
+  file.eras = eras.map((e) => ({ ...e, writtenAt }));
+  file.crossLinks = [];
+  const imported = await page.request.post("/api/journeys/import", {
+    data: file,
+  });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  return (await imported.json()).id as string;
+}
+
+const CONCEPTS: Record<string, Dated[]> = {
+  "First glass": [
+    { name: "Glass is traded", date: "1201/1300" },
+    { name: "A ship is lost", date: "1250~" },
+  ],
+  "Second glass": [
+    { name: "A furnace opens", date: "1291-11-08" },
+    { name: "A strike", date: "1295-03-01/1295-03-20" },
+    { name: "A private recipe", date: "1297", visibility: "personal" },
+  ],
+  "Without a date": [],
+};
+const ERAS = [
+  { name: "The early trade", date: "1201/1290" },
+  { name: "The island", date: "1290/1300" },
+];
+
+test("the Timeline shows a journey's Events, and leads to each on the map", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await expect(
+    view(page).getByRole("heading", { name: "5 Events" }),
+  ).toBeVisible();
+  await expect(timelineButton(page)).toBeFocused();
+  // By Era, in the order of time.
+  await expect(view(page).getByRole("heading", { level: 3 })).toHaveText([
+    "The early trade1201 to 1290",
+    "The island1290 to 1300",
+  ]);
+  await expect(event(page, "A ship is lost")).toHaveText(
+    "A ship is lostabout 1250",
+  );
+  await expect(view(page).locator(".mark")).toHaveCount(5);
+
+  // From the ribbon. The list opens it, and says what it rests on.
+  await view(page)
+    .locator(".event-label", { hasText: "Glass is traded" })
+    .click();
+  await expect(event(page, "Glass is traded")).toBeFocused();
+  await expect(event(page, "Glass is traded")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(view(page).getByText(/its writer’s claim/)).toBeVisible();
+
+  // Read goes to the map, with the card open.
+  await view(page).getByRole("button", { name: "Read" }).click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "First glass",
+  );
+  // From the card that is open already, Read gives its text the focus back.
+  await timelineButton(page).click();
+  await view(page).getByRole("button", { name: "Read" }).click();
+  await expect(
+    card(page).getByRole("tabpanel", { name: "Read" }),
+  ).toBeFocused();
+  // The Timeline opens at the Concept being read.
+  await timelineButton(page).click();
+  await expect(event(page, "Glass is traded")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+
+  // Going back to the map points to the chosen Event's Concept, and opens nothing.
+  await event(page, "A strike").click();
+  await mapButton(page).click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page)).toHaveCount(0);
+  await expect(stone(page, "Second glass")).toBeFocused();
+  await expect(stone(page, "Second glass")).toBeInViewport();
+
+  // A Concept without dates leads there too.
+  await timelineButton(page).click();
+  await view(page).getByText("Concepts without dates").click();
+  await view(page).getByRole("button", { name: "Without a date" }).click();
+  await expect(stone(page, "Without a date")).toBeFocused();
+});
+
+test("the keyboard reaches every Event, and the map comes back as it was", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(view(page)).toBeVisible();
+  // Out and back changes nothing on the map: the card is still open.
+  await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press("t");
+
+  // The list is one stop, and the arrows go through it.
+  await event(page, "Glass is traded").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(event(page, "A ship is lost")).toBeFocused();
+  await expect(event(page, "A ship is lost")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await page.keyboard.press("End");
+  await expect(event(page, "A private recipe")).toBeFocused();
+  await expect(view(page).getByText(/^Personal/)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(event(page, "A private recipe")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(event(page, "Glass is traded")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(view(page).getByRole("button", { name: "Read" })).toBeFocused();
+
+  // The map underneath is out of the way of the keyboard and of a screen reader.
+  await expect(page.locator(".map")).toHaveAttribute("inert", "");
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join()}`),
+  ).toEqual([]);
+});
+
+test("time stretches, and a very short Event has a close-up", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await timelineButton(page).click();
+  const closer = view(page).getByRole("button", { name: "Stretch time" });
+  const wider = view(page).getByRole("button", { name: "Squeeze time" });
+  const fit = view(page).getByRole("button", { name: "Fit" });
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+  await expect(wider).toBeDisabled();
+  const ground = view(page).locator(".timeline-ground");
+  const height = async () => (await ground.boundingBox())!.height;
+  const whole = await height();
+  await closer.click();
+  await closer.click();
+  expect(await height()).toBeGreaterThan(whole);
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+
+  // Nineteen days in a century are a dot, until close up.
+  await event(page, "A strike").click();
+  const strike = view(page).locator('.mark[data-tip^="A strike"]');
+  await expect(strike.locator("[data-short]")).toHaveCount(1);
+  await view(page).getByRole("button", { name: "Close up" }).click();
+  await expect(strike.locator("[data-short]")).toHaveCount(0);
+  await expect(strike).toBeInViewport();
+  await expect(
+    view(page).getByRole("button", { name: "Close up" }),
+  ).toHaveCount(0);
+
+  // Kept while the reader is at the map.
+  await mapButton(page).click();
+  await timelineButton(page).click();
+  await expect(strike).toBeInViewport();
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  // With none chosen, so is how far down the reader was.
+  await event(page, "A strike").click();
+  const ribbon = view(page).locator(".timeline-scroll");
+  await ribbon.evaluate((r) => r.scrollTo(0, r.scrollHeight / 3));
+  const down = await ribbon.evaluate((r) => r.scrollTop);
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
+  await expect
+    .poll(() => ribbon.evaluate((r) => r.scrollTop))
+    .toBeGreaterThan(down - 300);
+  expect(await ribbon.evaluate((r) => r.scrollTop)).toBeLessThan(down + 300);
+  await fit.click();
+  await expect.poll(height).toBe(whole);
+});
+
+test("a journey without dates has no Timeline", async ({ page }) => {
+  const id = await makeJourney(page, { "Without a date": [] });
+  const asked = page.waitForResponse(`**/api/journeys/${id}/timeline`);
+  await page.goto(`/journeys/${id}`);
+  await asked;
+  await expect(card(page)).toBeVisible();
+  await expect(timelineButton(page)).toHaveCount(0);
+  await page.keyboard.press("t");
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page)).toBeVisible();
+});
+
+test("a public link shows the public Events alone", async ({ page }) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  const link = await page.request.put(`/api/journeys/${id}/public`, {
+    data: {},
+  });
+  expect(link.ok(), await link.text()).toBe(true);
+  const { publicLink } = await (
+    await page.request.get(`/api/journeys/${id}`)
+  ).json();
+  await page.goto(`/p/${/[\w-]{43}/.exec(JSON.stringify(publicLink))![0]}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await expect(
+    view(page).getByRole("heading", { name: "4 Events" }),
+  ).toBeVisible();
+  await expect(event(page, "A private recipe")).toHaveCount(0);
+  await event(page, "A furnace opens").click();
+  await view(page).getByRole("button", { name: "Read" }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Second glass",
+  );
+});
+
+test("on a phone the list is under the ribbon", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  // The open card leaves the toolbar no room for it.
+  await expect(timelineButton(page)).toHaveCount(0);
+  await mapButton(page).click();
+  await timelineButton(page).click();
+  const ribbon = (await view(page).locator(".timeline-scroll").boundingBox())!;
+  const list = (await view(page).locator(".timeline-list").boundingBox())!;
+  expect(list.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
+  expect(list.width).toBeGreaterThan(380);
+  // Every one of them can be brought clear of the toolbar.
+  await event(page, "A private recipe").click();
+  const read = view(page).getByRole("button", { name: "Read" });
+  await read.click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Second glass",
+  );
+});
+
+test("500 Events open and stretch without a wait", async ({ page }) => {
+  const concepts = Object.fromEntries(
+    Array.from({ length: 25 }, (_, c) => [
+      `Glasshouse ${c}`,
+      Array.from({ length: 20 }, (_, e) => {
+        const year = 1300 + ((c * 97 + e * 31) % 600);
+        return {
+          name: `Event ${c}.${e} at the glasshouse`,
+          date: e % 4 ? `${year}` : `${year}/${year + 3 + e}`,
+        };
+      }),
+    ]),
+  );
+  const id = await makeJourney(page, concepts, [
+    { name: "All of it", date: "1300/1900" },
+  ]);
+  await page.goto(`/journeys/${id}`);
+  await expect(timelineButton(page)).toBeVisible();
+  /** From a press to the first frame drawn after it, inside the page. */
+  const took = (name: string) =>
+    page.evaluate(async (label) => {
+      const button = [...document.querySelectorAll("button")].find(
+        (b) =>
+          !b.closest("[hidden]") &&
+          (b.getAttribute("aria-label") ?? b.textContent) === label,
+      )!;
+      const start = performance.now();
+      button.click();
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      return performance.now() - start;
+    }, name);
+  const times = [await took("Timeline")];
+  await expect(
+    view(page).getByRole("heading", { name: "500 Events" }),
+  ).toBeVisible();
+  await expect(view(page).locator(".mark")).toHaveCount(500);
+  for (let i = 0; i < 6; i++) times.push(await took("Stretch time"));
+  test.info().annotations.push({
+    type: "milliseconds",
+    description: times.map(Math.round).join(", "),
+  });
+  // Far less on a quiet computer. This leaves room for a busy one, and still fails if it ever draws all it could.
+  for (const time of times) expect(time).toBeLessThan(1500);
+  // Only what is near is drawn, however long the ribbon.
+  expect(await view(page).locator(".event-label").count()).toBeLessThan(250);
+  await event(page, "Event 24.19 at the glasshouse").click();
+  await expect(
+    view(page).locator('.mark[data-tip^="Event 24.19 "]'),
+  ).toBeInViewport();
+});

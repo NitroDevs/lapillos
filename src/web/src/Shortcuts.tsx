@@ -12,6 +12,7 @@ const MAP_KEYS: [keys: string[], what: string][] = [
   [["B"], "Collapse the branch pointed to, or show it again"],
   [["C"], "Show or hide Cross-links"],
   [["A"], "Show or hide how long ago each Concept was explored"],
+  [["T"], "Show the Timeline or the map, once the journey has dates"],
   [["?"], "Show this list"],
 ];
 
@@ -24,6 +25,12 @@ const REPLAY_KEYS: [keys: string[], what: string][] = [
   [["←", "→"], "A step back or on"],
   [["Space"], "Play or pause"],
   [["Esc"], "Stop the Replay"],
+];
+
+const TIMELINE_KEYS: [keys: string[], what: string][] = [
+  [["↑", "↓"], "In the list, choose the Event before or after"],
+  [["Home", "End"], "Choose the first or last Event"],
+  [["Esc"], "Back to the map"],
 ];
 
 /** Lists the map's keyboard shortcuts. */
@@ -49,6 +56,7 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
       </header>
       <Keys caption="On the map" keys={MAP_KEYS} />
       <Keys caption="While reading" keys={READING_KEYS} />
+      <Keys caption="On the Timeline" keys={TIMELINE_KEYS} />
       <Keys caption="During a Replay" keys={REPLAY_KEYS} />
     </dialog>
   );

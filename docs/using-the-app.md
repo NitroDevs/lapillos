@@ -95,6 +95,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
   around it. The button at the end of the toolbar opens the rest of it: Replay, Chat, Build a bridge, Cross-links, Age and
   Compact. It closes with each choice, shows the map if the choice changes it, and has a dot while Age or Compact is on.
+- **Map | Timeline**, first in the toolbar, shows a journey with dates by when it all happened. T does too. See
+  [The Timeline](#the-timeline).
 
 ### A Concept's card
 
@@ -105,8 +107,30 @@ written. What can be done with one Section is in the row below it, and what can 
 card's menu (**…**). **Full height** makes the card as tall as the window, in place of the toolbar, and the browser
 remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one away.
 
-## Installing it on a phone
+### The Timeline
 
+A journey seen by when things happened, for one whose Concepts have dated Events. Only an agent can give it those for now:
+see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too, with the public Events alone.
+
+- **The ribbon** is time, winding down the page. Arrows show which way it runs, as every other row runs from right to left.
+  Each Era has a colour.
+- **A bar** is something that lasted, and **a dot** a day. **A dashed bar** fell somewhere within its length, such as in a
+  year or a decade, or is disputed. **A soft edge** is only about there. **An open dot** lasted, but too briefly to draw
+  at this scale.
+- **Fit** shows all of it, and **+** and **−** stretch and squeeze time. Not every Event has room for a label: stretching
+  time gives more of them one, and pointing at any mark names it.
+- **The list** has every Event by Era, beside the ribbon, or under it on a phone. Choose an Event in either, and the other
+  shows it. The list then says how the date is known: the words cited for it, or that it is its writer's claim. The other
+  Events of the same Concept are marked too.
+- **Read** opens the Event's Concept on the map. **Show on the map** points to it, and opens nothing. **Close up** stretches
+  time until a very short Event has some length.
+- In the list, the up and down arrows choose the Event before or after, and Home and End the first or last. Esc or T goes
+  back to the map, which is as you left it, or at the chosen Event's Concept.
+- **Concepts without dates**, at the end of the list, leads to each explored Concept that has none.
+
+Dates stay in the calendar their Source uses, and years before the common era read as 44 BCE.
+
+## Installing it on a phone
 Lapillos can go on a phone's home screen, with its own icon, and open without the browser's bars:
 
 - **iPhone or iPad:** open it in Safari, choose Share, then **Add to Home Screen**. If it offers Open as Web App, leave
