@@ -74,11 +74,12 @@ public record LooseTopicView(Guid Id, string Name, string? Why, string? Reader, 
 /// While it isn't cemented, how many other Bridges go with it, for the reader to be warned before removing or replacing
 /// it. Empty once it is cemented.
 /// </param>
+/// <param name="ClosingWikipediaLinked">Whether Wikipedia links the closing Hop’s articles, if checked.</param>
 public record BridgeView(
     Guid Id, string FromId, Guid? ReaderId, string? Reader,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach Reach,
     DateTime CreatedAt, bool Cemented, bool Writing, string? ToId = null, string? ToLabel = null, string? Why = null,
-    int? RemovesConcepts = null, int? RemovesBridges = null)
+    int? RemovesConcepts = null, int? RemovesBridges = null, bool? ClosingWikipediaLinked = null)
 {
     /// <param name="index">The map's links, made once for all of its Bridges.</param>
     public static BridgeView Of(KnowledgeJourney journey, Bridge b, RemovalIndex? index = null)
@@ -89,7 +90,7 @@ public record BridgeView(
             : null;
         return new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, cemented, b.IsWriting,
             b.To is { } to ? View.Id(to) : null, journey.ClosingLinkOf(b)?.Label, b.Why, going?.Count,
-            going?.Where(c => c.BridgeId is not null && c.BridgeId != b.Id).Select(c => c.BridgeId).Distinct().Count());
+            going?.Where(c => c.BridgeId is not null && c.BridgeId != b.Id).Select(c => c.BridgeId).Distinct().Count(), b.To is null ? null : b.ClosingWikipediaLinked);
     }
 }
 
@@ -270,6 +271,7 @@ public partial class JourneyWriter
         string input;
         Concept? from;
         List<Concept> numbered;
+        bool useWikipedia;
         int costAt;
         LooseTopic loose;
         List<BridgeAttempt> attempts = [];
@@ -308,6 +310,7 @@ public partial class JourneyWriter
                 return new(null, BridgeRefusal.FromInvalid);
             }
 
+            useWikipedia = journey.UseWikipedia;
             numbered = BridgePlans.Numbered(journey, from, going);
             if (numbered.Count == 0)
             {
@@ -346,7 +349,7 @@ public partial class JourneyWriter
             ? $"Looking for a bridge to {loose.Name} from anywhere on the map"
             : $"Looking for a bridge from {from.Name} to {loose.Name}";
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
-        var plan = new BridgePlan(journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, more, null, null);
+        var plan = new BridgePlan(journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, more, null, null, useWikipedia);
         work.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
         return new(events.Reader);
     }
@@ -366,6 +369,7 @@ public partial class JourneyWriter
         Concept from;
         Concept to;
         List<Concept> numbered;
+        bool useWikipedia;
         List<BridgeAttempt> attempts = [];
         var range = BridgePlans.RangeBetween(bridgeSettings.RangeOf(reach));
         if (range.Most < 2)
@@ -440,6 +444,7 @@ public partial class JourneyWriter
                 _kept.TryRemove(old, out _);
             }
 
+            useWikipedia = journey.UseWikipedia;
             numbered = BridgePlans.Numbered(journey, from, going, to);
             input = BridgePlans.InputBetween(journey, numbered, from, to, why, range, going);
             _bridging[key] = from.Id;
@@ -454,7 +459,7 @@ public partial class JourneyWriter
         string looking = $"Looking for another way from {from.Name} to {to.Name}";
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
         var plan = new BridgePlan(
-            journeyId, personId, key, reach, from.Id, replacingId, reader, input, numbered, range, more, (from, to), why);
+            journeyId, personId, key, reach, from.Id, replacingId, reader, input, numbered, range, more, (from, to), why, useWikipedia);
         work.Run(() => PlanBridgeAsync(plan, attempts, from.Id, events.Writer));
         return new(events.Reader);
     }
@@ -543,6 +548,7 @@ public partial class JourneyWriter
             await transaction.CommitAsync();
             return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId, View.Of(closing))
             {
+                ClosingWikipediaLinked = bridge.ClosingWikipediaLinked,
                 Deleted = [.. going.Select(View.Id)],
                 Returned = [.. going.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)],
             }, null);
@@ -560,7 +566,7 @@ public partial class JourneyWriter
     private sealed record BridgePlan(
         Guid JourneyId, Guid PersonId, Guid Key, BridgeReach Reach, int? FromId, Guid? ReplacingId, string? Reader,
         string Input, List<Concept> Numbered, (int Least, int Most) Range, bool More, (Concept From, Concept To)? Ends,
-        string? Why);
+        string? Why, bool UseWikipedia);
 
     /// <summary>
     /// What goes when the Bridge that ends on this Loose topic is replaced, or why it can't be. Nothing goes when none is
@@ -651,9 +657,15 @@ public partial class JourneyWriter
                 {
                     events.TryWrite(new BridgeStepEvent(
                         plan.Ends is (_, var to) ? $"Joining the bridge to {to.Name}" : $"Joining {named!.Name} to the map", spent));
+                    var hops = planned.Hops;
+                    if (plan.UseWikipedia && wikipedia is not null)
+                    {
+                        bool?[] links = await wikipedia.LinksAsync([planned.From!.Name, .. hops.Select(h => h.Name)], limit.Token);
+                        hops = hops.Select((h, i) => h with { WikipediaLinked = links[i] }).ToList();
+                    }
                     var (bridged, unfit) = plan.Ends is null
-                        ? await SaveBridgeAsync(plan, planned.From!.Id, planned.Hops)
-                        : await SaveBridgeBetweenAsync(plan, planned.Hops);
+                        ? await SaveBridgeAsync(plan, planned.From!.Id, hops)
+                        : await SaveBridgeBetweenAsync(plan, hops);
                     if (bridged is not null || unfit is not { AskAgain: true })
                     {
                         events.TryWrite(bridged is null ? new FailedEvent(unfit!.Why) : bridged);
@@ -1033,6 +1045,7 @@ public partial class JourneyWriter
             .Where(b => EF.Property<Guid>(b, "JourneyId") == journeyId && EF.Property<int?>(b, "ToId") != null
                 && !db.Set<CrossLink>().Any(l => l.From.BridgeId == b.Id && l.To.Id == EF.Property<int?>(b, "ToId")
                     && !db.Set<Concept>().Any(c => c.Parent!.Id == l.From.Id && c.BridgeId == b.Id)))
-            .ExecuteUpdateAsync(b => b.SetProperty(x => EF.Property<int?>(x, "ToId"), (int?)null));
+            .ExecuteUpdateAsync(b => b.SetProperty(x => EF.Property<int?>(x, "ToId"), (int?)null)
+                .SetProperty(x => x.ClosingWikipediaLinked, (bool?)null));
     }
 }

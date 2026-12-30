@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import { ViewportPortal } from "@xyflow/react";
 import {
   curveBetween,
@@ -82,7 +82,7 @@ export function Connections({
   // The Cross-link that closes an open Bridge between two Concepts, from its last stone, is drawn as the Bridge's last
   // Hop, even with Cross-links hidden. Once the Bridge is cemented, it is a Cross-link like any other.
   const closing = useMemo(() => {
-    const out = new Map<string, string>();
+    const out = new Map<string, BridgeView>();
     for (const b of bridges) {
       if (!b.toId || !open.has(b.id)) continue;
       const stones = Object.values(concepts).filter((c) => c.bridgeId === b.id);
@@ -92,7 +92,7 @@ export function Connections({
       const link = crossLinks.find(
         (l) => l.from === last?.id && l.to === b.toId,
       );
-      if (link) out.set(link.id, b.toLabel ?? link.label);
+      if (link) out.set(link.id, b);
     }
     return out;
   }, [bridges, open, concepts, crossLinks]);
@@ -111,7 +111,9 @@ export function Connections({
   };
   const hopCurves = crossLinks.flatMap((link) => {
     const curve = closing.has(link.id) ? curveOf(link) : null;
-    return curve ? [{ link, label: closing.get(link.id)!, curve }] : [];
+    return curve
+      ? [{ link, label: closing.get(link.id)!.toLabel ?? link.label, curve }]
+      : [];
   });
   // Its label goes where along it no stone covers it, as a Cross-link's does.
   const hopSpots = placeLabels(
@@ -119,7 +121,7 @@ export function Connections({
       id: link.id,
       curve,
       near: 0.5,
-      w: (label.length * 6.7 + 24) * scale,
+      w: (label.length * 6.7 + 48) * scale,
       h: 28 * scale,
     })),
     hopCurves.length
@@ -284,6 +286,12 @@ export function Connections({
               }}
             >
               {concept.hopLabel}
+              {onOpenBridge(concept, open) && (
+                <HopMark
+                  linked={concept.wikipediaLinked}
+                  sentence={`${concepts[concept.parentId!].name} ${concept.hopLabel} ${concept.name}`}
+                />
+              )}
             </div>
           );
         })}
@@ -302,6 +310,10 @@ export function Connections({
               }}
             >
               {label}
+              <HopMark
+                linked={closing.get(link.id)?.closingWikipediaLinked}
+                sentence={`${concepts[link.from].name} ${label} ${concepts[link.to].name}`}
+              />
             </div>
           );
         })}
@@ -323,6 +335,76 @@ export function Connections({
           );
         })}
       </ViewportPortal>
+    </>
+  );
+}
+
+function HopMark({
+  linked,
+  sentence,
+}: {
+  linked: boolean | null | undefined;
+  sentence: string;
+}) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const title = linked ? "Linked on Wikipedia" : "From the model, not checked";
+  const detail = linked
+    ? "One Wikipedia article links to the other. The link may be about something else."
+    : linked === false
+      ? "No direct link was found between the Wikipedia articles. The relationship may still be accurate."
+      : "No Wikipedia link check is available for this Hop.";
+  return (
+    <>
+      <button
+        type="button"
+        ref={button}
+        className="hop-mark nodrag nopan"
+        aria-label={`${sentence}. ${title}`}
+        popoverTarget={id}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          {linked ? (
+            <path d="M4 12 12 4M5 4h7v7" />
+          ) : (
+            <circle cx="8" cy="8" r="4" />
+          )}
+        </svg>
+      </button>
+      <span
+        id={id}
+        popover="auto"
+        className="hop-detail nopan"
+        onToggle={(event) => {
+          if (event.newState !== "open" || !button.current) return;
+          const box = event.currentTarget;
+          const at = button.current.getBoundingClientRect();
+          box.style.left = `${Math.max(
+            8,
+            Math.min(
+              innerWidth - box.offsetWidth - 8,
+              at.left + (at.width - box.offsetWidth) / 2,
+            ),
+          )}px`;
+          box.style.top = `${Math.max(
+            8,
+            at.bottom + box.offsetHeight + 16 < innerHeight
+              ? at.bottom + 8
+              : at.top - box.offsetHeight - 8,
+          )}px`;
+        }}
+      >
+        <strong>{title}</strong> {detail}
+      </span>
     </>
   );
 }

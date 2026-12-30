@@ -11,6 +11,65 @@ namespace Lapillos.Tests;
 /// </summary>
 public class WikipediaClientTests
 {
+    [Fact]
+    public async Task One_request_checks_each_Hop_in_either_direction_and_skips_unknown_articles()
+    {
+        var answers = new Answers("""
+            {"query":{"normalized":[{"from":"lava","to":"Lava"}],"pages":[
+              {"pageid":1,"ns":0,"title":"Lava","links":[{"title":"Basalt"},{"title":"Glass"}]},
+              {"pageid":2,"ns":0,"title":"Basalt"},
+              {"pageid":3,"ns":0,"title":"Glass"},
+              {"pageid":4,"ns":0,"title":"Ice"},
+              {"pageid":5,"ns":0,"title":"Mercury","pageprops":{"disambiguation":""}},
+              {"ns":0,"title":"Missing","missing":true},
+              {"pageid":6,"ns":0,"title":"Alias","redirect":true}
+            ]}}
+            """);
+        using var client = Hasty(answers);
+        bool?[] checks = await client.LinksAsync(["Basalt", "lava", "Glass", "Ice", "Mercury", "Missing", "Alias", "Ice"], CancellationToken.None);
+        Assert.Equal(new bool?[] { true, true, false, null, null, null, null }, checks);
+        Assert.Contains("pltitles=", Assert.Single(answers.Asked).Query);
+    }
+
+    [Theory]
+    [InlineData("P(A | B)")]
+    [InlineData("C#")]
+    [InlineData("List<T>")]
+    [InlineData("Array[index]")]
+    [InlineData("{set}")]
+    public async Task An_invalid_article_title_only_skips_its_adjacent_Hops(string name)
+    {
+        var answers = new Answers("""
+            {"query":{"pages":[
+              {"pageid":1,"ns":0,"title":"Lava","links":[{"title":"Basalt"}]},
+              {"pageid":2,"ns":0,"title":"Basalt"},
+              {"pageid":3,"ns":0,"title":"Glass"},
+              {"pageid":4,"ns":0,"title":"Ice"}
+            ]}}
+            """);
+        using var client = Hasty(answers);
+        bool?[] checks = await client.LinksAsync(["Lava", "Basalt", name, "Glass", "Ice"], CancellationToken.None);
+        Assert.Equal(new bool?[] { true, null, null, false }, checks);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Assert.Single(answers.Asked).Query);
+        Assert.Equal("Lava|Basalt|Glass|Ice", query["titles"].ToString());
+        Assert.Equal(query["titles"], query["pltitles"]);
+    }
+
+    [Fact]
+    public async Task Unavailable_Wikipedia_leaves_Hops_unchecked()
+    {
+        using var client = Hasty(new Answers((HttpStatusCode.TooManyRequests, "")));
+        Assert.Null(Assert.Single(await client.LinksAsync(["Lava", "Basalt"], CancellationToken.None)));
+    }
+
+    [Fact]
+    public async Task A_slow_link_check_leaves_the_Bridge_usable()
+    {
+        using var client = Hasty(new Answers("{}") { Lost = 1 });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.Null(Assert.Single(await client.LinksAsync(["Lava", "Basalt"], deadline.Token)));
+    }
+
     private const string Contact = "https://github.com/NitroDevs/lapillos";
 
     private static readonly string Search = """

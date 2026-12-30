@@ -2813,6 +2813,42 @@ figure.picture img {
   transition: opacity 320ms;
   animation: hop-in 500ms 150ms backwards;
 }
+.hop-mark {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  margin: -3px -5px -3px 5px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.hop-mark:hover,
+.hop-mark:focus-visible {
+  background: var(--quiet-hover);
+}
+.hop-detail {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(18rem, 100vw - 40px);
+  padding: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font: normal 14px/1.45 system-ui;
+  white-space: normal;
+  pointer-events: auto;
+}
+.hop-detail strong {
+  display: block;
+}
 /* A cemented Bridge's labels fade as its paths become branches like any other; the stones close up meanwhile. */
 .hop-label[data-gone] {
   opacity: 0;

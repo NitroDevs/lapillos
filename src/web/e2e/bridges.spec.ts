@@ -14,8 +14,12 @@ const panel = (page: Page) =>
 const topics = (page: Page) =>
   panel(page).getByRole("tabpanel", { name: /^Topics/ });
 
-async function startJourney(page: Page, concept: string) {
+async function startJourney(page: Page, concept: string, wikipedia = false) {
   await page.goto("/");
+  if (wikipedia) {
+    await page.locator(".source-picker summary").click();
+    await page.getByLabel(/^Use Wikipedia/).check();
+  }
   await page.getByLabel("What are you curious about?").fill(concept);
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
@@ -37,7 +41,7 @@ async function addLoose(page: Page, name: string) {
 test("a topic is bridged to the map, and goes back to Build a bridge when the Bridge is removed", async ({
   page,
 }) => {
-  await startJourney(page, `Magma ${unique()}`);
+  await startJourney(page, `Magma ${unique()}`, true);
 
   // It opens beside the open card, as the Chat does, on the New topic tab while there are no topics.
   await openPanel(page);
@@ -65,7 +69,23 @@ test("a topic is bridged to the map, and goes back to Build a bridge when the Br
   const end = page.locator(".stone", { hasText: name });
   await expect(end).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
-  await expect(page.locator(".hop-label").first()).toHaveText("leads to");
+  await expect(page.locator(".hop-label").first()).toContainText("leads to");
+  const linked = page
+    .getByRole("button", { name: /Linked on Wikipedia/ })
+    .first();
+  await linked.click();
+  await expect(page.locator(".hop-detail:popover-open")).toContainText(
+    "may be about something else",
+  );
+  await page.keyboard.press("Escape");
+  const unchecked = page
+    .getByRole("button", { name: /From the model, not checked/ })
+    .first();
+  await unchecked.press("Enter");
+  await expect(page.locator(".hop-detail:popover-open")).toContainText(
+    "No direct link",
+  );
+  await page.keyboard.press("Escape");
   const bar = page.getByRole("region", { name: "Bridge", exact: true });
   await expect(bar).toContainText(`to ${name}`);
 
@@ -473,6 +493,13 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
 
   // Deleting the topic it ends on says the Bridge goes too, and it does.
   await explored(first).click();
+  await expect(heading).toHaveText(first);
+  // Escape dismisses the Hop explanation and leaves the reading card in place.
+  const detail = page.locator(".hop-detail:popover-open");
+  await page.locator(".hop-mark").last().press("Enter");
+  await expect(detail).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
   await expect(heading).toHaveText(first);
   await chooseInTopic(card(page), "Delete…");
   const asked = page.getByRole("dialog", {

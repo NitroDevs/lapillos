@@ -414,7 +414,7 @@ public static partial class JourneyImport
         for (int index = 0; index < (file.Bridges?.Count ?? 0); index++)
         {
             var part = file.Bridges![index];
-            if (bridges[part.Id].Made is not { } made || (part.ToId is null && part.Why is null))
+            if (bridges[part.Id].Made is not { } made || (part.ToId is null && part.Why is null && part.ClosingWikipediaLinked is null))
             {
                 continue;
             }
@@ -425,6 +425,7 @@ public static partial class JourneyImport
                 made.Why = part.Why is null ? null : Line(part.Why, MapLimits.Why, "A Bridge's steer", required: true);
                 if (part.ToId is null)
                 {
+                    Require(part.ClosingWikipediaLinked is null, "Only a closing Hop can have a Wikipedia link check.");
                     return;
                 }
 
@@ -433,6 +434,7 @@ public static partial class JourneyImport
                 var stones = journey.StonesOf(made);
                 Require(stones.Count > 0 && stones.TrueForAll(c => c.LooseTopicId is null), problem);
                 made.To = to;
+                made.ClosingWikipediaLinked = part.ClosingWikipediaLinked;
                 Require(journey.ClosingLinkOf(made) is not null, problem);
             });
         }
@@ -834,6 +836,7 @@ public static partial class JourneyImport
             Parent = parent,
             BridgeId = bridge?.Id,
             HopLabel = bridge is null ? null : Line(part.HopLabel ?? "", MapLimits.Label, $"How \"{name}\" is reached", required: true),
+            WikipediaLinked = part.WikipediaLinked,
             LooseTopicId = loose?.Id,
             Origin = part.Origin,
             Side = part.Side,
@@ -900,7 +903,7 @@ public static partial class JourneyImport
         Require(stone == (part.BridgeId is not null) && part.Origin == ConceptOrigin.Loose == (part.LooseTopicId is not null), problem);
         if (part.BridgeId is null)
         {
-            Require(part.HopLabel is null, problem);
+            Require(part.HopLabel is null && part.WikipediaLinked is null, problem);
             return (null, null);
         }
 

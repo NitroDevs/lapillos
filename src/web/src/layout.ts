@@ -29,7 +29,7 @@ export const pick = (id: string, count: number) => Math.floor(hash(id) * count);
 
 /** How much further than `reach` a stone sits, so that a Hop's label fits between it and the stone before, with a margin each side. */
 const hopRoom = (label: string, reach: number) =>
-  Math.max(0, Math.ceil(label.length * 7 + 18 + 2 * 22) - reach);
+  Math.max(0, Math.ceil(label.length * 7 + 42 + 2 * 22) - reach);
 
 /**
  * A two-sided outline laid out with real sizes. Each Concept owns a horizontal band tall enough for

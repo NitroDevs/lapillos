@@ -1054,6 +1054,12 @@ Each Hop's label reads as a sentence from the stone before to the next. The ston
 explored like any Related Topic; exploring one whose name is explored elsewhere by then leads to that Concept. A Loose
 topic stays its maker's, wherever it is.
 
+When Wikipedia is among the journey's Sources, Lapillos looks for a direct link in either direction between the
+two articles for each Hop, including a closing Cross-link. Select the mark beside a Hop's label for its meaning.
+An arrow means one article links to the other. They may link for a different reason than the label gives.
+A hollow circle means there is no link evidence. The explanation distinguishes a missing link from an unavailable
+check. Older Bridges have no check. This adds no Model Call and the Bridge still joins the map if Wikipedia is slow.
+
 On the map, **Build a bridge** in the toolbar opens a panel beside the map, where the Chat goes and in its place, for
 anyone who may add to the journey; it shows how many Loose topics are waiting. It isn't there on public links or in
 Replay, and Escape from within it closes it. Its **Topics** tab lists the Loose topics as ghost stones, each with

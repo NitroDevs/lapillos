@@ -36,6 +36,7 @@ const placeIn = (c: ConceptView) => ({
   mergedNames: c.mergedNames ?? null,
   bridgeId: c.bridgeId ?? null,
   hopLabel: c.hopLabel ?? null,
+  wikipediaLinked: c.wikipediaLinked ?? null,
   looseTopicId: c.looseTopicId ?? null,
   // The earlier of the two, once merged.
   exploredAt: c.exploredAt,

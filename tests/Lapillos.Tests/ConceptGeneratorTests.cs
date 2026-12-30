@@ -798,6 +798,9 @@ public class ConceptGeneratorTests
 
     internal class FakeWikipedia(Passage[]? passages = null) : IWikipedia
     {
+        public Task<bool?[]> LinksAsync(IReadOnlyList<string> names, CancellationToken ct) =>
+            Task.FromResult(new bool?[names.Count - 1]);
+
         public int Asked { get; private set; }
         public string? Question { get; private set; }
         /// <summary>Answers only once given up on, as the real client does.</summary>

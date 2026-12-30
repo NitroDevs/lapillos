@@ -19,6 +19,9 @@ public record WikipediaFinding(IReadOnlyList<Passage> Passages, SourceUse? Failu
 /// <summary>The seam to Wikipedia.</summary>
 public interface IWikipedia
 {
+    /// <summary>One result per adjacent pair, in either direction. Null when either article is unknown.</summary>
+    public Task<bool?[]> LinksAsync(IReadOnlyList<string> names, CancellationToken ct);
+
     /// <summary>
     /// Finds passages about a Concept. The journey's <paramref name="start"/>, where it is another Concept, tells
     /// meanings of one name apart: Mercury reached from Roman religion is the god. Never throws for Wikipedia's
