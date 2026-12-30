@@ -167,23 +167,35 @@ public static class CitationCheck
     /// marks, dashes, spaces and markdown as they copy. It must be whole words and numbers of the Passage's: "safe to drink"
     /// isn't in "unsafe to drink", nor "777 km" in "1777 km".
     /// </summary>
-    public static bool IsIn(string quote, string passage)
+    public static bool IsIn(string quote, string passage) => AreIn(Words(quote), Words(passage));
+
+    /// <summary>As <see cref="IsIn"/>, with both as <see cref="Words"/> gives them, for looking many quotes up in one Passage.</summary>
+    internal static bool AreIn(string wanted, string all)
     {
-        string wanted = Words(quote);
-        string all = Words(passage);
-        return wanted.Length > 0 && wanted.Count(char.IsLetterOrDigit) >= Math.Min(LeastQuote, all.Count(char.IsLetterOrDigit))
-            && IsWholeIn(wanted, all);
+        int letters = wanted.Count(char.IsLetterOrDigit);
+        return wanted.Length > 0 && (letters >= LeastQuote || letters >= all.Count(char.IsLetterOrDigit)) && IsWholeIn(wanted, all);
     }
 
     private static bool IsWholeIn(string wanted, string all)
     {
-        for (int at = all.IndexOf(wanted, StringComparison.Ordinal); at >= 0; at = all.IndexOf(wanted, at + 1, StringComparison.Ordinal))
+        int at = all.IndexOf(wanted, StringComparison.Ordinal);
+        while (at >= 0)
         {
             int end = at + wanted.Length;
-            if ((at == 0 || !IsOneWord(all[at - 1], all[at])) && (end == all.Length || !IsOneWord(all[end - 1], all[end])))
+            bool starts = at == 0 || !IsOneWord(all[at - 1], all[at]);
+            if (starts && (end == all.Length || !IsOneWord(all[end - 1], all[end])))
             {
                 return true;
             }
+
+            // No other place in the same word can start it, and trying each would be slow in a very long one.
+            do
+            {
+                at++;
+            }
+            while (at < all.Length && IsOneWord(all[at - 1], all[at]));
+
+            at = all.IndexOf(wanted, at, StringComparison.Ordinal);
         }
 
         return false;
@@ -209,10 +221,10 @@ public static class CitationCheck
     /// A text's letters, with their marks, and digits, in lower case, with one space for whatever comes between them. What
     /// only says how letters join or where a word may break isn't between them.
     /// </summary>
-    private static string Words(string text)
+    internal static string Words(string text)
     {
         var words = new StringBuilder(text.Length);
-        foreach (char c in text.Normalize(NormalizationForm.FormKC))
+        foreach (char c in Normal(text))
         {
             if (IsInWord(c))
             {
@@ -229,5 +241,19 @@ public static class CitationCheck
         }
 
         return words.ToString().TrimEnd();
+    }
+
+    /// <summary>The text with each character in one form. .NET refuses a text with half a character, or a code that is none, so those are left out.</summary>
+    private static string Normal(string text)
+    {
+        try
+        {
+            return text.Normalize(NormalizationForm.FormKC);
+        }
+        catch (ArgumentException)
+        {
+            return string.Concat(text.Select(c => char.IsSurrogate(c) || c is >= '\ufffe' or (>= '\ufdd0' and <= '\ufdef') ? ' ' : c))
+                .Normalize(NormalizationForm.FormKC);
+        }
     }
 }

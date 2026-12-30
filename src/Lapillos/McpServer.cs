@@ -39,7 +39,7 @@ public static class McpServer
     public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(
         [
             "import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept",
-            "set_visibility", .. AgentAssetTools.WriteTools,
+            "set_visibility", .. AgentAssetTools.WriteTools, .. AgentTimelineTools.WriteTools,
         ], StringComparer.Ordinal);
 
     /// <summary>
@@ -77,7 +77,7 @@ public static class McpServer
                     "Ids of Concepts look like c12. The app checks a journey's shape, not whether what it says is true.";
             })
             .WithHttpTransport(options => options.Stateless = true)
-            .WithTools([typeof(AgentTools), typeof(AgentAssetTools), typeof(AgentSourceTools)], Json)
+            .WithTools([typeof(AgentTools), typeof(AgentAssetTools), typeof(AgentSourceTools), typeof(AgentTimelineTools)], Json)
             .WithRequestFilters(filters =>
             {
                 filters.AddListToolsFilter(next => async (context, ct) =>

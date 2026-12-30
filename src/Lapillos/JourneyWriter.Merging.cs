@@ -229,6 +229,16 @@ public partial class JourneyWriter
             .ExecuteDeleteAsync();
         await pages.Where(p => EF.Property<int>(p, "ConceptId") == from)
             .ExecuteUpdateAsync(set => set.SetProperty(p => EF.Property<int>(p, "ConceptId"), to));
+        // Both may date the same thing. An Event of the one that stays is kept, however the other quotes it.
+        var events = db.Set<DatedEvent>();
+        var there = await events.AsNoTracking().Where(e => EF.Property<int>(e, "ConceptId") == to).ToListAsync();
+        var twiceDated = (await events.AsNoTracking().Where(e => EF.Property<int>(e, "ConceptId") == from).ToListAsync())
+            .Where(e => there.Exists(e.IsSame)).Select(e => e.Id).ToList();
+        await events.Where(e => twiceDated.Contains(e.Id)).ExecuteDeleteAsync();
+        await events.Where(e => EF.Property<int>(e, "ConceptId") == from)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => EF.Property<int>(e, "ConceptId"), to));
+        await db.Set<Era>().Where(e => EF.Property<int?>(e, "ConceptId") == from)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => EF.Property<int?>(e, "ConceptId"), to));
         var links = db.Set<Association>();
         await links.Where(a => EF.Property<int>(a, "ConceptId") == from && links.Any(b => EF.Property<int>(b, "ConceptId") == to && b.AssetId == a.AssetId))
             .ExecuteDeleteAsync();

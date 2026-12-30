@@ -444,6 +444,9 @@ public static partial class JourneyImport
                 new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit"), PersonId = journey.OwnerId }));
         }
 
+        Require(journey.Concepts.Sum(c => c.Events.Count) <= DatedEvent.MostInJourney, $"A journey has at most {DatedEvent.MostInJourney} Events.");
+        ErasFrom(file.Eras ?? [], journey, concepts, problems);
+
         Concept? lastRead = null;
         if (file.Journey.LastReadConceptId is { } id)
         {
@@ -844,6 +847,7 @@ public static partial class JourneyImport
             MergedNames = NamesOf(part.MergedNames, name, "merged", MapLimits.MergedNames, MapLimits.StartName),
         };
         concept.Pages.AddRange(PagesOf(part, name));
+        concept.Events.AddRange(EventsOf(part, name));
         concepts[part.Id] = concept;
         journey.Concepts.Add(concept);
     }
