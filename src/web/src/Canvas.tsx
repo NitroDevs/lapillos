@@ -100,8 +100,14 @@ import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
 import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
-import { Timeline, ViewSwitch, type TimelinePlace } from "./Timeline";
-import { useTimeline } from "./timelines";
+import {
+  EraBar,
+  eraColor,
+  Timeline,
+  ViewSwitch,
+  type TimelinePlace,
+} from "./Timeline";
+import { conceptsByEra, useTimeline, type Era } from "./timelines";
 
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
@@ -197,6 +203,11 @@ const MASTHEAD_ROOM = 320;
 const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
 const REPLAY_ROOM = 56;
+/** What the bar for an Era takes of the map, above the toolbar's room. A long name makes it higher on a phone. */
+const eraRoom = () => {
+  const bar = document.querySelector(".era-bar")?.getBoundingClientRect();
+  return bar ? Math.max(0, innerHeight - margins().bottom - bar.top + 8) : 0;
+};
 
 /** A map narrower than this has no room for a full card with whole stones on both sides of it. */
 const NARROW_MAP = 1240;
@@ -457,7 +468,7 @@ function JourneyMap({
   const [card, setCard] = useState(cardSize);
   const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
-    to: "card" as "card" | "map",
+    to: "card" as "card" | "map" | "era",
     count: 0,
   });
   const [strayed, setStrayed] = useState(false);
@@ -475,6 +486,10 @@ function JourneyMap({
   const [eventId, setEventId] = useState<number | null>(null);
   /** The Concept of the Event chosen since the Timeline was opened, which the map shows afterwards. Until then it stays. */
   const [pickedId, setPickedId] = useState<string | null>(null);
+  /** The Era whose Concepts are lit up on the map. A card or a Replay sets it aside while it shows. */
+  const [eraId, setEraId] = useState<number | null>(null);
+  /** The Era's bar is to have the focus once the map is back, and not a stone. */
+  const toEraBar = useRef(false);
   const timelinePlace = useRef<TimelinePlace>({ stretch: null, year: null });
   /** The Concept pointed to when the reader last left the Timeline. While it still is, the Timeline is as they left it. */
   const leftTimelineAt = useRef<string | null>(null);
@@ -518,6 +533,11 @@ function JourneyMap({
   const hasTimeline = timeline.events.length > 0;
   const inTimeline = timing && hasTimeline;
   const picked = pickedId !== null && concepts[pickedId] ? pickedId : null;
+  const duringEra = useMemo(() => conceptsByEra(timeline), [timeline]);
+  const erasToShow = timeline.eras.filter((e) => duringEra.get(e.id)!.size);
+  // Gone, when an agent has divided the journey's time afresh.
+  const era =
+    (!isOpen && !isReplaying && erasToShow.find((e) => e.id === eraId)) || null;
   // Another device may have moved the reading position away from this bookmarked topic.
   const focusedParent =
     !isOpen && concepts[cursorId]?.status === "Unexplored"
@@ -586,6 +606,23 @@ function JourneyMap({
     [stones, isReplaying, replay.step],
   );
   const frame = useSettling(shownStones);
+  /** The stone that is seen for a Concept: its own, or the one it is collapsed or folded away behind. */
+  const seenAs = (id: string) => {
+    let at = hidden.get(id) ?? id;
+    for (let up; stones.get(at)?.folded && (up = concepts[at].parentId);)
+      at = up;
+    return at;
+  };
+  // The same object each time, or every stone of it would be drawn again.
+  const litColor = useMemo(
+    () => era && eraColor(timeline.eras.indexOf(era)),
+    [era, timeline],
+  );
+  const eraStones = useMemo(
+    () => era && new Set([...duringEra.get(era.id)!].map(seenAs)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [era, duringEra, stones, hidden],
+  );
   /** The Concept the reader is at, or was at that step. */
   const placeId = replay.moment?.placeId ?? activeId;
 
@@ -594,13 +631,16 @@ function JourneyMap({
   // Pointing at a Concept without Cross-links leaves the focus where it was, as there is nothing to show.
   const focusId = isReplaying
     ? null
-    : ([hoverId, atRest ? null : cursorId, openId].find(
+    : // An Era stays lit until the reader points at something.
+      ((era ? [hoverId] : [hoverId, atRest ? null : cursorId, openId]).find(
         (id) => id && showCrossLinks && hasCrossLinks(journey, id),
       ) ?? null);
   const foreground = useMemo(
     () =>
-      focusId ? foregroundOf(journey, focusId, openId, pointedLinkId) : null,
-    [journey, focusId, openId, pointedLinkId],
+      focusId
+        ? foregroundOf(journey, focusId, openId, pointedLinkId)
+        : eraStones && { concepts: eraStones, crossLinks: new Set<string>() },
+    [journey, focusId, openId, pointedLinkId, eraStones],
   );
 
   // ---- Camera -------------------------------------------------------------------------------------
@@ -616,7 +656,8 @@ function JourneyMap({
   }, [fullHeight]);
 
   const moveCamera = useCallback(
-    (to: "card" | "map") => setCameraMove((m) => ({ to, count: m.count + 1 })),
+    (to: "card" | "map" | "era") =>
+      setCameraMove((m) => ({ to, count: m.count + 1 })),
     [],
   );
 
@@ -629,18 +670,23 @@ function JourneyMap({
         ease: glide,
       });
     } else {
-      const b = boundsOf(stones.values());
+      // A small screen shows a part of the map, which had better be the Era's.
+      const those =
+        eraStones && (cameraMove.to === "era" || isSmall())
+          ? [...eraStones].map((id) => stones.get(id)!)
+          : null;
+      const b = boundsOf(those ?? stones.values());
       const { top, bottom } = margins();
-      const below = isReplaying ? REPLAY_ROOM : 0;
+      const below = isReplaying ? REPLAY_ROOM : era ? eraRoom() : 0;
       const height = innerHeight - top - bottom - below - 60;
       const fit = Math.min(
         1,
-        (mapWidth() - 120) / (b.x1 - b.x0),
+        (mapWidth() - (those && isSmall() ? 40 : 120)) / (b.x1 - b.x0),
         height / (b.y1 - b.y0),
       );
       const middle = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
       const view =
-        isSmall() && fit < SMALL_MAP_ZOOM
+        isSmall() && fit < SMALL_MAP_ZOOM && !those
           ? viewportOn(stones.get(placeId)!, SMALL_MAP_ZOOM, below)
           : viewportOn(middle, Math.max(MIN_ZOOM, fit), below);
       void flow.setViewport(view, { duration: still ? 0 : 850, ease: glide });
@@ -652,6 +698,16 @@ function JourneyMap({
 
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
+  const isEraLit = useRef(false);
+  isEraLit.current = !!era;
+  /** Where the camera goes when the room for the map changes: to what the reader was looking at. */
+  const refit = useCallback(
+    () =>
+      moveCamera(
+        latest.current.isOpen ? "card" : isEraLit.current ? "era" : "map",
+      ),
+    [moveCamera],
+  );
   // The open Concept went, deleted or merged away elsewhere: the one that stands in for it may be out of sight.
   const isStandingIn = activeId !== activeAt;
   useEffect(() => {
@@ -668,12 +724,12 @@ function JourneyMap({
     setCard(cardSize());
     if (besidePanel !== hadPanel.current) {
       hadPanel.current = besidePanel;
-      moveCamera(latest.current.isOpen ? "card" : "map");
+      refit();
     }
     return () => {
       aside = 0;
     };
-  }, [besidePanel, moveCamera]);
+  }, [besidePanel, refit]);
   const closeChat = () => {
     setChatting(false);
     focusStone(activeId);
@@ -688,16 +744,18 @@ function JourneyMap({
   useEffect(() => {
     const onResize = () => {
       setCard(cardSize());
-      moveCamera(latest.current.isOpen ? "card" : "map");
+      refit();
     };
     addEventListener("resize", onResize);
     return () => removeEventListener("resize", onResize);
-  }, [moveCamera]);
+  }, [refit]);
 
   const bringIntoView = (s: Stone, highest = 20) => {
     const { x, y, zoom: z } = flow.getViewport();
     const lowest =
-      innerHeight - margins().bottom - (isReplaying ? REPLAY_ROOM : 0);
+      innerHeight -
+      margins().bottom -
+      (isReplaying ? REPLAY_ROOM : era ? eraRoom() : 0);
     const [left, right] = [(s.x - s.w / 2) * z + x, (s.x + s.w / 2) * z + x];
     const [top, bottom] = [(s.y - s.h / 2) * z + y, (s.y + s.h / 2) * z + y];
     const dx =
@@ -877,6 +935,7 @@ function JourneyMap({
     closing: CrossLinkView | null = null,
   ) => {
     setIsOpen(false);
+    setEraId(null);
     setPointedLink(null);
     forgetHover();
     const links = closing ? [closing] : [];
@@ -1080,6 +1139,10 @@ function JourneyMap({
   } | null>(null);
   const barWriting =
     !!barBridge && (writingBridgeId === barBridge.id || !!barBridge.writing);
+  /** Something was asked of it, and its bar says how that goes: this comes before an Era's bar. */
+  const isBridgeAtWork =
+    !!barBridge &&
+    (!!barBusy || barWriting || writeProblem?.bridgeId === barBridge.id);
   const mayWrite =
     !!barBridge &&
     canEdit &&
@@ -1219,10 +1282,34 @@ function JourneyMap({
     leftTimelineAt.current = at ?? cursorId;
     setTiming(false);
     if (at === null) return whenBack(() => focusStone(cursorId));
+    setEraId(null);
     if (at === openId) return whenBack(() => point(at));
     setIsOpen(false);
     setCursor(at);
     setFinding(at);
+  };
+  /** Lights up an Era's Concepts on the map. */
+  const lightEra = ({ id }: Era) => {
+    setEraId(id);
+    setIsOpen(false);
+    setPointedLink(null);
+    forgetHover();
+    moveCamera("era");
+  };
+  /** From the Timeline, which the focus leaves for the Era's bar. */
+  const showEra = (shown: Era) => {
+    leftTimelineAt.current = cursorId;
+    setTiming(false);
+    lightEra(shown);
+    toEraBar.current = true;
+  };
+  const closeEra = () => {
+    setEraId(null);
+    focusStone(cursorId);
+    // The whole map is lit again, and not only what the Concept pointed to is linked to.
+    setAtRest(true);
+    const at = stones.get(cursorId);
+    if (at && !at.folded) bringIntoView(at);
   };
   /** Once the map can take the focus again. */
   const whenBack = (then: () => void) => {
@@ -1378,6 +1465,7 @@ function JourneyMap({
       const selection = getSelection();
       if (isOpen && selection && !selection.isCollapsed)
         return selection.removeAllRanges();
+      if (era) return closeEra();
       if (openId && cursorId !== openId) point(openId);
       else {
         if (!isOpen) setAtRest(true);
@@ -1410,6 +1498,12 @@ function JourneyMap({
   // which would take the focus and then lose it to the page as it hides.
   useEffect(() => {
     if (isOpen || isReplaying || inTimeline) return;
+    if (toEraBar.current) {
+      toEraBar.current = false;
+      // There is none while a Bridge at work has its place.
+      const bar = document.querySelector<HTMLElement>(".era-bar");
+      if (bar) return bar.focus();
+    }
     let wait = 0;
     let tries = 0;
     const focusWhenDrawn = () => {
@@ -1685,6 +1779,7 @@ function JourneyMap({
           showAge: showAge && !isReplaying,
           goal: concept.parentId === null ? goal : null,
           dimmed: !!lit && !lit.has(id),
+          era: eraStones?.has(id) ? litColor : null,
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
           reader: saved.reader ?? null,
@@ -1776,7 +1871,7 @@ function JourneyMap({
             onChange={(e) => {
               setCompact(e.target.checked);
               keepCompact(e.target.checked);
-              if (!isOpen) moveCamera("map");
+              if (!isOpen) refit();
             }}
           />
           Compact
@@ -2306,71 +2401,90 @@ function JourneyMap({
             }
             onRead={(id) => {
               leftTimelineAt.current = id;
+              setEraId(null);
               // A card that was open already doesn't take the focus by itself.
               if (id === openId) whenBack(() => focusStone(id));
               open(id);
             }}
             onShow={showMap}
+            onShowEra={showEra}
           />
         )}
-        {barBridge && !isReplaying && !inTimeline && (
-          <BridgeBar
-            key={barBridge.id}
-            bridge={barBridge}
-            stones={barStones}
-            from={concepts[barBridge.fromId]}
-            to={barBridge.toId ? concepts[barBridge.toId] : undefined}
-            readerId={saved.readerId ?? null}
-            grown={barGrown}
-            canRemove={mayRemove}
-            canAsk={mayRemove && canEdit}
-            working={(!!barBusy && "steps" in barBusy) || barWriting}
-            canWrite={mayWrite}
-            writing={barWriting}
-            onWrite={() => void writeAcross(barBridge)}
-            more={
-              barBusy && "capReached" in barBusy ? barBusy.capReached : null
+        {era && !inTimeline && !isBridgeAtWork && (
+          <EraBar
+            era={era}
+            eras={erasToShow}
+            color={litColor!}
+            concepts={duringEra.get(era.id)!.size}
+            hidden={
+              [...duringEra.get(era.id)!].filter((id) => seenAs(id) !== id)
+                .length
             }
-            onMore={() => {
-              if (barBusy && "capReached" in barBusy)
-                void bridge(
-                  barBusy.ask,
-                  barBusy.reach,
-                  barBusy.from,
-                  barBusy.replacing,
-                  true,
-                );
-            }}
-            onNoMore={() => setBridging(null)}
-            status={
-              writeProblem?.bridgeId === barBridge.id
-                ? writeProblem.message
-                : barWriting
-                  ? "Its topics appear as each is written."
-                  : !barBusy
-                    ? null
-                    : "steps" in barBusy
-                      ? (barBusy.steps.at(-1) ?? "Finding another way…") +
-                        spentSoFar(barBusy.spent)
-                      : "noBridge" in barBusy
-                        ? barBusy.noBridge
-                        : "error" in barBusy
-                          ? barBusy.error
-                          : null
-            }
-            onTryAnother={(reach) => {
-              if (barAsk)
-                void bridge(barAsk, reach, barBridge.fromId, barBridge);
-            }}
-            onRemove={() => void takeAway(barBridge)}
-            onClose={() => {
-              setClosedBarId(barBridge.id);
-              setBarBridgeId(null);
-              setWriteProblem(null);
-              if (barBusy && !("steps" in barBusy)) setBridging(null);
-            }}
+            onEra={lightEra}
+            onClose={closeEra}
           />
         )}
+        {barBridge &&
+          !isReplaying &&
+          !inTimeline &&
+          (!era || isBridgeAtWork) && (
+            <BridgeBar
+              key={barBridge.id}
+              bridge={barBridge}
+              stones={barStones}
+              from={concepts[barBridge.fromId]}
+              to={barBridge.toId ? concepts[barBridge.toId] : undefined}
+              readerId={saved.readerId ?? null}
+              grown={barGrown}
+              canRemove={mayRemove}
+              canAsk={mayRemove && canEdit}
+              working={(!!barBusy && "steps" in barBusy) || barWriting}
+              canWrite={mayWrite}
+              writing={barWriting}
+              onWrite={() => void writeAcross(barBridge)}
+              more={
+                barBusy && "capReached" in barBusy ? barBusy.capReached : null
+              }
+              onMore={() => {
+                if (barBusy && "capReached" in barBusy)
+                  void bridge(
+                    barBusy.ask,
+                    barBusy.reach,
+                    barBusy.from,
+                    barBusy.replacing,
+                    true,
+                  );
+              }}
+              onNoMore={() => setBridging(null)}
+              status={
+                writeProblem?.bridgeId === barBridge.id
+                  ? writeProblem.message
+                  : barWriting
+                    ? "Its topics appear as each is written."
+                    : !barBusy
+                      ? null
+                      : "steps" in barBusy
+                        ? (barBusy.steps.at(-1) ?? "Finding another way…") +
+                          spentSoFar(barBusy.spent)
+                        : "noBridge" in barBusy
+                          ? barBusy.noBridge
+                          : "error" in barBusy
+                            ? barBusy.error
+                            : null
+              }
+              onTryAnother={(reach) => {
+                if (barAsk)
+                  void bridge(barAsk, reach, barBridge.fromId, barBridge);
+              }}
+              onRemove={() => void takeAway(barBridge)}
+              onClose={() => {
+                setClosedBarId(barBridge.id);
+                setBarBridgeId(null);
+                setWriteProblem(null);
+                if (barBusy && !("steps" in barBusy)) setBridging(null);
+              }}
+            />
+          )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
         <nav
           className="toolbar"

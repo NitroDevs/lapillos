@@ -52,6 +52,8 @@ interface Props {
   onRead: (conceptId: string) => void;
   /** Goes to the map with the Concept pointed to, and nothing opened. */
   onShow: (conceptId: string) => void;
+  /** Goes to the map with an Era's Concepts lit up. */
+  onShowEra: (era: Era) => void;
 }
 
 /** What the masthead covers above the ribbon, and the toolbar below it. */
@@ -144,6 +146,76 @@ function WayBack({
   );
 }
 
+/** Which Era the map has lit up, and the ways to the ones before and after it. */
+export function EraBar({
+  era,
+  eras,
+  color,
+  concepts,
+  hidden,
+  onEra,
+  onClose,
+}: {
+  era: Era;
+  /** Those with any Concepts to light up. */
+  eras: Era[];
+  color: CSSProperties;
+  /** How many Concepts it has. */
+  concepts: number;
+  /** How many of them are folded away behind another stone, which is lit up for them. */
+  hidden: number;
+  onEra: (era: Era) => void;
+  onClose: () => void;
+}) {
+  const i = eras.indexOf(era);
+  const step = (to: Era | undefined, way: string, line: string) => (
+    <button
+      className="step"
+      // Kept at the first and the last, where a button that went would take the focus with it.
+      aria-disabled={!to}
+      onClick={() => to && onEra(to)}
+      aria-label={to ? `${way} era: ${to.name}` : `${way} era`}
+      data-tip={to?.name}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d={line} />
+      </svg>
+    </button>
+  );
+  return (
+    <div
+      className="bridge-bar era-bar"
+      style={color}
+      role="region"
+      aria-label={`Era: ${era.name}`}
+      aria-describedby="era-about"
+      tabIndex={-1}
+    >
+      {step(eras[i - 1], "Previous", "M10 3L5 8l5 5")}
+      <p role="status">
+        <strong>{era.name}</strong>
+        <span id="era-about">
+          {era.when.years} ·{" "}
+          {concepts === 1 ? "1 Concept" : `${concepts} Concepts`}
+          {hidden > 0 && `, ${hidden} folded away`}
+        </span>
+      </p>
+      {step(eras[i + 1], "Next", "M6 3l5 5-5 5")}
+      <button
+        className="close"
+        onClick={onClose}
+        aria-label="Stop showing the era"
+        data-tip="Light the whole map again"
+        data-key="Esc"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 3.5l9 9m0-9l-9 9" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 /** A journey's dated Events along a winding ribbon of time, beside a list of every one of them, by Era. */
 export function Timeline({
   timeline,
@@ -155,6 +227,7 @@ export function Timeline({
   wayBack,
   onRead,
   onShow,
+  onShowEra,
 }: Props) {
   const { events, eras } = timeline;
   const scroller = useRef<HTMLDivElement>(null);
@@ -350,6 +423,7 @@ export function Timeline({
             onChoose={onChoose}
             onRead={onRead}
             onShow={onShow}
+            onShowEra={onShowEra}
             onCloseUp={
               chosen && closeUp > perYear * 1.05
                 ? () =>
@@ -400,7 +474,7 @@ export function Timeline({
   );
 }
 
-const eraColor = (i: number) =>
+export const eraColor = (i: number) =>
   ({ "--era": `var(--era-${(i % 8) + 1})` }) as CSSProperties;
 
 type Drawn = ReturnType<typeof drawTimeline<DatedEvent, Era>>;
@@ -647,7 +721,7 @@ function Arrows({
 }
 
 /**
- * Every Event, by Era: the way in for a keyboard and a screen reader. It is one tab stop. Up and Down choose the Event
+ * Every Event, by Era: the way in for a keyboard and a screen reader. The Events are one tab stop. Up and Down choose the Event
  * before or after, and Home and End the first and last.
  */
 function EventList({
@@ -657,8 +731,12 @@ function EventList({
   onChoose,
   onRead,
   onShow,
+  onShowEra,
   onCloseUp,
-}: Pick<Props, "timeline" | "concepts" | "onChoose" | "onRead" | "onShow"> & {
+}: Pick<
+  Props,
+  "timeline" | "concepts" | "onChoose" | "onRead" | "onShow" | "onShowEra"
+> & {
   chosen: DatedEvent | null;
   /** Stretches time until a very short Event has some length, where it has none. */
   onCloseUp: (() => void) | null;
@@ -711,6 +789,16 @@ function EventList({
               {era ? era.name : "Outside the eras"}
               {era && <span>{era.when.years}</span>}
             </h3>
+          )}
+          {era && (
+            <button
+              className="link show-era"
+              onClick={() => onShowEra(era)}
+              aria-label={`Show on the map: ${era.name}`}
+              data-tip="Light up its Concepts on the map"
+            >
+              Show on the map
+            </button>
           )}
           <ul>
             {these.map((event) => (

@@ -78,3 +78,29 @@ export function byEra({ events, eras }: JourneyTimeline): EventGroup[] {
   }
   return groups;
 }
+
+/**
+ * The Concepts with an Event during each Era, by the Era's id: one that starts in it, as `byEra` says, or that was under
+ * way as it began, as a term can be. Two Eras can share a year, whose Events are only the later one's. What fell
+ * somewhere within a decade was not under way all through it.
+ */
+export function conceptsByEra(timeline: JourneyTimeline) {
+  const during = new Map(
+    timeline.eras.map(({ id, when }) => [
+      id,
+      new Set(
+        timeline.events
+          .filter(
+            (e) =>
+              e.when.kind === "stretch" &&
+              e.when.start < when.start &&
+              e.when.end > when.start,
+          )
+          .map((e) => e.conceptId),
+      ),
+    ]),
+  );
+  for (const { era, events } of byEra(timeline))
+    for (const e of events) if (era) during.get(era.id)!.add(e.conceptId);
+  return during;
+}
