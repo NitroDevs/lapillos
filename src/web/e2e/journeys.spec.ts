@@ -497,6 +497,10 @@ test("a question is answered in the text, and its answer becomes a topic", async
     root,
   );
   await expect(card(page).getByRole("status")).toHaveText("Reading");
+  // Its Related Topics come a moment after its text, and are counted below.
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
   const topic = await card(page).getByRole("heading", { level: 1 }).innerText();
 
   // From now on the answer leads to that topic, after a reload too, and never to another.

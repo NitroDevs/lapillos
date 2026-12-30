@@ -22,6 +22,10 @@ async function openBranches(page: Page, branches: number, leaves: number) {
     .fill(`Basalt x${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
+  // Its Related Topics come a moment after its text, and the file is to have them.
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
   const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
   const file = await (
     await page.request.get(`/api/journeys/${id}/export`)
