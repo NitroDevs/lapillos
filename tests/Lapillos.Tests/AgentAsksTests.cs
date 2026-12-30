@@ -14,7 +14,7 @@ using ModelContextProtocol.Protocol;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// Exploring with the Person's own agent (ADR 0041): off unless <c>Mcp:Asks</c>, each Person's
+/// Exploring with the Person's own agent (ADR 0042): off unless <c>Mcp:Asks</c>, each Person's
 /// asks only to their own <c>write</c> tokens, one agent for each, limits on how many and how long, and events of ids only.
 /// </summary>
 public sealed class AgentAsksTests : IAsyncDisposable

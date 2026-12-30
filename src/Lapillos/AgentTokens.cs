@@ -80,7 +80,7 @@ public static class AgentTokenCodes
 /// The settings in the section <c>Mcp</c>, every switch off by default while the server is worked on (ADR 0017):
 /// <c>Mcp:Enabled</c> turns on <c>/mcp</c>, tokens and the read tools, <c>Mcp:Write</c> the tools that write,
 /// <c>Mcp:Sources</c> the tools that search the Sources the app holds (ADR 0019), and <c>Mcp:Asks</c>
-/// lets a Person leave Explore to their own agent (ADR 0041).
+/// lets a Person leave Explore to their own agent (ADR 0042).
 /// </summary>
 public sealed class McpSettings
 {
@@ -99,7 +99,7 @@ public sealed class McpSettings
     public bool Sources { get; init; }
 
     /// <summary>
-    /// Whether a Person can leave Explore to their own agent, and agents hear of it (ADR 0041). Only while
+    /// Whether a Person can leave Explore to their own agent, and agents hear of it (ADR 0042). Only while
     /// <see cref="Write"/> is on, as the agent writes the text.
     /// </summary>
     public bool Asks { get; init; }

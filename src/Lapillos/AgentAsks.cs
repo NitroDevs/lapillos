@@ -9,7 +9,7 @@ namespace Lapillos;
 public enum AskState { Waiting, Taken, Done, Declined, Failed, Cancelled, Expired }
 
 /// <summary>
-/// Something a Person asked their own agent for in the app, instead of the in-app model (ADR 0041). An agent takes it,
+/// Something a Person asked their own agent for in the app, instead of the in-app model (ADR 0042). An agent takes it,
 /// writes with the tools it has, and says how it went.
 /// </summary>
 public class Ask
@@ -114,7 +114,7 @@ public static class AskCodes
 }
 
 /// <summary>
-/// The queue of asks (ADR 0041). Each Person has their own, and nothing here answers for another's. Agents hear of it
+/// The queue of asks (ADR 0042). Each Person has their own, and nothing here answers for another's. Agents hear of it
 /// through <see cref="AgentEvents"/> and <see cref="AgentAskTools"/>. One change is made at a time, so that no two agents
 /// take the same ask: only one server uses the database.
 /// </summary>

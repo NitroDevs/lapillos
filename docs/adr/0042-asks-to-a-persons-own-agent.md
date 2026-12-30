@@ -51,7 +51,7 @@ chat. A click in the app should reach the chat that is open.
 
 ## Consequences
 
-- The database is version 45, with the table `Asks`. Journey files don't have them.
+- The database is version 46, with the table `Asks`. Journey files don't have them.
 - The server still doesn't start without an in-app model, and every other request still goes to it. The issue's later
   steps change that.
 - Only one server uses the database (ADR 0001), so the queue takes one change at a time in memory, and wakes who listens
