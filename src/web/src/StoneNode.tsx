@@ -1032,7 +1032,9 @@ function CardFace({
         <div className="asks read-only" hidden={tab !== "read"}>
           <p>
             {actions.isPublic
-              ? "Shared by its link, to read."
+              ? actions.fromList
+                ? "On the Public list, to read."
+                : "Shared by its link, to read."
               : actions.lockedBy
                 ? `${actions.lockedBy} locked it for editing, so it can’t be added to until it is unlocked.`
                 : "Shared with you to read, so it can’t be added to."}

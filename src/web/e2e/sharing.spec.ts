@@ -309,6 +309,9 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
     concept,
   );
+  await expect(
+    card(theirs).getByText("On the Public list, to read."),
+  ).toBeVisible();
   const back = theirs.getByRole("link", { name: "All public journeys" });
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await theirs.screenshot({ path: test.info().outputPath("from-list.png") });

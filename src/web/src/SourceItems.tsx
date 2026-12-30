@@ -4,6 +4,7 @@ import {
   ConceptError,
   getPlexLibraries,
   getSourceItems,
+  searchSourceItems,
   readPlexAgain,
   type PlexLibraries,
   type SourceItem,
@@ -19,6 +20,9 @@ const READING_EVERY = 2000;
 
 interface StartFromItemProps {
   sourceId: string;
+  searchable: boolean;
+  opening: boolean;
+  startError: string | null;
   /** Starts a journey tied to the item. */
   onExplore: (item: SourceItem) => void;
   onClose: () => void;
@@ -30,6 +34,9 @@ interface StartFromItemProps {
  */
 export function StartFromItem({
   sourceId,
+  searchable,
+  opening,
+  startError,
   onExplore,
   onClose,
 }: StartFromItemProps) {
@@ -41,6 +48,25 @@ export function StartFromItem({
   const [error, setError] = useState<string | null>(null);
   /** For Plex, which libraries were cut short. */
   const [capped, setCapped] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+
+  async function search() {
+    if (searching || opening || !query.trim()) return;
+    setSearching(true);
+    setAttempted(false);
+    setItems(null);
+    setError(null);
+    try {
+      setItems(await searchSourceItems(sourceId, query.trim()));
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setSearching(false);
+    }
+  }
+
   const at = trail.at(-1);
 
   useEffect(() => {
@@ -59,6 +85,7 @@ export function StartFromItem({
   }, [sourceId]);
 
   useEffect(() => {
+    if (searchable) return;
     let current = true;
     setItems(null);
     setError(null);
@@ -69,7 +96,7 @@ export function StartFromItem({
     return () => {
       current = false;
     };
-  }, [sourceId, at?.key]);
+  }, [sourceId, at?.key, searchable]);
 
   const cut =
     at?.kind === "library" && capped.has(at.key.replace(/^section\//, ""));
@@ -88,37 +115,73 @@ export function StartFromItem({
         <h2 id="start-from-title">Start from {words.name}</h2>
         <CloseButton onClose={onClose} />
       </header>
-      <p>
-        Explore one to start a journey from it, written from it first, with
-        topics tied to what is near it.
-      </p>
-      <nav aria-label="Where you are" className="start-from-trail">
-        <button
-          type="button"
-          className="link"
-          aria-current={trail.length === 0 ? "location" : undefined}
-          onClick={() => setTrail([])}
+      {searchable ? (
+        <form
+          className="start-from-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void search();
+          }}
         >
-          {words.subject}
-        </button>
-        {trail.map((item, i) => (
-          <span key={item.key}>
-            {" / "}
+          <label htmlFor="source-search">
+            Find a film, show, person, genre or studio
+          </label>
+          <input
+            id="source-search"
+            type="search"
+            maxLength={200}
+            value={query}
+            disabled={searching || opening}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button
+            className="button inline"
+            disabled={searching || opening || !query.trim()}
+          >
+            {searching ? "Searching…" : "Search"}
+          </button>
+        </form>
+      ) : (
+        <>
+          <p>
+            Explore one to start a journey from it, written from it first, with
+            topics tied to what is near it.
+          </p>
+          <nav aria-label="Where you are" className="start-from-trail">
             <button
               type="button"
               className="link"
-              aria-current={i === trail.length - 1 ? "location" : undefined}
-              onClick={() => setTrail(trail.slice(0, i + 1))}
+              aria-current={trail.length === 0 ? "location" : undefined}
+              onClick={() => setTrail([])}
             >
-              {item.name}
+              {words.subject}
             </button>
-          </span>
-        ))}
-      </nav>
+            {trail.map((item, i) => (
+              <span key={item.key}>
+                {" / "}
+                <button
+                  type="button"
+                  className="link"
+                  aria-current={i === trail.length - 1 ? "location" : undefined}
+                  onClick={() => setTrail(trail.slice(0, i + 1))}
+                >
+                  {item.name}
+                </button>
+              </span>
+            ))}
+          </nav>
+        </>
+      )}
       {cut && <p className="hint">Only the first 20,000 items were read.</p>}
-      {items === null && !error && <p className="hint">Loading…</p>}
+      {!searchable && items === null && !error && (
+        <p className="hint">Loading…</p>
+      )}
       {items && items.length === 0 && (
-        <p className="hint">There is nothing here.</p>
+        <p className="hint">
+          {searchable
+            ? "Nothing found. You can type the name on the New Journey form instead."
+            : "There is nothing here."}
+        </p>
       )}
       {items && items.length > 0 && (
         <ul aria-label={at ? `In ${at.name}` : words.subject}>
@@ -149,7 +212,11 @@ export function StartFromItem({
                   )}
                   <button
                     type="button"
-                    onClick={() => onExplore(item)}
+                    disabled={opening}
+                    onClick={() => {
+                      setAttempted(true);
+                      onExplore(item);
+                    }}
                     aria-label={`Explore ${item.name}`}
                   >
                     Explore
@@ -160,6 +227,7 @@ export function StartFromItem({
           })}
         </ul>
       )}
+      {attempted && startError && <p role="alert">{startError}</p>}
       {error && <p role="alert">{error}</p>}
     </dialog>
   );
