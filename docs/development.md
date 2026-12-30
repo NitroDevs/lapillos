@@ -237,6 +237,8 @@ A file starts with what it is, one `key: value` to a line between two lines of `
 | `picture` | Any number: `file \| title`, a screenshot in `docs/screenshots`, kept as an Asset of the Concept |
 | `page` | Any number: `path \| title`, a document in this repository that questions and Chats there read, up to four |
 | `next` | Any number: `name \| why \| paths`, a Related Topic left to explore, and the documents, with commas between, that it is written from |
+| `event` | Any number: `date \| name`, a feature that arrived, for [the Timeline](using-the-app.md#the-timeline). The date is the day of the release it first came in, such as `2026-12-30`. One from before the first release has the day it was merged |
+| `era` | In the first file, any number, in order: `date \| name`, a stretch of the Timeline by the day it starts. It ends as the next starts, and the last with the newest `event` |
 | `goal`, `loose` | In the first file: the journey's goal, and `name \| why`, a Loose topic waiting in the tray |
 
 Then comes its text, in Markdown, without links or images. Pages lead to the documents as they were at the release the server was
@@ -246,7 +248,8 @@ built as, or to `main`'s when it wasn't built as one, and are read from GitHub w
 **Before each release**, in a pull request of its own or with the last change:
 
 1. Go through what changed since the last tag. Write a file for each new feature, change those whose feature changed, and set
-   their `written` and `model`. Plain words, short, and nothing that the app doesn't do.
+   their `written` and `model`. Plain words, short, and nothing that the app doesn't do. Give each new feature, but not each
+   change to one, an `event` with the day of this release, and correct it if the tag comes on another day.
 2. Take the [screenshots](#screenshots) again when what they show has changed.
 3. Run its tests, `dotnet test --filter ExampleJourneyTests`: they import it, and check that its links, pictures, documents
    and Diagrams are there. The end-to-end test `e2e/example.spec.ts` draws each Diagram. CI runs them all, so one that is broken can't be merged.

@@ -8,6 +8,12 @@ picture: reading.webp | A topic open as a card, with the map around it
 picture: map.webp | A whole map, with the paths between its topics
 page: README.md | README
 loose: Lapilli | Small stones a volcano throws out, and a pleasant tangent
+event: 2026-12-12 | A first map to explore
+event: 2026-12-28 | The example journey
+era: 2026-12-12 | The map takes shape
+era: 2026-12-15 | Online, for invited people
+era: 2026-12-24 | More to keep and to cite
+era: 2026-12-28 | Plans, chats and time
 ---
 Lapillos is for following your curiosity without losing your place. You name something you want to understand, the AI writes about it, and every topic it touches becomes a stone on a map. Step on one, and the map grows from there.
 

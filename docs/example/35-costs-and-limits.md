@@ -8,6 +8,8 @@ model: claude-opus-5-6
 picture: costs.webp | What one journey has cost
 link: depends on the choice of | AI providers
 page: docs/costs-and-limits.md | Costs and limits
+event: 2026-12-13 | Costs are counted
+event: 2026-12-25 | A daily cap
 ---
 Reading, searching, sharing and importing cost nothing. Writing does: exploring a topic, asking, chatting, building a Bridge. With the usual model, exploring a topic costs a cent or two.
 

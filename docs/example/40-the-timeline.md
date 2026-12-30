@@ -9,8 +9,11 @@ also: Eras, Dated events
 picture: timeline.webp | The Timeline of a journey about Magna Carta
 page: docs/using-the-app.md | Using the app
 page: docs/mcp-server.md | Lapillos as an MCP server
+event: 2026-12-30 | The Timeline
 ---
-The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates, and for now only an agent can add them, so this journey has none.
+The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates, and for now only an agent can add them.
+
+**Try it here.** This journey is dated with the days its features arrived, so its Timeline is the story of Lapillos so far.
 
 **The ribbon.** Time winds down the page in long rows, with a colour for each era. A bar is something that lasted, and a dot is a day. Dashes and soft edges mean that the date is only roughly known. **Fit** shows all of it, and **+** and **−** stretch and squeeze time.
 

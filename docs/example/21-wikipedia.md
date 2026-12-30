@@ -6,6 +6,7 @@ summary: Text written from Wikipedia's articles and cited to them, with their pi
 written: 2026-12-29
 model: claude-opus-5-6
 page: docs/sources.md | Sources
+event: 2026-12-12 | Wikipedia as the first Source
 ---
 Tick **Use Wikipedia** when you start a journey. Before each piece of text, Lapillos finds the article that fits best, with the introductions of the next two, and gives the AI passages from them.
 

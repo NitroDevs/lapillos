@@ -9,6 +9,9 @@ also: Loose topics, Build a bridge
 picture: bridge.webp | Build a bridge, with a topic waiting to be joined to the map
 page: docs/using-the-app.md | Using the app
 next: How a Bridge is found | What the AI is asked, how it is checked, and what it may cost | docs/adr/0016-bridges-to-loose-topics.md, docs/adr/0020-bridges-between-two-concepts.md
+event: 2026-12-15 | Bridges to a far topic
+event: 2026-12-19 | Bridges between two topics
+event: 2026-12-30 | Checks on each step of a Bridge
 ---
 Sometimes you know where you want to go, but not how it connects. Put that topic in **Build a bridge**, in the toolbar, where it waits as a Loose topic. It costs nothing until you ask for a way to it.
 

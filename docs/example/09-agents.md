@@ -12,6 +12,7 @@ link: can give dates to | The Timeline
 page: docs/mcp-server.md | Lapillos as an MCP server
 next: Learning a codebase with an agent | A scenario: an agent maps the code, and you explore the map | docs/mcp-server.md, docs/adr/0017-one-journey-schema-for-import-and-an-mcp-server.md
 next: Connecting Claude Code | The settings, the token and a first thing to ask for | docs/mcp-server.md
+event: 2026-12-15 | Agents read and write journeys
 ---
 An agent is a program that works for you, such as Claude Code. Lapillos can let one in through MCP, a common way for agents to use other tools, once whoever runs the server turns that on.
 

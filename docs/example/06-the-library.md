@@ -8,6 +8,7 @@ model: claude-opus-5-6
 also: All journeys
 picture: library.webp | The library, with journeys by subject and age
 page: docs/using-the-app.md | Using the app
+event: 2026-12-12 | A library of journeys
 ---
 Select the name **Lapillos** at the top left of any page to open the library. It holds every journey, sorted by subject and by when you last added to it.
 

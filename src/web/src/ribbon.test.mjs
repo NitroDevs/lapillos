@@ -223,3 +223,11 @@ test("500 Events are laid out quickly, at any stretch", () => {
     assert.ok(took < 1500, `took ${took} ms`);
   }
 });
+
+test("a journey of a few weeks has a day to spare at each end, and a single day some time around it", () => {
+  const days = (first, last) => Math.round((last - first) * 365);
+  const weeks = extentOf([event(1, "2026-12-12"), event(2, "2026-12-30")]);
+  assert.equal(days(weeks.first, weeks.last), 21);
+  const one = extentOf([event(1, "2026-12-12")]);
+  assert.ok(days(one.first, one.last) > 28);
+});

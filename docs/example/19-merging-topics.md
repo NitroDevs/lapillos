@@ -8,6 +8,7 @@ model: claude-opus-5-6
 picture: merge.webp | Merging one topic into another
 link: leaves in place | Assets
 page: docs/adr/0031-merging-two-concepts.md | Merging two topics
+event: 2026-12-25 | Merging topics
 ---
 **Merging.** A map can end up with the same thing twice, under two names. **Merge with another Concept…**, in the menu of a card, brings them together. You choose which name and place to keep. The one you keep takes in the other's text, topics, Cross-links, Assets and chats, and search finds it by either name.
 

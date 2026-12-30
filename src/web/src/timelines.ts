@@ -24,6 +24,20 @@ const read = <T extends { date: string }>(dated: T[]) =>
   });
 const NOTHING: JourneyTimeline = { events: [], eras: [] };
 
+/** What a journey dates, read. When it is all within a year, the short words for a date are the whole of it. */
+export function readTimeline(view: TimelineView): JourneyTimeline {
+  const [events, eras] = [read(view.events), read(view.eras)];
+  const all = [...events, ...eras].map((d) => d.when);
+  const isShort =
+    Math.max(...all.map((w) => w.end)) - Math.min(...all.map((w) => w.start)) <
+    1;
+  const named = <T extends { when: When }>(dated: T[]) =>
+    isShort
+      ? dated.map((d) => ({ ...d, when: { ...d.when, years: d.when.text } }))
+      : dated;
+  return { events: named(events), eras: named(eras) };
+}
+
 /** What a journey dates, looked up as it opens and again whenever `look` is called, as an agent may date it meanwhile. */
 export function useTimeline(journeyId: string, publicToken?: string) {
   const [timeline, setTimeline] = useState(NOTHING);
@@ -38,7 +52,7 @@ export function useTimeline(journeyId: string, publicToken?: string) {
         const text = JSON.stringify(view);
         if (text === last.current) return;
         last.current = text;
-        setTimeline({ events: read(view.events), eras: read(view.eras) });
+        setTimeline(readTimeline(view));
       },
       // The map is whole without it. It is looked for again the next time.
       console.warn,

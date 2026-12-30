@@ -8,6 +8,7 @@ model: claude-opus-5-6
 also: Invites, Passkeys
 picture: people.webp | People, where an admin invites others
 page: docs/sign-in-and-sharing.md | Sign-in and sharing
+event: 2026-12-13 | Invited people and passkeys
 ---
 With sign-in on, only people you invite can use the app. An admin makes a link on the **People** page, and sends it, or has the app email it. The link works once.
 

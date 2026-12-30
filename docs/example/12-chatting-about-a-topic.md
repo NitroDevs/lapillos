@@ -8,6 +8,8 @@ model: claude-opus-5-6
 also: Side chat
 picture: chat.webp | A chat beside the topic it is about
 page: docs/using-the-app.md | Using the app
+event: 2026-12-14 | Chat about a topic
+event: 2026-12-28 | Chat about a whole journey
 ---
 **Chat** on a card opens a conversation about that topic on the right of the map. Nothing you say there joins the text, and only you can see it, even on a shared journey.
 

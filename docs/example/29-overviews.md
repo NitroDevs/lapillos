@@ -7,6 +7,7 @@ written: 2026-12-27
 model: claude-opus-5-6
 picture: overview.webp | The overview of a journey
 page: docs/using-the-app.md | Using the app
+event: 2026-12-24 | An overview of your journeys
 ---
 **Journey overview**, in the Journey menu, is a page about one journey: how it began, how many topics and words it has, its deepest branch, the topics you opened most and those you haven't opened for longest. Pictures show its shape, where your attention went, the days you read it, and what it was written from. Its owner also sees what it cost.
 

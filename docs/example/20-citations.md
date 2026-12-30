@@ -10,6 +10,7 @@ picture: citation.webp | A citation open, with the passage it draws on
 page: docs/using-the-app.md | Using the app
 page: docs/adr/0030-check-citations-after-the-text-is-saved.md | Checking citations
 next: How the AI is kept to its Sources | Why passages are fetched first, and what the writer is told | docs/adr/0003-fetch-sources-before-writing.md, docs/adr/0030-check-citations-after-the-text-is-saved.md
+event: 2026-12-28 | Citations can be checked
 ---
 In a journey with Sources, a small number after a sentence is a citation. Select it to see the part of the passage closest to that sentence, and follow the link to read the original. The **Sources** tab lists them all.
 

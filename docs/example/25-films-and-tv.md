@@ -7,6 +7,8 @@ written: 2026-12-30
 model: claude-opus-5-6
 page: docs/sources.md | Sources
 page: docs/adr/0029-films-and-tv-from-open-data.md | Films and TV
+event: 2026-12-25 | Films and TV
+event: 2026-12-30 | Journeys from a chosen film
 ---
 AI models remember famous films well and the rest badly. This Source looks up the film, show or person first, in open data, so that names and dates come from somewhere you can check.
 
