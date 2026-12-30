@@ -159,12 +159,12 @@ public sealed class AssetBackupTests : IAsyncLifetime
     [Fact]
     public async Task Files_are_kept_and_counted_while_others_go()
     {
-        // As when a backup ends, and the deletes it held back go while a reader adds an image.
+        // As when a backup ends, and the deletes it held back go while a reader adds an image, or one being put back is dropped.
         var store = new AssetStore(Path.Combine(work, "busy"));
         var journey = Guid.CreateVersion7();
         byte[] bytes = new byte[10];
         using var ending = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        await Task.WhenAll(Task.Run(ChangeAsync), Task.Run(ChangeAsync), Task.Run(() =>
+        await Task.WhenAll(Task.Run(ChangeAsync), Task.Run(ChangeAsync), Task.Run(UnpackAndDrop), Task.Run(() =>
         {
             while (!ending.IsCancellationRequested)
             {
@@ -181,6 +181,17 @@ public sealed class AssetBackupTests : IAsyncLifetime
                 await store.SaveAsync(journey, id, bytes, CancellationToken.None);
                 Assert.True(store.Has(journey, id, bytes.Length));
                 store.Delete(journey, id);
+            }
+        }
+
+        void UnpackAndDrop()
+        {
+            while (!ending.IsCancellationRequested)
+            {
+                string folder = Path.Combine(store.Unpacked, journey.ToString("N"));
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(Path.Combine(folder, "file"), bytes);
+                Directory.Delete(store.Unpacked, recursive: true);
             }
         }
     }
