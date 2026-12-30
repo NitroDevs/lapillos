@@ -21,6 +21,10 @@ async function openLongRun(page: Page) {
   await page.getByLabel("What are you curious about?").fill(root);
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
+  // Its Related Topics come a moment after its text, and the file is to have them.
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
   const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
   // Nothing to stack yet.
   await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
