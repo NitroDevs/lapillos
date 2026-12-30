@@ -12,6 +12,34 @@
 // daysAgo sets when the journey was last added to, counted back from when the screenshots are taken. goal starts the
 // journey with that goal, and archived archives it once built.
 
+/** Dates for the Magna Carta journey's Timeline, by Concept, as an agent would give them. They cost nothing. */
+export const dates = {
+  journey: "Magna Carta",
+  events: {
+    "Charter of Liberties": [
+      ["Henry I promises limits on his power", "1100"],
+      ["Langton reminds the nobles of it", "1213"],
+    ],
+    "Magna Carta": [
+      ["Sealed at Runnymede", "1215-06-15"],
+      ["A less radical version", "1216"],
+      ["Reissued for new taxes", "1225"],
+      ["Confirmed as statute law", "1297"],
+    ],
+    "First Barons’ War": [
+      ["First Barons’ War", "1215/1217-09"],
+      ["Louis lands in Kent", "1216-05"],
+      ["King John dies", "1216-10"],
+      ["Battle of Lincoln", "1217-05"],
+    ],
+  },
+  eras: [
+    ["Before the charter", "1100/1215-06"],
+    ["War with the barons", "1215-06/1217-09"],
+    ["Into English law", "1217-09/1297"],
+  ],
+};
+
 /** @type {{ concept: string, wikipedia?: boolean, daysAgo: number, goal?: string, archived?: boolean, steps?: object[] }[]} */
 export const samples = [
   {

@@ -275,9 +275,9 @@ The screenshots are taken from a copy, with the scripted model, so nothing is wr
 so that the newest journey was last added to a minute ago. The copy runs with sign-in on, in Links mode: the script
 takes the setup link from the server's log as Robin, who so owns the samples, then invites Bea and Kai and leaves one
 invite open, shares Coffee with everyone and turns on its public link. That way People, Share and the public page have
-something to show. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
+something to show. Magna Carta is given dates for the Timeline, written by hand in `samples.mjs`. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
 have running. It needs Chromium, installed as for the end-to-end tests, or `SCREENSHOTS_BROWSER` set to a browser that is
-here already, such as `msedge`.
+here already, such as `msedge`. `SCREENSHOTS_API_PORT` moves its server when something else has port 5190.
 
 To try a change to the script without paying for a build, build with the scripted model, which writes the same few
 sentences everywhere, then build again for real once it works:
