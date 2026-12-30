@@ -48,11 +48,12 @@ turned away by Wikidata's name search with "too many requests". So this much is 
   ran out of Lapillos's 3 seconds on all eight sets of items tried, and of the service's own minute on the two given that long. It said once, after both ways a film can be tied to an item, what
   makes something a film, and the service then went through every film it has. Said beside each way, the same query takes under a second for "Dune",
   "Steve McQueen", "Film noir" and "Studio Ghibli".
-- **The largest genres still take too long.** "Drama film" took 9 seconds and "comedy film" nearly 4, and Lapillos waits 3. A search for them says that
-  Wikidata can't be reached, and a text on them is written without the films tied to them.
-- **Descriptions give a film's year, and often not a show's.** Of 13,722 films with a page on some Wikipedia, 97% have it, and all of the 1,725
-  best known. Of 4,434 shows, 20% do, and half of the 159 best known. That was counted for the films of four years and the shows begun in six. So the item is read for the year of many shows, which
-  costs one or two more requests.
+- **The largest genres still take too long.** "Drama film" took 9 to 13 seconds and "comedy film" nearly 4, and Lapillos waits 3. A text on one gets nothing
+  from this Source, or only the genre's own facts when the Concept is tied to it. A search with one among the first four items of
+  the name fails as a whole, with any film of that name, and says that Wikidata can't be reached.
+- **Descriptions give a film's year, and often not a show's.** Of 11,337 films with a page on some Wikipedia, 97% have it, and all of the 689
+  best known. Of 4,406 shows, 20% do, and half of the 156 best known. That was counted for the films of four years and the shows begun in six. So
+  the item is read for the year of many shows, which costs one or two more requests.
 - **Being turned away is read as it was meant to be.** Wikidata answers `429` and says to wait 3 to 7 seconds, which reaches the reader as `sourceBusy`.
 
 Still to be tried, with the steps in [Checking it against the live services](../sources.md#checking-it-against-the-live-services):

@@ -461,7 +461,8 @@ A genre on Wikidata is what its editors tagged, and widely: a well-known film wi
 classic of it. The passages say what Wikidata says, and link to it.
 
 If they have not answered within 5 seconds, the text is written with what had arrived. When Wikidata's query service is
-down, a film or show is still found by its name, and genres and people are not. When TVmaze is down, the facts from
+down, a film or show is still found by its name, and genres and people are not. The same goes for the very largest genres, such
+as drama and comedy, whose films it can't sort in time. When TVmaze is down, the facts from
 Wikidata are given without it.
 
 ### Starting from a film, show or person
@@ -469,6 +470,7 @@ Wikidata are given without it.
 A journey can start from the very film you mean rather than its name, as many share one. A search finds it on Wikidata,
 and shows up to six films, shows, people, genres, movements, series, awards and studios of that name, each with a few
 words that tell it apart, such as "1984 film by David Lynch". Anything that has no film or show tied to it is left out.
+A search for one of the largest genres, such as "Drama", fails, as the query service takes too long over it.
 The app's part of this, a search box on the start page, comes with
 [#189](https://github.com/NitroDevs/lapillos/issues/189); the server's is below.
 
