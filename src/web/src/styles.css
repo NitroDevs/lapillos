@@ -6776,8 +6776,12 @@ i.key-line.tree-cross {
 .canvas[data-timeline] .masthead .whose-journey {
   max-width: none;
 }
-.canvas[data-timeline] .masthead .journey-note {
+/* Whose lock it is stays, with what was asked or went wrong from the Menu, which is here too. */
+.canvas[data-timeline] .masthead .goal-line {
   display: none;
+}
+.canvas[data-timeline] .masthead .journey-note {
+  max-width: none;
 }
 .timeline {
   position: absolute;
@@ -6844,12 +6848,17 @@ i.key-line.tree-cross {
   stroke: var(--ink);
   stroke-width: 2;
 }
-/* Easier to press than what is drawn. */
-.timeline-ground .mark .hit {
+.timeline-ground .reach {
+  cursor: pointer;
   fill: transparent;
-  stroke: none;
 }
 /* Fell somewhere within here, or not everyone agrees that it did. */
+.timeline-ground .mark:is([data-kind="within"], [data-disputed]) circle {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 2.4 2.1;
+}
 .timeline-ground .mark:is([data-kind="within"], [data-disputed]) > path {
   stroke-dasharray: 2 3;
 }
@@ -6859,10 +6868,19 @@ i.key-line.tree-cross {
 .timeline-ground .mark[data-on] {
   stroke-width: 8;
 }
-.timeline-ground .mark:is([data-on], [data-kin]) circle:not(.hit) {
+.timeline-ground .mark:is([data-on], [data-kin]) circle {
   r: 5.5px;
   stroke: #fff;
   fill: var(--ink);
+}
+/* Still dashed, and heavier. */
+.timeline-ground
+  .mark:is([data-on], [data-kin]):is([data-kind="within"], [data-disputed])
+  circle {
+  stroke: var(--ink);
+  fill: #fff;
+  stroke-width: 3.5;
+  stroke-dasharray: 3.4 2.36;
 }
 .timeline-ground :is(.year, .era-name, .event-label, .callout) {
   position: absolute;

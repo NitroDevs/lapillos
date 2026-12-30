@@ -337,6 +337,49 @@ export interface Tick {
   at: Placed | null;
 }
 
+/** How far from a dot a press still means it. */
+const REACH = 11;
+
+/**
+ * Where a press means each dot: around it as far as `REACH`, but no further than halfway to another. They stand closer
+ * together than a finger or a pointer is precise, so whole circles would cover each other's dots.
+ */
+export function reachOf<E extends Dated>(ribbon: Ribbon, marks: Mark<E>[]) {
+  const dots = marks
+    .filter((m) => m.isDot)
+    .map(({ event, middle, aside }) => {
+      const p = spotAt(ribbon, middle);
+      return { event, x: p.x + p.nx * aside, y: p.y + p.ny * aside };
+    });
+  return dots.map(({ event, x, y }) => {
+    let area: Point[] = Array.from({ length: 16 }, (_, i) => ({
+      x: x + REACH * Math.cos((i * Math.PI) / 8),
+      y: y + REACH * Math.sin((i * Math.PI) / 8),
+    }));
+    for (const other of dots) {
+      const [dx, dy] = [other.x - x, other.y - y];
+      const apart = Math.hypot(dx, dy);
+      // Of two in the same place, the one drawn last is on top.
+      if (apart >= REACH * 2 || apart < 0.01) continue;
+      /** How far past halfway to the other dot. */
+      const past = (p: Point) =>
+        ((p.x - x) * dx + (p.y - y) * dy) / apart - apart / 2;
+      area = area.flatMap((p, i) => {
+        const next = area[(i + 1) % area.length];
+        const [a, b] = [past(p), past(next)];
+        const kept = a <= 0 ? [p] : [];
+        if (a <= 0 === b <= 0) return kept;
+        const part = a / (a - b);
+        return [
+          ...kept,
+          { x: p.x + (next.x - p.x) * part, y: p.y + (next.y - p.y) * part },
+        ];
+      });
+    }
+    return { event, x, y, area };
+  });
+}
+
 /** How wide and high some words are when wrapped. */
 export type Measure = (
   words: string,

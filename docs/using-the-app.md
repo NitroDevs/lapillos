@@ -115,9 +115,9 @@ see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too
 
 - **The ribbon** is time, winding down the page. Arrows show which way it runs, as every other row runs from right to left.
   Each Era has a colour.
-- **A bar** is something that lasted, and **a dot** a day. **A dashed bar** fell somewhere within its length, such as in a
-  year or a decade, or is disputed. **A soft edge** is only about there. **An open dot** lasted, but too briefly to draw
-  at this scale.
+- **A bar** is something that lasted, and **a dot** a day. **A dashed bar or dot** fell somewhere within that time,
+  such as in a year or a decade, or is disputed. **A soft edge** is only about there. **An open dot** lasted, but too
+  briefly to draw at this scale.
 - **Fit** shows all of it, and **+** and **−** stretch and squeeze time. Not every Event has room for a label: stretching
   time gives more of them one, and pointing at any mark names it.
 - **The list** has every Event by Era, beside the ribbon, or under it on a phone. Choose an Event in either, and the other

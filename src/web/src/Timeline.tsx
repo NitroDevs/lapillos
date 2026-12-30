@@ -19,6 +19,7 @@ import {
   nearestTo,
   pathAlong,
   pitchFor,
+  reachOf,
   spotAt,
   type Mark,
   type Measure,
@@ -294,7 +295,8 @@ export function Timeline({
   }, [chosenId, drawing === null]);
 
   const chooseOnRibbon = (event: DatedEvent) => {
-    from.current = "ribbon";
+    // Chosen already, nothing changes and nothing follows: the next choice may be the list's.
+    if (event.id !== chosenId) from.current = "ribbon";
     onChoose(event);
   };
   const closeUp =
@@ -418,6 +420,7 @@ const Ground = memo(function Ground({
   onChoose: (event: DatedEvent) => void;
 }) {
   const { width, half } = ribbon;
+  const reach = useMemo(() => reachOf(ribbon, marks), [ribbon, marks]);
   const from = Math.max(0, top);
   const to = Math.min(ribbon.height, Math.max(bottom, 0));
   const range = between(ribbon, from, to);
@@ -488,6 +491,19 @@ const Ground = memo(function Ground({
               />
             ),
         )}
+        {/* Easier to press than what is drawn, and under all of it. */}
+        {reach.map(
+          ({ event, y, area }) =>
+            within(y) && (
+              <polygon
+                key={event.id}
+                className="reach"
+                points={area.map((p) => `${p.x},${p.y}`).join(" ")}
+                data-tip={`${event.name}, ${event.when.text}`}
+                onClick={() => onChoose(event)}
+              />
+            ),
+        )}
         {shown.map((m) => {
           const { event, aside } = m;
           const p = spotAt(ribbon, m.middle);
@@ -529,14 +545,11 @@ const Ground = memo(function Ground({
                 </g>
               ))}
               {m.isDot ? (
-                <>
-                  <circle className="hit" r="11" {...dot} />
-                  <circle
-                    r="3.6"
-                    data-short={event.when.kind === "stretch" || undefined}
-                    {...dot}
-                  />
-                </>
+                <circle
+                  r="3.6"
+                  data-short={event.when.kind === "stretch" || undefined}
+                  {...dot}
+                />
               ) : (
                 <path d={along(m.from + 1, m.to - 1, aside)} />
               )}
@@ -740,8 +753,9 @@ function EventList({
         </details>
       )}
       <p className="hint">
-        A dashed mark fell somewhere within its length. A soft edge is only
-        about there. An open dot is too short to draw at this scale.
+        A dashed mark, a bar or a dot, fell somewhere within its time, or is
+        disputed. A soft edge is only about there. An open dot is too short to
+        draw at this scale.
       </p>
     </div>
   );

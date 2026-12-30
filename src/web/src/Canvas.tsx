@@ -473,6 +473,8 @@ function JourneyMap({
   /** The Timeline is asked for in place of the map, which stays as it is underneath. */
   const [timing, setTiming] = useState(false);
   const [eventId, setEventId] = useState<number | null>(null);
+  /** The Concept of the Event chosen since the Timeline was opened, which the map shows afterwards. Until then it stays. */
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const timelinePlace = useRef<TimelinePlace>({ stretch: null, year: null });
   /** The Concept pointed to when the reader last left the Timeline. While it still is, the Timeline is as they left it. */
   const leftTimelineAt = useRef<string | null>(null);
@@ -515,6 +517,7 @@ function JourneyMap({
   );
   const hasTimeline = timeline.events.length > 0;
   const inTimeline = timing && hasTimeline;
+  const picked = pickedId !== null && concepts[pickedId] ? pickedId : null;
   // Another device may have moved the reading position away from this bookmarked topic.
   const focusedParent =
     !isOpen && concepts[cursorId]?.status === "Unexplored"
@@ -1208,18 +1211,23 @@ function JourneyMap({
           : (timeline.events.find((e) => e.conceptId === cursorId)?.id ?? null),
       );
     }
+    setPickedId(null);
     setTiming(true);
   };
   /** Back to the map as it was, or at the Concept of the Event chosen since. */
-  const showMap = (at = cursorId) => {
-    leftTimelineAt.current = at;
+  const showMap = (at = picked) => {
+    leftTimelineAt.current = at ?? cursorId;
     setTiming(false);
-    if (isOpen && at === activeId) return focusWhenBack();
+    if (at === null) return whenBack(() => focusStone(cursorId));
+    if (at === openId) return whenBack(() => point(at));
     setIsOpen(false);
     setCursor(at);
     setFinding(at);
   };
-  const focusWhenBack = () => requestAnimationFrame(() => focusStone(activeId));
+  /** Once the map can take the focus again. */
+  const whenBack = (then: () => void) => {
+    requestAnimationFrame(then);
+  };
 
   const startReplay = async () => {
     if (await replay.start()) moveCamera("map");
@@ -1783,8 +1791,10 @@ function JourneyMap({
         data-small={card.small || undefined}
         data-timeline={inTimeline || undefined}
         data-narrow={card.narrow || undefined}
-        // Away from the text, the toolbar has the way back to it.
-        data-full={(fullHeight && !card.small && !strayed) || undefined}
+        // Away from the text, the toolbar has the way back to it. The Timeline needs its own.
+        data-full={
+          (fullHeight && !card.small && !strayed && !inTimeline) || undefined
+        }
         style={
           {
             "--zoom": zoom,
@@ -2280,21 +2290,21 @@ function JourneyMap({
             chosenId={eventId}
             onChoose={(event) => {
               setEventId(event?.id ?? null);
-              if (event) setCursor(event.conceptId);
+              setPickedId(event?.conceptId ?? null);
             }}
             place={timelinePlace}
             onMap={() => showMap()}
             wayBack={
               !card.small
                 ? null
-                : isOpen && cursorId === activeId
+                : isOpen && (picked === null ? !strayed : picked === activeId)
                   ? "Back to the text"
                   : "Map"
             }
             onRead={(id) => {
               leftTimelineAt.current = id;
               // A card that was open already doesn't take the focus by itself.
-              if (isOpen && id === activeId) focusWhenBack();
+              if (id === openId) whenBack(() => focusStone(id));
               open(id);
             }}
             onShow={showMap}

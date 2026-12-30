@@ -10,6 +10,7 @@ import {
   nearestTo,
   pathAlong,
   pitchFor,
+  reachOf,
   ribbonOf,
   spotAt,
 } from "./ribbon.ts";
@@ -103,6 +104,53 @@ test("no label covers the ribbon, another label or a year", () => {
         for (const b of boxes.slice(i + 1)) assert.ok(apart(a, b));
       }
     }
+});
+
+test("a press means the nearest dot, however close they stand", () => {
+  // Every second year, a few pixels apart in two lanes, as many of a crowded journey are.
+  const close = Array.from({ length: 60 }, (_, i) =>
+    event(i, `${1700 + i * 2}-03-04`),
+  );
+  const { ribbon, marks } = drawTimeline(close, [], 2.6, 390, 176, measure);
+  const areas = reachOf(ribbon, marks);
+  assert.equal(areas.length, 60);
+  const has = ({ area }, p) =>
+    area.every((a, i) => {
+      const b = area[(i + 1) % area.length];
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > -1e-6;
+    });
+  for (const dot of areas)
+    for (let turn = 0; turn < 6; turn += 0.7)
+      for (const away of [0, 3, 6, 10]) {
+        const p = {
+          x: dot.x + Math.cos(turn) * away,
+          y: dot.y + Math.sin(turn) * away,
+        };
+        const far = (d) => Math.hypot(d.x - p.x, d.y - p.y);
+        const least = Math.min(...areas.map(far));
+        const found = areas.filter((a) => has(a, p));
+        assert.ok(found.length > 0);
+        for (const a of found) assert.ok(far(a) < least + 1e-6);
+      }
+});
+
+test("a dot on its own is easy to press, and one under another keeps its place", () => {
+  const { ribbon, marks } = drawTimeline(
+    [event(1, "1700-01-01"), event(2, "1800-01-01")],
+    [],
+    8,
+    1100,
+    204,
+    measure,
+  );
+  const [one] = reachOf(ribbon, marks);
+  for (const p of one.area)
+    assert.ok(Math.abs(Math.hypot(p.x - one.x, p.y - one.y) - 11) < 1e-6);
+  const same = reachOf(ribbon, [marks[0], { ...marks[0] }]);
+  assert.deepEqual(
+    same.map((s) => s.area.length),
+    [16, 16],
+  );
 });
 
 test("every Event has a mark on the ribbon, however many overlap", () => {

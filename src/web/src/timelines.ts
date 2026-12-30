@@ -4,8 +4,8 @@ import {
   type DatedEventView,
   type EraView,
   type TimelineView,
-} from "./ai";
-import { whenOf, type When } from "./eventDate";
+} from "./ai.ts";
+import { whenOf, type When } from "./eventDate.ts";
 
 export type DatedEvent = DatedEventView & { when: When };
 export type Era = EraView & { when: When };
@@ -61,13 +61,17 @@ export interface EventGroup {
   events: DatedEvent[];
 }
 
-/** The Events by the Era each starts in, both in the order of time. Where two share a year, the later has begun. */
+/** Whether something that starts then does so in the Era. An Era's last day is part of it. */
+const isDuring = (start: number, { when }: Era) =>
+  when.start <= start &&
+  (start < when.end || (when.endsOnDay && start === when.end));
+
+/** The Events by the Era each starts in, both in the order of time. Where two share a year or a day, the later has begun. */
 export function byEra({ events, eras }: JourneyTimeline): EventGroup[] {
   const groups: EventGroup[] = [];
   for (const event of events) {
     const { start } = event.when;
-    const era =
-      eras.findLast((e) => e.when.start <= start && start < e.when.end) ?? null;
+    const era = eras.findLast((e) => isDuring(start, e)) ?? null;
     const group = groups.at(-1);
     if (group && group.era === era) group.events.push(event);
     else groups.push({ era, events: [event] });

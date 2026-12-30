@@ -29,6 +29,8 @@ async function makeJourney(
   page: Page,
   concepts: Record<string, Dated[]>,
   eras: { name: string; date: string }[] = [],
+  /** Those that grew from another of them, and not from the start. */
+  parents: Record<string, string> = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -44,14 +46,16 @@ async function makeJourney(
   const start = file.concepts.find((c: any) => c.parentId === null);
   const topic = file.concepts.find((c: any) => c.status === "Unexplored");
   const writtenAt = start.exploredAt;
+  const names = Object.keys(concepts);
+  const idOf = (name: string) => `made-${names.indexOf(name)}`;
   file.concepts = [
     start,
     { ...topic, name: "A topic to explore" },
     ...Object.entries(concepts).map(([name, events], i) => ({
       ...start,
-      id: `c9${i}`,
+      id: idOf(name),
       name,
-      parentId: start.id,
+      parentId: parents[name] ? idOf(parents[name]) : start.id,
       side: i % 2 ? 1 : -1,
       origin: topic.origin,
       why: topic.why,
@@ -243,6 +247,175 @@ test("time stretches, and a very short Event has a close-up", async ({
   expect(await ribbon.evaluate((r) => r.scrollTop)).toBeLessThan(down + 300);
   await fit.click();
   await expect.poll(height).toBe(whole);
+});
+
+test("the Timeline has its toolbar beside a card of full height", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await card(page).getByRole("button", { name: "Full height" }).click();
+  await expect(page.locator(".canvas")).toHaveAttribute("data-full", "true");
+  await page.keyboard.press("t");
+  await expect(mapButton(page)).toBeVisible();
+  await expect(view(page).getByRole("button", { name: "Fit" })).toBeVisible();
+  await mapButton(page).click();
+  await expect(card(page)).toBeVisible();
+  await expect(page.locator(".canvas")).toHaveAttribute("data-full", "true");
+});
+
+test("looking at the Timeline and back leaves the map alone", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  // Pointing to the next stone, with the text still open.
+  await page.keyboard.press("ArrowRight");
+  const next = page.locator("button.pebble:focus");
+  await expect(next).toHaveCount(1);
+  const name = await next.innerText();
+  await page.keyboard.press("t");
+  await expect(view(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveCount(0);
+  await expect(card(page)).toBeVisible();
+  await expect(next).toHaveText(name, { useInnerText: true });
+
+  // A map moved until the stone pointed to is out of sight stays there.
+  await page.keyboard.press("f");
+  await expect(card(page)).toHaveCount(0);
+  await page.mouse.move(640, 640);
+  await page.mouse.down();
+  await page.mouse.move(640, 40, { steps: 5 });
+  await page.mouse.move(640, 0, { steps: 2 });
+  await page.mouse.up();
+  const place = () =>
+    page
+      .locator(".react-flow__viewport")
+      .evaluate((v) => (v as HTMLElement).style.transform);
+  const moved = await place();
+  await page.keyboard.press("t");
+  await expect(view(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await place()).toBe(moved);
+});
+
+test("only the last Event chosen unfolds its branch", async ({ page }) => {
+  const id = await makeJourney(
+    page,
+    {
+      "One branch": [],
+      "Other branch": [],
+      "One leaf": [{ name: "A first thing", date: "1300" }],
+      "Other leaf": [{ name: "A second thing", date: "1400" }],
+    },
+    [],
+    { "One leaf": "One branch", "Other leaf": "Other branch" },
+  );
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press("f");
+  for (const branch of ["One branch", "Other branch"]) {
+    await stone(page, branch).focus();
+    await page.keyboard.press("b");
+  }
+  await expect(stone(page, "One leaf")).toHaveCount(0);
+  await expect(stone(page, "Other leaf")).toHaveCount(0);
+  await page.keyboard.press("t");
+  await event(page, "A first thing").click();
+  await event(page, "A second thing").click();
+  await page.keyboard.press("Escape");
+  await expect(stone(page, "Other leaf")).toBeFocused();
+  await expect(stone(page, "One leaf")).toHaveCount(0);
+});
+
+test("a journey's lock shows on the Timeline too, and lets go there", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  const locked = await page.request.put(`/api/journeys/${id}/lock`);
+  expect(locked.ok(), await locked.text()).toBe(true);
+  await page.goto(`/journeys/${id}`);
+  await timelineButton(page).click();
+  const note = page.locator(".lock-note");
+  await expect(note).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("locked.png") });
+  // What goes wrong is said here.
+  await page.route("**/lock", (route) => route.abort());
+  await note.getByRole("button", { name: "Unlock" }).click();
+  await expect(note.getByRole("alert")).toBeVisible();
+  await page.unroute("**/lock");
+  await note.getByRole("button", { name: "Unlock" }).click();
+  await expect(note).toHaveCount(0);
+});
+
+test("a press finds the dot under it among many, and the list still leads", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, {
+    Crowd: Array.from({ length: 40 }, (_, i) => ({
+      name: `Day ${i} of many`,
+      date: `${1500 + i * 2}-03-04`,
+    })),
+    "Far away": [
+      { name: "Long before", date: "1000" },
+      { name: "Not agreed", date: "1200-05-06?" },
+      { name: "Agreed", date: "1300-05-06" },
+      { name: "Long after", date: "2000-01-01" },
+    ],
+  });
+  await page.goto(`/journeys/${id}`);
+  await timelineButton(page).click();
+  await expect(view(page).locator(".mark")).toHaveCount(44);
+  // What a press or a tooltip would find, at each dot and a little to every side of it.
+  const wrong = await view(page)
+    .locator(".mark")
+    .evaluateAll((marks) =>
+      marks.flatMap((mark) => {
+        const box = mark.querySelector("circle")!.getBoundingClientRect();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const { tip } = (mark as HTMLElement).dataset;
+        return [
+          [0, 0],
+          [2.5, 0],
+          [-2.5, 0],
+          [0, 2.5],
+          [0, -2.5],
+        ].flatMap(([dx, dy]) => {
+          const on = document
+            .elementFromPoint(x + dx, y + dy)
+            ?.closest<HTMLElement>("[data-tip]")?.dataset.tip;
+          return on === tip ? [] : [`${tip}: ${on}`];
+        });
+      }),
+    );
+  expect(wrong).toEqual([]);
+
+  // A year, or a day not everyone agrees on, doesn't look like a day that is known.
+  const dashes = (name: string) =>
+    view(page)
+      .locator(`.mark[data-tip^="${name}"] circle`)
+      .evaluate((c) => getComputedStyle(c).strokeDasharray);
+  expect(await dashes("Long before")).not.toBe("none");
+  expect(await dashes("Not agreed")).not.toBe("none");
+  expect(await dashes("Agreed")).toBe("none");
+  await page.screenshot({ path: test.info().outputPath("dots.png") });
+
+  // Pressing what is chosen already changes nothing, and the ribbon still follows the list.
+  const dot = view(page).locator('.mark[data-tip^="Day 7 "] circle');
+  await dot.click();
+  await expect(event(page, "Day 7 ")).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath("chosen.png") });
+  await dot.click();
+  for (let i = 0; i < 5; i++)
+    await view(page).getByRole("button", { name: "Stretch time" }).click();
+  await event(page, "Long after").click();
+  await expect(
+    view(page).locator('.mark[data-tip^="Long after"]'),
+  ).toBeInViewport();
 });
 
 test("a journey without dates has no Timeline", async ({ page }) => {

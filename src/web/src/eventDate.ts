@@ -6,6 +6,8 @@ export interface When {
   start: number;
   /** Just after the last of it. */
   end: number;
+  /** Its last day is known, and starts at `end` rather than being over by then. */
+  endsOnDay: boolean;
   /** An exact day, something that lasted, or something that fell somewhere between start and end. */
   kind: "day" | "stretch" | "within";
   /** Which of its ends are only "about". How far that reaches isn't said, so it is drawn as a soft edge. */
@@ -134,6 +136,7 @@ export function whenOf(date: string, now = yearNow()): When | null {
     return {
       start: from.start,
       end: from.end,
+      endsOnDay: false,
       kind: from.isDay ? "day" : "within",
       about: { start: from.about, end: from.about },
       isDisputed: from.disputed,
@@ -146,6 +149,7 @@ export function whenOf(date: string, now = yearNow()): When | null {
     return {
       start: from.start,
       end: Math.max(from.end, now),
+      endsOnDay: false,
       kind: "stretch",
       about: { start: from.about, end: false },
       isDisputed: from.disputed,
@@ -160,6 +164,7 @@ export function whenOf(date: string, now = yearNow()): When | null {
     start: from.start,
     // Its last day ends it. A last month or year is part of it.
     end: Math.max(to.isDay ? to.start : to.end, from.start),
+    endsOnDay: to.isDay,
     kind: "stretch",
     about: { start: from.about, end: to.about },
     isDisputed: from.disputed || to.disputed,
