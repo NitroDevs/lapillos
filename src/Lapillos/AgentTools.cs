@@ -52,7 +52,7 @@ public static class AgentTools
         [Description("Only journeys of this Subject, such as Physics.")] Subject? subject = null,
         [Description("The archived journeys instead of the rest.")] bool archived = false,
         [Description("How many to skip, to read on.")] int skip = 0,
-        [Description("How many to give, at most 50.")] int take = JourneyLibrary.MaxTake,
+        [Description("How many to give, at most 60.")] int take = JourneyLibrary.MaxTake,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);

@@ -182,6 +182,18 @@ Events around it. The prototype, with what it showed, is on the branch `worktree
    an outside agent dates copies of the Presidency and Colonies through it, as a migration never changes once on `main`.
    Its answers are compared with the prototype's 104 hand-made Events. Done when all 47 terms have the right dates, each
    of the Colonies' has a match or a reason, and both journeys come through export and import the same.
+   **Tried** (29 December 2026). An agent that saw only the journeys and the tools gave the Presidency 199 Events and the
+   Colonies 85, with no call refused, and both came through export and import the same. Of the 104, 93 had the same dates at the
+   same Concept, setting `~` and `?` aside. The rest:
+   - Taylor's, Lincoln's and Theodore Roosevelt's terms had years where the 104 have days, as only the Presidents beside them
+     give the days. No term had a wrong date.
+   - Four Colonies Events that lasted were given their start alone: Plymouth, New Hampshire under Massachusetts, New Sweden and
+     Dutch rule in Delaware. So was the Stamp Act Congress, whose last day the text doesn't give.
+   - The Virginia Company's charter was passed over, and two that sum up the whole journey, on overview Concepts, were left out.
+
+   The tools' descriptions now say to look at other Concepts for a date, and to give what lasted as a stretch. No agent has tried
+   the new wording. Nothing about what is stored had to change. With 199 Events rather than 52, the view must cope with far more
+   than the prototype drew.
 2. **The view**, in a second one. Done when a journey of 500 Events opens and stretches without a visible wait, and
    keyboard, screen reader, phone and public link are tried.
 3. **Later**, none of which changes what is stored:

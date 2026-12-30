@@ -8,15 +8,16 @@ public record AgentEventPart(
     [property: Description("What happened: one line of at most 60 characters.")] string Name,
     [property: Description(AgentEventPart.Dates)] string Date,
     [property: Description("public, or personal, which keeps it off a public link. Required.")]
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
     [property: Description(
-        "Words that say so, copied from one Passage the Concept's text cites now: 8 letters to 300 characters. Leave it out when no " +
-        "Passage says so: the Event then shows as your claim.")] string? Quote = null)
+        "Words that give its date, or part of it, such as one end of a stretch, copied from one Passage the Concept's text cites now: " +
+        "8 letters to 300 characters. Leave it out when no Passage there does: the Event then shows as your claim.")] string? Quote = null)
 {
     internal const string Dates =
         "A day 1841-03-04, a month 1841-03, a year 1841, a decade 163X or a century 17XX, each with ~ after it for about or ? for " +
-        "disputed. A stretch is 1789/1801, or 1789/.. when it still goes on. A year before the common era is negative, with 0000 " +
-        "for 1 BCE. Give only what the Source says, in its calendar.";
+        "disputed. What lasted, such as a term, a war or a colony, is a stretch when both ends are known: 1789/1801, or 1789/.. when " +
+        "it still goes on. Its ends may be of different kinds, as in 1865?/1877-03. A year before the common era is negative, with " +
+        "0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
 }
 
 /// <summary>One Concept's Events, whole, as an agent gives them.</summary>

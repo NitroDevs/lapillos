@@ -32,8 +32,8 @@ public static class AgentTimelineTools
         "Dates Concepts of a journey, and divides its time into Eras. For each Concept given, its events replace every Event " +
         "agents gave it for this Person that this token can see, so give them all. eras replaces all the journey's Eras. What " +
         "is left out stays as it was, so date a large journey a few Concepts at a time. All of a call is saved, or none, with " +
-        "every problem and where it is. Read the Concept first with read_concept, and give each Event at the one Concept that " +
-        "describes it, with a quote from a Passage where one says so. Personal text is made public only for the journey's " +
+        "every problem and where it is. Read the Concept first with read_concept, and give the few Events a reader would want on a " +
+        "timeline, each once, at the Concept that tells most about it, with a quote where a Passage there dates it. Personal text is made public only for the journey's " +
         "owner, through a token that includes personal text. Eras always show on a public link.")]
     public static async Task<CallToolResult> SetTimeline(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceAccess access,
@@ -41,7 +41,7 @@ public static class AgentTimelineTools
         [Description("The model you are, as your client reports it.")] string model,
         [Description("The Concepts to date, each with its whole list of Events. No Concept's change when left out.")]
         IReadOnlyList<AgentConceptEvents>? concepts = null,
-        [Description("The journey's Eras, whole: at most 8, none overlapping. They stay as they are when left out.")]
+        [Description("The journey's Eras, whole: at most 8, none overlapping, with gaps if need be. An Event may fall outside them or run across two. They stay as they are when left out.")]
         IReadOnlyList<AgentEraPart>? eras = null,
         CancellationToken ct = default)
     {
