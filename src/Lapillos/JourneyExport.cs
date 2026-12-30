@@ -509,9 +509,9 @@ public sealed record JourneyExport(
                 !personalText || c.Pages.Count == 0 ? null
                     : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))],
                 c.MergedNames.Count == 0 ? null : c.MergedNames,
-                Timelines.Shown(c.Events, c.Sections, personalText) is not { Count: > 0 } events ? null
+                Timelines.Shown(c.Events, new(c.Sections), personalText ? Timelines.Reader.OfAll : Timelines.Reader.OfPublic) is not { Count: > 0 } events ? null
                     : [.. events.Select(e => new EventPart(
-                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Quote, Writer(e.Event.Agent), e.Event.Model))]))],
+                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))]))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],

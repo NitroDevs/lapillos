@@ -19,8 +19,9 @@ President has a term, and a colony a founding, a charter and a revolt.
   so writing a Concept afresh, bringing a Version back or merging can't leave a broken link. When the quote is no longer
   there, the Event stays and shows as its writer's claim. A quote found means the words are cited, not that they are true.
 - **An Event is public or personal, and its quote is held to the Passage's own visibility.** Where personal text is kept back,
-  an Event whose quote is only in such text is left out, and a quote found nowhere isn't given, as it may have been
-  personal.
+  an Event whose quote is only in such text is left out, and so is one whose quote is found nowhere, as it may have been in
+  such text before that was written again. A public Event can so leave a public link when its text is written afresh, until
+  it is dated again. Showing it without its quote would have let a rewrite publish what a personal Passage said.
 - **An agent gives whole lists.** `set_timeline` replaces a Concept's list, or the Eras, so a call can be repeated and a
   correction needs no ids. It replaces only what its Person's agents gave and its token can see. All of a call is saved or
   none, and every problem is answered with where it is.

@@ -103,6 +103,16 @@ public sealed class CitationCheckTests : IAsyncDisposable
     public void A_quote_must_be_whole_words_where_the_script_shows_them(string quote, string passage, bool found) =>
         Assert.Equal(found, CitationCheck.IsIn(quote, passage));
 
+    [Theory]
+    [InlineData("fought on April 19", "The battle\ufffe was fought on April 19.", true)]
+    [InlineData("fought \ud800 on April 19", "It was fought on April 19.", true)]
+    [InlineData("fought on May 19", "It\ufdd0 was fought on April 19.\uffff", false)]
+    // The words begin inside a longer word first, and then stand alone.
+    [InlineData("aaaaaaaa b", "aaaaaaaaaaaa b and aaaaaaaa b", true)]
+    [InlineData("aaaaaaaa b", "aaaaaaaaaaaa b and aaaaaaaa bc", false)]
+    public void Any_text_can_be_looked_in_even_with_characters_that_are_none(string quote, string passage, bool found) =>
+        Assert.Equal(found, CitationCheck.IsIn(quote, passage));
+
     [Fact]
     public void A_Passage_shorter_than_a_quote_can_be_quoted_whole()
     {

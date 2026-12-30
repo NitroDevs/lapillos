@@ -51,7 +51,12 @@ public sealed partial record EventDate
     /// Whether another that starts later starts before this one is over. The two may share the date one ends on and the other
     /// starts on, as 1789/1801 and 1801/1809 do.
     /// </summary>
-    public bool Overlaps(EventDate later) => IsStretch ? later.start.Last < end.First : later.start.Last <= end.Last;
+    /// <remarks>A date that isn't a stretch, such as 17XX, takes all of its days, so it starts on the first of them.</remarks>
+    public bool Overlaps(EventDate later)
+    {
+        int starts = later.IsStretch ? later.start.Last : later.start.First;
+        return (start, end) == (later.start, later.end) || (IsStretch ? starts < end.First : starts <= end.Last);
+    }
 
     /// <summary>The date the text gives, or nothing when it gives none, or one that can't be.</summary>
     public static EventDate? From(string? text)

@@ -41,7 +41,7 @@ public partial class JourneyWriter
             var giving = new TimelineGiving(journey, rights, mayRead, agent, model, DateTime.UtcNow);
             for (int i = 0; i < ids.Count; i++)
             {
-                giving.Date($"$.concepts[{i}]", journey.Concepts.Find(c => c.Id == ids[i]), concepts![i]?.Events ?? [], texts.GetValueOrDefault(ids[i]) ?? []);
+                giving.Date($"$.concepts[{i}]", journey.Concepts.Find(c => c.Id == ids[i]), concepts![i]?.Events, new(texts.GetValueOrDefault(ids[i]) ?? []));
             }
 
             if (eras is not null)
@@ -72,16 +72,17 @@ public partial class JourneyWriter
         private AgentChange? refused;
         private bool changed;
 
+        private readonly Timelines.Reader reader = Timelines.Reader.Agent(rights.IncludesPersonal, mayRead, rights.PersonId, journey);
+
         private bool IsOwner => journey.OwnerId == rights.PersonId;
 
         /// <summary>
-        /// Whether an agent gave it for this Person. One from a file says no more for whom, so it is the owner's, who
-        /// imported it: nobody could correct it otherwise.
+        /// Whether an agent gave it for this Person. One from a file says no more for whom, and maybe no agent, so it is the
+        /// owner's, who imported it: nobody could correct it otherwise.
         /// </summary>
-        private bool IsTheirs(string? agentName, Guid? readerId) =>
-            agentName is not null && (readerId == rights.PersonId || (readerId is null && IsOwner));
+        private bool IsTheirs(Guid? readerId) => readerId == rights.PersonId || (readerId is null && IsOwner);
 
-        public void Date(string path, Concept? concept, IReadOnlyList<AgentEventPart> given, List<Section> text)
+        public void Date(string path, Concept? concept, IReadOnlyList<AgentEventPart>? given, Timelines.CitedText text)
         {
             if (concept is null)
             {
@@ -95,16 +96,26 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (given.Count > DatedEvent.MostGiven)
+            // A word misspelt mustn't take them all away.
+            if (given is null)
             {
-                problems.Add(new($"{path}.events", $"\"{concept.Name}\" is given more than {DatedEvent.MostGiven} Events. Keep those that matter most."));
+                problems.Add(new($"{path}.events", $"Give the Events of \"{concept.Name}\", or an empty list to take them away."));
                 return;
             }
 
             // What the token can't see isn't the agent's to take away unknowing.
-            var before = Timelines.Shown(concept.Events, text, rights.IncludesPersonal, mayRead).Select(e => e.Event)
-                .Where(e => IsTheirs(e.AgentName, e.AgentReaderId)).ToList();
+            var seen = Timelines.Shown(concept.Events, text, reader).Select(e => e.Event).ToList();
+            var before = seen.Where(e => IsTheirs(e.AgentReaderId)).ToList();
+            // Merging Concepts, or a file, can leave more than are given at once, which must be able to be corrected.
+            int most = Math.Max(DatedEvent.MostGiven, before.Count);
+            if (given.Count > most)
+            {
+                problems.Add(new($"{path}.events", $"\"{concept.Name}\" is given more than {most} Events. Keep those that matter most."));
+                return;
+            }
+
             var after = concept.Events.Except(before).ToList();
+            var taken = seen.Except(before).ToList();
             for (int i = 0; i < given.Count; i++)
             {
                 if (Read($"{path}.events[{i}]", given[i], concept, text) is not { } made)
@@ -112,7 +123,8 @@ public partial class JourneyWriter
                     continue;
                 }
 
-                if (after.Exists(made.IsSame))
+                // Only among those it can see: a refusal would tell of one that is hidden.
+                if (taken.Exists(made.IsSame))
                 {
                     problems.Add(new($"{path}.events[{i}]", $"\"{concept.Name}\" has the Event \"{made.Name}\" at {made.Date} already, twice in this list or from someone else."));
                     continue;
@@ -120,13 +132,16 @@ public partial class JourneyWriter
 
                 var old = before.Find(made.IsSame);
                 if (made.Visibility == Visibility.Public
-                    && (old?.Visibility == Visibility.Personal || (made.Quote is { } quote && Timelines.Cited(quote, text, personal: false) is null)))
+                    && (old?.Visibility == Visibility.Personal || (made.Quote is { } quote && text.Find(quote, Timelines.Reader.OfPublic) is null)))
                 {
                     Refuse(rights.MayNotPublish(journey));
                 }
 
                 // One given again as it was stays the one it was.
-                after.Add(old is not null && old.Name == made.Name && old.Quote == made.Quote && old.Visibility == made.Visibility ? old : made);
+                var kept = old is not null && old.Name == made.Name && old.Quote == made.Quote && old.Visibility == made.Visibility ? old : made;
+                after.RemoveAll(e => made.IsSame(e) && IsLeftBehind(e, text));
+                after.Add(kept);
+                taken.Add(kept);
             }
 
             if (after.Count != concept.Events.Count || after.Except(concept.Events).Any())
@@ -137,11 +152,21 @@ public partial class JourneyWriter
             }
         }
 
-        private DatedEvent? Read(string path, AgentEventPart? part, Concept concept, List<Section> text)
+        /// <summary>Whether it is this Person's public Event with a quote that nothing cites, so giving it again takes its place.</summary>
+        private bool IsLeftBehind(DatedEvent e, Timelines.CitedText text) =>
+            e is { Visibility: Visibility.Public, Quote: { } quote } && IsTheirs(e.AgentReaderId) && text.Find(quote, Timelines.Reader.OfAll) is null;
+
+        private DatedEvent? Read(string path, AgentEventPart? part, Concept concept, Timelines.CitedText text)
         {
             if (part?.Visibility is not { } visibility)
             {
                 problems.Add(new($"{path}.visibility", $"An Event of \"{concept.Name}\" says nothing of its visibility. Give public or personal."));
+                return null;
+            }
+
+            if (visibility == Visibility.Personal && !rights.IncludesPersonal)
+            {
+                problems.Add(new($"{path}.visibility", "This token doesn't include personal text, so it could never see or correct a personal Event. Give a public one, or none."));
                 return null;
             }
 
@@ -150,7 +175,7 @@ public partial class JourneyWriter
             try
             {
                 var made = JourneyImport.EventFrom(part.Name?.Trim(), part.Date?.Trim(), quote, visibility, agent, model, now);
-                if (quote is not null && Timelines.Cited(quote, text, rights.IncludesPersonal, mayRead) is null)
+                if (quote is not null && text.Find(quote, reader) is null)
                 {
                     problems.Add(new($"{path}.quote",
                         $"This isn't in any Passage that the text of \"{concept.Name}\" cites now and this token may read. Copy it from one, or leave it out."));
@@ -200,7 +225,7 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (!IsOwner && !journey.Eras.TrueForAll(e => IsTheirs(e.AgentName, e.AgentReaderId)))
+            if (!IsOwner && !journey.Eras.TrueForAll(e => IsTheirs(e.AgentReaderId)))
             {
                 refused ??= AgentChange.ErasOfOthers;
             }

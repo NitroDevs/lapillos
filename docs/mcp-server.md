@@ -218,18 +218,21 @@ the journey.
   give the day the next began.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
-  `eras` all of the journey's. An empty list takes them away. What is left out of the call stays, so a long journey can be
+  `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
 - **All of a call is saved, or none.** It is refused with 400 `journeyInvalid` and every problem's path.
 - **A quote** gives the date, or part of it, copied from one Passage the Concept's text cites now, at least 8 letters and at most 300 characters. Case,
   spaces and punctuation needn't match. One that isn't there, or that the token may not read, is refused: correct it, or leave
-  it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null.
+  it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null, and only
+  a token that includes personal text still sees the Event: the journey's owner's, or that of the Person it was given for.
 - **Each Event gives `visibility`.** Making public a personal Event, or one whose quote is in personal text, needs a token that
   includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`). A public link and a token without
-  personal text leave out personal Events, and those whose quote is only in personal text. Eras are always public.
+  personal text leave out personal Events, and those whose quote is only in personal text or cited nowhere. Such a token
+  can't give a personal Event. Eras are always public. This guards against slips, not against an agent that gives the same
+  thing as a new Event, as `add_section` does for text.
 - **On a shared journey** an agent leaves other People's Events as they are, and only the owner's replaces Eras that another
   Person's agent gave (403 `ownerOnly`). What came in an imported file is the owner's to replace.
-- **Limits:** 20 Events a Concept in one call, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
+- **Limits:** 20 Events a Concept in one call, or as many as it has when merging or a file left more, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
   next starts on, and there may be gaps between them.
 
 ### Citing pages on the web

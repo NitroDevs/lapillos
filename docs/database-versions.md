@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **41**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **42**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 41, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 42, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps

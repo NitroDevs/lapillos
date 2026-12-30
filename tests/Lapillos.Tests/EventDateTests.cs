@@ -65,6 +65,13 @@ public sealed class EventDateTests
     [InlineData("17XX", "175X", true)]
     [InlineData("1801", "1801", true)]
     [InlineData("1789-04-30/1801-03-04", "1801-03-03/..", true)]
+    // One that isn't a stretch takes all its days, from the first.
+    [InlineData("1700/1710", "17XX", true)]
+    [InlineData("1861-01/1861-06", "1861", true)]
+    [InlineData("1789/1801", "1801", false)]
+    [InlineData("17XX/17XX", "17XX/17XX", true)]
+    [InlineData("1801/1801", "1801/1801", true)]
+    [InlineData("1991/..", "1991/..", true)]
     public void Eras_may_share_only_the_date_one_ends_on_and_the_next_starts_on(string first, string second, bool overlap) =>
         Assert.Equal(overlap, EventDate.From(first)!.Overlaps(EventDate.From(second)!));
 }

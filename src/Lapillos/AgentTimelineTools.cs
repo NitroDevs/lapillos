@@ -15,7 +15,7 @@ public static class AgentTimelineTools
     [Description(
         "What a journey dates, in the order of time: the Events of its Concepts, each with its quote and the Passage it was " +
         "found in, and the journey's Eras. An Event with no citation is its writer's claim: its quote is no longer in what " +
-        "the Concept cites, or it never had one. Personal Events, and those quoting personal text, only through a token that includes personal text.")]
+        "the Concept cites, or it never had one. Only a token that includes personal text sees personal Events, those quoting personal text, and those whose quote is cited no more.")]
     public static async Task<CallToolResult> GetTimeline(
         IHttpContextAccessor accessor, SourceAccess access,
         [Description("The journey's id, a GUID.")] Guid journeyId,
@@ -83,7 +83,8 @@ public static class AgentTimelineTools
     {
         var db = AgentTools.Db(http);
         return await Timelines.FindAsync(
-            db, db.Journeys.ReadableBy(me.Person.Id).Where(j => j.Id == journeyId), me.IncludesPersonal, MayRead(access, me), ct, only) is { } timeline
+            db, db.Journeys.ReadableBy(me.Person.Id).Where(j => j.Id == journeyId),
+            j => Timelines.Reader.Agent(me.IncludesPersonal, MayRead(access, me), me.Person.Id, j), ct, only) is { } timeline
             ? AgentTools.Answer(timeline, JourneyEndpoints.Json)
             : AgentTools.NotFound();
     }

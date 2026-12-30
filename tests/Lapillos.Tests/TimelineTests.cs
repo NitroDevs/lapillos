@@ -193,16 +193,102 @@ public sealed class TimelineTests : IAsyncDisposable
         // The plain token gives the whole list it knows of, and the rest stays.
         await SetAsync(plain, id, [Of(root, new { name = "Concord", date = "1775-04-19", visibility = "public" })]);
         Assert.Equal(["Concord", "The march home", "A family secret"], Names(await TimelineAsync(full, id)));
-        Assert.Equal(["$.concepts[0].events[0]"], Problems(await plain.CallToolAsync("set_timeline", Args(new { journeyId = id, model = "m", concepts = new[] { Of(root, new { name = "A family secret", date = "1777", visibility = "public" }) } }))).Select(p => p.Path));
+        // Guessing one that is hidden is answered as any other, and the hidden one stays.
+        object guess = new { name = "A family secret", date = "1777", visibility = "public" };
+        await SetAsync(plain, id, [Of(root, guess)]);
+        Assert.Equal(["The march home", "A family secret", "A family secret"], Names(await TimelineAsync(full, id)));
+        await SetAsync(plain, id, [Of(root, new { name = "Concord", date = "1775-04-19", visibility = "public" })]);
+        // Nor does it give what it could never see again.
+        Assert.Equal(["$.concepts[0].events[0].visibility"], Problems(await plain.CallToolAsync("set_timeline", Args(new { journeyId = id, model = "m", concepts = new[] { Of(root, secret) } }))).Select(p => p.Path));
 
-        // Once nothing cites the words, they may have been personal, so only their Event is told.
+        // Once nothing cites the words, they may have been personal, so writing the text again doesn't publish their Event.
         await WithDbAsync(app, db => db.Set<Passage>().ExecuteUpdateAsync(set => set.SetProperty(p => p.Text, "Nothing of the kind.")));
         open = await GetJsonAsync(app.Client, link);
-        Assert.Equal(["Concord", "The march home"], Names(open));
-        Assert.DoesNotContain("marched home", open.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(["Concord"], Names(open));
+        Assert.Equal(["Concord"], Names(await TimelineAsync(plain, id)));
+        Assert.DoesNotContain("The march home", await app.Client.GetStringAsync($"/api/journeys/{id}/export?personalText=false"), StringComparison.Ordinal);
         var kept = (await TimelineAsync(full, id)).GetProperty("events")[1];
         Assert.Equal(("marched home in the spring of 1776", JsonValueKind.Null), (Str(kept, "quote"), kept.GetProperty("citation").ValueKind));
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/public/{new string('x', 22)}/timeline")).StatusCode);
+
+        // Dated again, it takes the place of the one left behind.
+        await SetAsync(plain, id, [Of(root, new { name = "The march home", date = "1776~", visibility = "public" })]);
+        Assert.Equal(["The march home", "A family secret"], Names(await TimelineAsync(full, id)));
+        Assert.Equal(["The march home"], Names(await GetJsonAsync(app.Client, link)));
+    }
+
+    [Fact]
+    public async Task A_quote_no_longer_cited_is_only_for_the_owners_agent_and_whom_it_was_given_for()
+    {
+        var (app, owner, id, root) = await RevolutionAsync();
+        await ShareAsync(app.Client, id, "edit");
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var hers = await ConnectAsync(app, await TokenAsync(bea, "write", includesPersonal: true));
+        await SetAsync(owner, id, [Of(root, Lexington())]);
+        await SetAsync(hers, id, [Of(root, new { name = "First shots", date = "1775-04-19", visibility = "public", quote = "battle of Lexington was fought" })]);
+
+        await WithDbAsync(app, db => db.Set<Passage>().ExecuteUpdateAsync(set => set.SetProperty(p => p.Text, "Nothing of the kind.")));
+
+        Assert.Equal(["Lexington", "First shots"], Names(await TimelineAsync(owner, id)));
+        Assert.Equal(["First shots"], Names(await TimelineAsync(hers, id)));
+        // In the app whoever reads a journey reads all of it.
+        Assert.Equal(["Lexington", "First shots"], Names(await GetJsonAsync(bea, $"/api/journeys/{id}/timeline")));
+    }
+
+    [Fact]
+    public async Task A_Concept_given_without_its_Events_keeps_them_and_one_that_has_more_than_are_given_at_once_can_be_corrected()
+    {
+        var (_, mcp, id, root) = await RevolutionAsync();
+        await SetAsync(mcp, id, [Of(root, Lexington())]);
+        foreach (object wrong in new object[] { new { conceptId = root, event_ = 1 }, new { conceptId = root, events = (object?)null } })
+        {
+            Assert.Equal(["$.concepts[0].events"], Problems(await mcp.CallToolAsync("set_timeline", Args(new { journeyId = id, model = "m", concepts = new[] { wrong } }))).Select(p => p.Path));
+        }
+
+        Assert.Equal(["Lexington"], Names(await TimelineAsync(mcp, id)));
+
+        // As a file made by hand may be: 25 Events, with no agent named.
+        var file = JsonNode.Parse(Text(await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))))!;
+        file["concepts"]![0]!["events"] = new JsonArray([.. Enumerable.Range(0, 25).Select(i => (JsonNode)new JsonObject
+        {
+            ["name"] = $"Event {i:00}",
+            ["date"] = "1777",
+            ["visibility"] = "public",
+            ["writtenAt"] = "2026-12-29T00:00:00Z",
+        })]);
+        var copy = Json(await mcp.CallToolAsync("import_journey", Args(new { journey = file })));
+        string copyId = Str(copy, "id")!, start = Str(copy, "rootId")!;
+        static object[] Given(int count) => [.. Enumerable.Range(0, count).Select(i => (object)new { name = $"Event {i:00}", date = i == 0 ? "1776" : "1777", visibility = "public" })];
+        await SetAsync(mcp, copyId, [Of(start, Given(25))]);
+        Assert.Equal("1776", Str((await TimelineAsync(mcp, copyId)).GetProperty("events")[0], "date"));
+        Assert.Equal(["$.concepts[0].events"], Problems(await mcp.CallToolAsync("set_timeline", Args(new { journeyId = copyId, model = "m", concepts = new[] { Of(start, Given(26)) } }))).Select(p => p.Path));
+        await SetAsync(mcp, copyId, [Of(start)]);
+        Assert.Empty(Names(await TimelineAsync(mcp, copyId)));
+    }
+
+    [Fact]
+    public async Task Many_quotes_in_long_Passages_and_odd_characters_still_answer_at_once()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        await SetAsync(mcp, id, [Of(root, Lexington())]);
+        string link = await PublicAsync(app, id);
+        await WithDbAsync(app, async db =>
+        {
+            var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Events)
+                .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Passages).AsSplitQuery().SingleAsync();
+            var concept = journey.Concepts[0];
+            concept.Events.AddRange(Enumerable.Range(0, 499).Select(i => new DatedEvent($"Event {i}", "1777", DateTime.UtcNow) { Quote = $"never said in any Passage {i}" }));
+            await db.SaveChangesAsync();
+            string words = string.Concat(Enumerable.Repeat("Some words of a long Passage. ", 660));
+            await db.Set<Passage>().ExecuteUpdateAsync(set => set.SetProperty(p => p.Text, p => words + "\ufffe" + p.Text));
+        });
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(["Lexington"], Names(await GetJsonAsync(app.Client, link)));
+        Assert.Equal(500, Names(await GetJsonAsync(app.Client, $"/api/journeys/{id}/timeline")).Count());
+        // Far more than it takes, and far less than making each Passage ready again for each quote did.
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        Assert.Contains("fought on April 19, 1775", await app.Client.GetStringAsync($"/api/journeys/{id}/export"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -274,6 +360,11 @@ public sealed class TimelineTests : IAsyncDisposable
         var wrong = JsonNode.Parse(file)!;
         wrong["concepts"]![0]!["events"]![1]!["date"] = "1777-02-30";
         Assert.Equal("$.concepts[0].events[1].date", Assert.Throws<ImportException>(() => Build(wrong)).Path);
+        // A vague one sorted between two that overlap doesn't hide it.
+        wrong = JsonNode.Parse(file)!;
+        wrong["eras"] = new JsonArray([.. new[] { "1720/1730", "1700/1750", "17XX/1710" }.Select(date =>
+            (JsonNode)new JsonObject { ["name"] = date, ["date"] = date, ["writtenAt"] = "2026-12-29T00:00:00Z" })]);
+        Assert.Contains("$.eras[0].date", Assert.Throws<ImportException>(() => Build(wrong)).Problems.Select(p => p.Path));
         wrong = JsonNode.Parse(file)!;
         wrong["eras"]!.AsArray().Add(new JsonObject { ["name"] = "Another", ["date"] = "1780/..", ["writtenAt"] = "2026-12-29T00:00:00Z" });
         Assert.Equal("$.eras[1].date", Assert.Throws<ImportException>(() => Build(wrong)).Path);

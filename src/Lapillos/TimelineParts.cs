@@ -55,14 +55,21 @@ public static partial class JourneyImport
     internal static Era EraFrom(string? name, string? date, Concept? concept, AgentWriter? agent, string? model, DateTime writtenAt) =>
         new(TimelineName(name, "An Era"), TimelineDate(date).Text, writtenAt) { Concept = concept, Agent = agent, Model = model };
 
-    /// <summary>Finds each Era that starts before the one before it is over.</summary>
+    /// <summary>Finds each Era that starts before an earlier one is over.</summary>
     /// <param name="eras">Those that could be read, each with its place in the list.</param>
     internal static IEnumerable<ProblemAt> OverlapsOf(IEnumerable<(int Index, Era Era)> eras)
     {
         var ordered = eras.Select(e => (e.Index, e.Era.Name, Date: EventDate.From(e.Era.Date)!)).OrderBy(e => e.Date.Order).ToList();
-        return ordered.Zip(ordered.Skip(1)).Where(pair => pair.First.Date.Overlaps(pair.Second.Date))
-            .Select(pair => new ProblemAt($"$.eras[{pair.Second.Index}].date",
-                $"The Era \"{pair.Second.Name}\" starts before \"{pair.First.Name}\" is over. No two Eras overlap, though one may end on the date the next starts on."));
+        for (int i = 1; i < ordered.Count; i++)
+        {
+            var later = ordered[i];
+            // Not only the one just before it: a vague date can sort between two that overlap.
+            if (ordered.Take(i).Where(e => e.Date.Overlaps(later.Date)).Select(e => e.Name).FirstOrDefault() is { } earlier)
+            {
+                yield return new($"$.eras[{later.Index}].date",
+                    $"The Era \"{later.Name}\" starts before \"{earlier}\" is over. No two Eras overlap, though one may end on the date the next starts on.");
+            }
+        }
     }
 
     private static string TimelineName(string? name, string what)
