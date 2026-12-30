@@ -172,10 +172,10 @@ public class PlexTests
         Assert.Null(await source.ItemAsync("item/301", CancellationToken.None));
         Assert.Empty(await source.ChildrenAsync("section/3", CancellationToken.None));
 
-        var matched = source.Match("item/201", ["The Mamas and the Papas", "Bob Dylan"]);
+        var matched = await source.MatchAsync("item/201", ["The Mamas and the Papas", "Bob Dylan"], CancellationToken.None);
         Assert.Equal("item/202", Assert.Single(matched).Value.Key);
-        Assert.Equal(["The Mamas & the Papas"], source.Neighbours("item/201").Select(n => n.Name));
-        Assert.Equal(["The Maltese Falcon"], source.Neighbours("item/101").Select(n => n.Name));
+        Assert.Equal(["The Mamas & the Papas"], (await source.NeighboursAsync("item/201", CancellationToken.None)).Select(n => n.Name));
+        Assert.Equal(["The Maltese Falcon"], (await source.NeighboursAsync("item/101", CancellationToken.None)).Select(n => n.Name));
     }
 
     [Fact]

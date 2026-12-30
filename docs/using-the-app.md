@@ -987,7 +987,9 @@ journey doesn't stop it. The differences:
 
 - **The reader names it**, starting from the topic's name, and picks its Sources, starting from the first journey's that
   they may use, and its goal, empty to start with. The Source item the topic, or the nearest topic above it, is tied to
-  carries over while its Source is among those picked, and that Source then comes first.
+  carries over while its Source is among those picked, and that Source then comes first. A film, show or person from
+  [Films and TV](sources.md#starting-from-a-film-show-or-person) carries over only from the topic tied to it, not to a topic
+  below, and its article's title is then the name to start from.
 - **Each start makes a new journey**, as each may have its own goal.
 - **Knows where it came from**, off by default: on, the Start is written knowing the topic's name and summary, and the
   first journey's goal when the reader owns it, so that it says how they connect and leaves out what the reader has
@@ -1010,8 +1012,8 @@ started here" straight away.
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/concepts/{conceptId}/journey` | What the New journey form starts with: `name` (the topic's), `sources` (the journey's Sources the reader may use, in its order) and `item` (`sourceId`, `itemKey` and `name` of the item that carries over, or null). Reading the journey is enough. 404 `topicGone` when the topic isn't on the map |
-| `POST /api/journeys/{id}/concepts/{conceptId}/journey` | Starts a journey from the topic, from `{name, sources, goal, knowsWhereItCameFrom}`, all optional: `name` is the topic's when empty, and `sources` the journey's that the reader may use when left out. Answers `{link}`, the link the first journey now shows, with the new journey's id in `journey` and its Start in `journeyConcept`; the Start is written in the background. Reading the journey is enough. 400 `goalInvalid` or `startNameInvalid`, 404 `topicGone`, 429 over the writing limit. Counts once against it, for the Start |
+| `GET /api/journeys/{id}/concepts/{conceptId}/journey` | What the New journey form starts with: `name` (the topic's, or the title of the film, show or person it is tied to), `sources` (the journey's Sources the reader may use, in its order) and `item` (`sourceId`, `itemKey` and `name` of the item that carries over, or null). Reading the journey is enough. 404 `topicGone` when the topic isn't on the map |
+| `POST /api/journeys/{id}/concepts/{conceptId}/journey` | Starts a journey from the topic, from `{name, sources, goal, knowsWhereItCameFrom}`, all optional: `name` is the form's when empty, and `sources` the journey's that the reader may use when left out. Answers `{link}`, the link the first journey now shows, with the new journey's id in `journey` and its Start in `journeyConcept`; the Start is written in the background. Reading the journey is enough. 400 `goalInvalid` or `startNameInvalid`, 404 `topicGone`, 429 over the writing limit. Counts once against it, for the Start |
 
 ## Loose topics and Bridges
 

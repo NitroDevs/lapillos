@@ -605,6 +605,23 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task A_topic_may_be_the_code_a_Start_on_something_else_is_tied_to()
+    {
+        var generator = new ConceptGenerator(new FakeModel { Json = Connections(["Search service"]) }, new SourceRegistry([new FakeCode()]));
+        // A Start on another subject, started from a topic within this type, is tied to it as a place to look.
+        var anchor = new ConceptAnchor(GitRepositorySource.Id, "example/search:type:Example.SearchService");
+        var request = Explore with { Concept = "Full-text search", Sources = [GitRepositorySource.Id], Anchor = anchor, Scope = anchor, Tied = [anchor] };
+
+        var events = new List<ConceptEvent>();
+        await foreach (var e in generator.StreamAsync(request, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal(anchor, events.OfType<RelatedTopicsEvent>().Single().Topics.Single().Anchor);
+    }
+
+    [Fact]
     public async Task A_lower_budget_for_passages_is_shared_between_the_Sources_and_never_raised()
     {
         var docs = new FakeSource(KenticoDocsSource.Manifest);
@@ -630,7 +647,7 @@ public class ConceptGeneratorTests
 
         public Task<SourceItem?> ItemAsync(string key, CancellationToken ct) => Task.FromResult<SourceItem?>(null);
 
-        public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
+        public Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct)
         {
             Scopes.Add(scopeKey);
             var items = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase)
@@ -638,10 +655,11 @@ public class ConceptGeneratorTests
                 ["Search service"] = new("example/search:type:Example.SearchService", "SearchService", "class", null, false, null, null, null),
                 ["My tool"] = new("~/mine:type:MyTool", "MyTool", "class", null, false, null, null, null),
             };
-            return names.Where(items.ContainsKey).ToDictionary(n => n, n => items[n], StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult<IReadOnlyDictionary<string, SourceItem>>(
+                names.Where(items.ContainsKey).ToDictionary(n => n, n => items[n], StringComparer.OrdinalIgnoreCase));
         }
 
-        public IReadOnlyList<SourceItem> Neighbours(string key) => [];
+        public Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct) => Task.FromResult<IReadOnlyList<SourceItem>>([]);
     }
 
     private sealed class FakeSource(SourceManifest manifest, params Passage[] passages) : ISource

@@ -89,6 +89,7 @@ public partial class JourneyWriter(
             var sections = concepts.ToDictionary(c => c, c => c.Sections.ToList());
             var links = journey.CrossLinks.ToList();
             var visits = journey.Visits.ToList();
+            var eras = journey.Eras.ToList();
             var keptAssets = journey.Assets.ToList();
             if (keptAssets.Count > 0 && assets is { } store
                 && await KeptAssetBytesAsync(db, store, default) + keptAssets.Sum(a => a.Size) > store.TotalBytes)
@@ -109,6 +110,7 @@ public partial class JourneyWriter(
             journey.Visits.Clear();
             journey.Bridges.Clear();
             journey.Assets.Clear();
+            journey.Eras.Clear();
             foreach (var concept in concepts)
             {
                 concept.Sections.Clear();
@@ -150,6 +152,7 @@ public partial class JourneyWriter(
             // Neither leads to another of its kind, so each kind is saved in the order it was added.
             journey.CrossLinks.AddRange(links);
             journey.Visits.AddRange(visits);
+            journey.Eras.AddRange(eras);
             await db.SaveChangesAsync();
             // Assets link Concepts, so they come after them, with their files written first, and deleted again unless
             // everything is committed.

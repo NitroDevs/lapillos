@@ -444,6 +444,9 @@ public static partial class JourneyImport
                 new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit"), PersonId = journey.OwnerId }));
         }
 
+        Require(journey.Concepts.Sum(c => c.Events.Count) <= DatedEvent.MostInJourney, $"A journey has at most {DatedEvent.MostInJourney} Events.");
+        ErasFrom(file.Eras ?? [], journey, concepts, problems);
+
         Concept? lastRead = null;
         if (file.Journey.LastReadConceptId is { } id)
         {
@@ -844,6 +847,7 @@ public static partial class JourneyImport
             MergedNames = NamesOf(part.MergedNames, name, "merged", MapLimits.MergedNames, MapLimits.StartName),
         };
         concept.Pages.AddRange(PagesOf(part, name));
+        concept.Events.AddRange(EventsOf(part, name));
         concepts[part.Id] = concept;
         journey.Concepts.Add(concept);
     }
@@ -986,7 +990,7 @@ public static partial class JourneyImport
     }
 
     /// <summary>
-    /// A Concept's tie to an item of a Source that can be explored, by a key that Source would give. The item need not be
+    /// A Concept's tie to an item of a Source that has items, by a key that Source would give. The item need not be
     /// on this server: it is only looked for when the Concept is written.
     /// </summary>
     private static ConceptAnchor? AnchorOf(ConceptAnchor? anchor, string name)
@@ -998,10 +1002,10 @@ public static partial class JourneyImport
 
         string problem = $"The Concept \"{name}\" is tied to something Lapillos can't place.";
         string? source = SourceCatalog.IdOf(anchor.SourceId);
-        Require(source is not null && SourceCatalog.Find(source)?.Roles.Contains(SourceRole.Explorable) != false, problem);
+        Require(source is not null, problem);
         Require(anchor.ItemKey is { Length: > 0 and <= 1_000 } key && !key.Any(char.IsControl), problem);
-        Require(source != GitRepositorySource.Id || GitRepositorySource.Split(anchor.ItemKey) is not null, problem);
-        Require(source != PlexSource.Id || PlexSource.IsItemKey(anchor.ItemKey), problem);
+        // A Source this build doesn't know, from a newer one, is taken at its word.
+        Require(SourceCatalog.Find(source) is not { } known || known.IsItemKey?.Invoke(anchor.ItemKey) == true, problem);
         return new(source!, anchor.ItemKey);
     }
 

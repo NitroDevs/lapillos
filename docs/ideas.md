@@ -32,8 +32,10 @@ symbols and calls without embeddings. Living journeys that suggest updates when 
 
 Films and TV as a Source is built ([Sources](sources.md#films-and-tv)). Left from the plan:
 
-- **Exploring**: start a journey from a film, show or person, and tie Related Topics to them, as Plex does. Wikidata's ties
-  (same director, same movement, based on) are the neighbours.
+- **Starting from a film, show or person** is built on the server
+  ([ADR 0038](adr/0038-journeys-start-from-a-film-found-by-search.md)). The search on the start page is
+  [#189](https://github.com/NitroDevs/lapillos/issues/189). Left out of it: a film as the start of a planned journey, and
+  showing on the card what a topic is tied to.
 - **A film in your Plex library is the same film here**: both know its IMDb id, so a Concept tied to a Plex item could be
   written from its open data too, and a passage here could offer **Open in Plex** to those who may.
 - **A show's episodes**, from TVmaze, for a Concept that is one episode.
@@ -118,13 +120,90 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 
 ### Historical Timeline
 
-Investigate separately as a priority for history and events. Show the events or durations a journey describes
-on a proportional time axis with zoom and navigation back to the Concepts. Replay already shows when the reader
-explored them. Try overlapping dates, uncertain dates and very short intervals alongside long ones.
+**Planned** (29 December 2026). The first of its steps, all but the view, is built:
+[Dating a journey](mcp-server.md#dating-a-journey). A second view of a journey: a winding ribbon of time with its dated
+Events around it. The prototype, with what it showed, is on the branch `worktree-timeline-prototype` in
+`src/web/src/prototype-timeline`. Of three shapes, the switchback (long rows joined by round bends) won.
 
-First prototype after the journey evaluation. Use the presidency journey to compare short and long terms.
-Try dates supplied by an external Agent through MCP, with evidence and precision attached. Let the reader
-switch between the Timeline and map without losing the selected Concept.
+#### Words
+
+- **Timeline**: the view. A Mermaid one stays a "timeline Diagram".
+- **Dated Event**, "Event" in the app: something in time that a Concept's text describes. `DatedEvent` in code, as
+  `JourneyEvent` is already the stream of writing.
+- **Era**: a named stretch of a journey's time, which colours the ribbon.
+
+#### What is stored (data version 42)
+
+| Part        | Belongs to | Fields                                                                         | At most                        |
+| ----------- | ---------- | ------------------------------------------------------------------------------ | ------------------------------ |
+| Dated Event | A Concept  | Name (60), date, quote (300, optional), Visibility, the agent and model, when  | 20 a Concept, 500 a journey    |
+| Era         | A journey  | Name (60), start and end, a Concept it is about (optional), who wrote it, when | 8, as only 8 colours tell apart |
+
+- **Dates are kept as text**, in a small part of EDTF: `1841-03-04`, `1841-03`, `1841`, `163X`, `17XX`, `1617~` for about,
+  `1617?` for disputed, `a/b`, and `a/..` for still going on. Years before the common era
+  are negative, with 0 for 1 BCE. The server refuses a day that doesn't exist and an end before its start. Dates stay in
+  the calendar their Source uses.
+- **Evidence is a quote, looked for each time it is shown** in the Passages the Concept's text cites now, with
+  `CitationCheck.IsIn`. No row points at a Passage, so writing afresh, bringing a Version back and merging can't break one.
+  An Event whose quote is no longer cited stays, and shows as the writer's claim. A quote found means "cited", never
+  "verified".
+- **A public link** shows public Events only, and leaves out one whose quote is found only in personal text.
+- **Eras don't overlap**, but may leave gaps. They aren't the map's branches: the Presidency's are, the Colonies' aren't.
+- Deleting a Concept deletes its Events, and merging moves them. An Era outlives the Concept it is about.
+- The journey file gains `events` on a Concept and `eras` on the journey. Files of older versions import with neither.
+
+#### The api and MCP
+
+- `GET /api/journeys/{id}/timeline` and `GET /api/public/{token}/timeline` give Events, with the citation each quote was
+  found in, and Eras. They are apart from the journey's own answer, so opening a map stays as quick.
+- `get_timeline` reads the same. A token without personal text gets none of it.
+- `set_timeline` takes `concepts`, each with the whole list of this agent's Events there, and `eras`, the whole list.
+  What is left out stays as it was, so a call can be repeated safely. All of it is saved, or none.
+- It dates any Concept of a journey the agent may edit, as `add_section` does, but changes only its own Person's Events. Only
+  the owner's agent replaces Eras another Person's agent wrote.
+- It refuses a quote that isn't in a cited Passage, saying which, so the agent corrects it or leaves it out as a claim.
+- Each Event says whether it is public or personal, with no default. Only the owner makes personal text public.
+
+#### The view
+
+- **A Map | Timeline switch in the toolbar**, shown once a journey has an Event. The map stays loaded underneath,
+  so its place, zoom and folded branches are kept.
+- **Choosing an Event moves the map's cursor to its Concept, without opening it**, as opening an unexplored one asks the model
+  to write. **Read** goes to the map with the card open. Going back to the map unfolds the branch if it must.
+- **Fit, + and − stretch time**, while text keeps its size, and the view scrolls only downward. A very short Event has a mark
+  of its own and **Close up**.
+- **"About" has soft edges** of a fixed size, as the notation doesn't say how wide it is.
+- **A list of every Event, by Era**, beside the ribbon, or under it on a phone. It is the way in for screen readers and
+  keyboards, and has the Concepts without dates at its end.
+- Era colours are new ones, checked for colour blindness: the map's branch tints nearly vanish on the ground.
+- It works on a public link, stops a Replay, and needs no new package.
+
+#### In what order
+
+1. **Stored Events, import, export and the MCP tools**, in one pull request, with an ADR and the glossary. Before it merges,
+   an outside agent dates copies of the Presidency and Colonies through it, as a migration never changes once on `main`.
+   Its answers are compared with the prototype's 104 hand-made Events. Done when all 47 terms have the right dates, each
+   of the Colonies' has a match or a reason, and both journeys come through export and import the same.
+   **Tried** (29 December 2026). An agent that saw only the journeys and the tools gave the Presidency 199 Events and the
+   Colonies 85, with no call refused, and both came through export and import the same. Of the 104, 93 had the same dates at the
+   same Concept, setting `~` and `?` aside. The rest:
+   - Taylor's, Lincoln's and Theodore Roosevelt's terms had years where the 104 have days, as only the Presidents beside them
+     give the days. No term had a wrong date.
+   - Four Colonies Events that lasted were given their start alone: Plymouth, New Hampshire under Massachusetts, New Sweden and
+     Dutch rule in Delaware. So was the Stamp Act Congress, whose last day the text doesn't give.
+   - The Virginia Company's charter was passed over, and two that sum up the whole journey, on overview Concepts, were left out.
+
+   The tools' descriptions now say to look at other Concepts for a date, and to give what lasted as a stretch. No agent has tried
+   the new wording. Nothing about what is stored had to change. With 199 Events rather than 52, the view must cope with far more
+   than the prototype drew.
+2. **The view**, in a second one. Done when a journey of 500 Events opens and stretches without a visible wait, and
+   keyboard, screen reader, phone and public link are tried.
+3. **Later**, none of which changes what is stored:
+   - a **Find dates** button with its Cost shown, editing Events in the app, and dates in journey plans;
+   - lighting up an Era's Concepts on the map, and a chosen Concept's Cross-links across time;
+   - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
+     civilizations. An Event's Concept already has its place on the map to draw the paths from, but the paths need more
+     width than the switchback leaves, so it wants a prototype of its own.
 
 ### Explore and verify a Concept
 

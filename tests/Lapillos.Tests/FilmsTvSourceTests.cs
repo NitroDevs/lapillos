@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -14,7 +15,7 @@ namespace Lapillos.Tests;
 /// </summary>
 public class FilmsTvSourceTests
 {
-    private const string Contact = "https://github.com/NitroDevs/lapillos";
+    internal const string Contact = "https://github.com/NitroDevs/lapillos";
     private static readonly SourceQuery Noir = new("Film noir", null, null, 12_000);
 
     // What it finds.
@@ -65,7 +66,8 @@ public class FilmsTvSourceTests
         Assert.Equal(["www.wikidata.org", "query-next.wikidata.org", "www.wikidata.org", "www.wikidata.org"], web.Asked.Select(u => u.Host));
         Assert.All(web.Asked, u => Assert.Equal("https", u.Scheme));
         Assert.All(web.UserAgents, a => Assert.Equal("Lapillos/0.1 (+https://github.com/NitroDevs/lapillos)", a));
-        Assert.Contains("VALUES ?topic { wd:Q185867 }", Uri.UnescapeDataString(web.Asked[1].Query));
+        Assert.Contains("VALUES ?work { wd:Q185867 }", Assert.Single(web.Queries));
+        Assert.Equal("3s", Assert.Single(web.Limits));
 
         var again = await source.FindAsync(Noir, CancellationToken.None);
 
@@ -209,7 +211,8 @@ public class FilmsTvSourceTests
         Assert.Equal(["2002", "1972"], plain.Passages.Select(p => p.Byline));
         Assert.Equal(["1972", "2002"], told.Passages.Select(p => p.Byline));
         // A name that only starts with the Concept's isn't it.
-        Assert.All(web.Asked.Where(u => u.Host.StartsWith("query", StringComparison.Ordinal)), u => Assert.DoesNotContain("wd:Q5 ", Uri.UnescapeDataString(u.Query)));
+        Assert.Equal(2, web.Queries.Count);
+        Assert.All(web.Queries, q => Assert.DoesNotContain("wd:Q5 ", q));
     }
 
     [Fact]
@@ -266,10 +269,10 @@ public class FilmsTvSourceTests
     {
         string query = WikidataClient.TiesQuery([.. Enumerable.Range(1, 10).Select(i => $"Q{i}")]);
 
-        Assert.Contains("VALUES ?topic { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
+        Assert.Contains("VALUES ?work { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
         Assert.Equal(4, query.Split("LIMIT 50").Length - 1);
-        // It goes in an address, which services cut or refuse when it is much longer than this.
-        Assert.InRange(Uri.EscapeDataString(query).Length, 1, 6_000);
+        // Once for the items themselves, and beside each of the two ways to each topic, which the service answers sooner.
+        Assert.Equal(1 + (4 * 2), query.Split("wdt:P345 ?imdb").Length - 1);
     }
 
     [Fact]
@@ -387,9 +390,9 @@ public class FilmsTvSourceTests
         await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None);
         await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None);
 
-        var refused = await Assert.ThrowsAsync<HttpRequestException>(() => http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<ServiceBusyException>(() => http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
 
-        Assert.Equal((HttpStatusCode.TooManyRequests, 2), (refused.StatusCode, web.Asked.Count));
+        Assert.Equal((HttpStatusCode.TooManyRequests, TimeSpan.FromMinutes(1), 2), (refused.StatusCode, refused.RetryAfter, web.Asked.Count));
         clock.Now += TimeSpan.FromMinutes(1);
         Assert.NotNull(await http.JsonAsync("w/api.php?action=wbsearchentities", CancellationToken.None));
     }
@@ -562,7 +565,7 @@ public class FilmsTvSourceTests
     private static IConfiguration Settings(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
 
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
 
@@ -570,10 +573,12 @@ public class FilmsTvSourceTests
     }
 
     /// <summary>Wikidata's api and query service, and TVmaze, answered by hand, recording what they were asked.</summary>
-    private sealed class OpenData : HttpMessageHandler
+    internal sealed class OpenData : HttpMessageHandler
     {
         public (string Id, string Name, string? Description)[] Search { get; set; } = [];
-        public (string Topic, string Work, string Name, int Links, WikidataTieKind Kind)[] Ties { get; init; } = [];
+        public (string Topic, string Work, string Name, int Links, WikidataTieKind Kind)[] Ties { get; set; } = [];
+        /// <summary>An item's own name, by id, where a search found it by another.</summary>
+        public Dictionary<string, string> Labels { get; } = [];
         public Dictionary<string, object> Items { get; } = [];
         public Dictionary<string, string> Names { get; } = [];
         public object? ShowById { get; set; }
@@ -586,6 +591,13 @@ public class FilmsTvSourceTests
         public Func<HttpResponseMessage>? Always { get; init; }
         public List<Uri> Asked { get; } = [];
         public List<string> UserAgents { get; } = [];
+        /// <summary>What the query service was asked, in full.</summary>
+        public List<string> Queries { get; } = [];
+        /// <summary>How long each query may take, which the real service reads from the form and not from the address.</summary>
+        public List<string> Limits { get; } = [];
+
+        /// <summary>The longest address the query service takes, a little under what it did when tried in December 2026.</summary>
+        public const int LongestAddress = 4_000;
 
         public static OpenData FilmNoir() => new()
         {
@@ -694,7 +706,21 @@ public class FilmsTvSourceTests
                 return new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = SlowDown } };
             }
 
+            // As the real one does. Asked of all of them, since none says how long an address it takes.
+            if (uri.AbsoluteUri.Length > LongestAddress)
+            {
+                return new HttpResponseMessage(HttpStatusCode.RequestUriTooLong);
+            }
+
             string query = Uri.UnescapeDataString(uri.Query);
+            if (uri.Host == WikidataClient.QueryHost && request.Content is { } sent)
+            {
+                var form = QueryHelpers.ParseQuery(await sent.ReadAsStringAsync(cancellationToken));
+                query = form["query"].ToString();
+                Queries.Add(query);
+                Limits.Add(form["timeout"].ToString());
+            }
+
             if (Down.Contains(uri.Host) || (NamesDown && query.Contains("props=labels&", StringComparison.Ordinal)))
             {
                 return new HttpResponseMessage(HttpStatusCode.BadGateway);
@@ -715,7 +741,7 @@ public class FilmsTvSourceTests
 
         private object Found() => new
         {
-            search = Search.Select(s => new { id = s.Id, label = s.Name, description = s.Description, match = new { type = "label", language = "en", text = s.Name } }),
+            search = Search.Select(s => new { id = s.Id, label = Labels.GetValueOrDefault(s.Id, s.Name), description = s.Description, match = new { type = "label", language = "en", text = s.Name } }),
             success = 1,
         };
 

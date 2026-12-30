@@ -20,6 +20,8 @@ public enum AgentChange
     OwnerOnly,
     /// <summary>It cites a PDF that the journey doesn't keep.</summary>
     DocumentNotFound,
+    /// <summary>It would replace Eras another Person's agent gave, and only the journey's owner may.</summary>
+    ErasOfOthers,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>

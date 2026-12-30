@@ -113,6 +113,18 @@ from when it was made, each in its final place, and changes nothing.
 **Moment**:
 One step of a Replay: a Concept came to the map, the reader made a Visit, or both at once.
 
+**Timeline**:
+A journey seen by when things happened: its Dated Events in the order of time, divided into Eras. A Mermaid one in a
+Concept's text is a timeline Diagram.
+
+**Dated Event**:
+Something in time that a Concept's text describes, such as a battle, with its date as the Source gives it. An "Event" in
+the app. It is cited while the words given for it are in a Passage the Concept cites, and otherwise its writer's claim.
+_Avoid_: Verified
+
+**Era**:
+A named stretch of a journey's time. Eras don't overlap, and aren't the map's branches.
+
 **Owner**:
 The Person a Knowledge Journey belongs to. With no sign-in, the one admin made with the database.
 
@@ -192,6 +204,12 @@ Where a Section's text came from. Every Section is written by the `Model`. In a 
 Wikipedia, or the reader's Zotero library, a Section can also draw on Wikipedia articles or on the library's
 references, through the Passages it cites. Each Section records what each Source gave it (its `SourceUse`): off,
 cited, nothing suitable, or why it gave nothing (unreachable, too slow, limited).
+
+**Tie**:
+What joins a Concept to one item of a Source, such as a project in a repository, an album in a Plex library or a film on
+Wikidata, so that it is written from that item. A journey started from an item has its first Concept tied to it, and Related
+Topics are tied to items near it that they name. `Anchor` in code.
+_Avoid_: Link (an address), Connection
 
 **Default Sources**:
 The Sources a Person usually writes from, which the start page ticks for them and a new journey copies when it names

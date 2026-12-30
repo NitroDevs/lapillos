@@ -262,6 +262,7 @@ public sealed partial class PlexSource(PlexLibrary library, IPlex plex, ILogger<
         new(DataKind.Personal, ToModel.Text, SourceHosting.HomeOnly), null, TimeSpan.FromSeconds(3), Concurrency: 4)
     {
         Link = p => LinkOf(p.ItemKey),
+        IsItemKey = IsItemKey,
         PromptLabel = p => $"From the reader's Plex library: {p.Heading} \"{p.Title}\"{(p.Byline is null ? "" : $", {p.Byline}")}",
         // The machine identifier in a Passage's key is checked against this server's Plex when a journey is imported.
         LinksCheckedWhenStored = true,
@@ -573,7 +574,10 @@ public sealed partial class PlexSource(PlexLibrary library, IPlex plex, ILogger<
         }
     }
 
-    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
+    public Task<IReadOnlyDictionary<string, SourceItem>> MatchAsync(string? scopeKey, IEnumerable<string> names, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, SourceItem>>(Match(scopeKey, names));
+
+    private Dictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
     {
         string? section = SectionOf(scopeKey) ?? (ItemKeyOf(scopeKey) is { } rk ? library.Item(rk)?.SectionKey : null);
         var byTitle = library.Items.Values
@@ -592,7 +596,9 @@ public sealed partial class PlexSource(PlexLibrary library, IPlex plex, ILogger<
         return matched;
     }
 
-    public IReadOnlyList<SourceItem> Neighbours(string key)
+    public Task<IReadOnlyList<SourceItem>> NeighboursAsync(string key, CancellationToken ct) => Task.FromResult(Neighbours(key));
+
+    private IReadOnlyList<SourceItem> Neighbours(string key)
     {
         if (ItemKeyOf(key) is not { } ratingKey || library.Item(ratingKey) is not { } item)
         {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 41",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 41 are read.",
+  "title": "Lapillos journey, version 43",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 43 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -737,6 +737,84 @@
               "type": "string"
             },
             "default": null
+          },
+          "events": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "writtenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "visibility": {
+                  "enum": [
+                    "public",
+                    "personal"
+                  ]
+                },
+                "quote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "agent": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "readerId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "reader": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "readerId",
+                    "reader"
+                  ],
+                  "default": null
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "name",
+                "date",
+                "writtenAt",
+                "visibility"
+              ]
+            },
+            "default": null
           }
         },
         "required": [
@@ -1172,6 +1250,77 @@
           "conceptIds",
           "data",
           "visibility"
+        ]
+      },
+      "default": null
+    },
+    "eras": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "writtenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "conceptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "agent": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "readerId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "reader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "readerId",
+              "reader"
+            ],
+            "default": null
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "name",
+          "date",
+          "writtenAt"
         ]
       },
       "default": null

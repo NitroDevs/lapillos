@@ -12,6 +12,14 @@ namespace Lapillos;
 /// <param name="MaxAnswer">The most bytes one answer may hold.</param>
 public sealed record OpenDataLimits(string Name, Uri Base, int AtOnce, int Most, TimeSpan Per, int MaxAnswer);
 
+/// <summary>A service isn't asked now: it said to slow down, or it was asked as often as Lapillos allows itself.</summary>
+/// <param name="retryAfter">How long until it may be asked again.</param>
+public sealed class ServiceBusyException(string message, TimeSpan retryAfter)
+    : HttpRequestException(message, null, HttpStatusCode.TooManyRequests)
+{
+    public TimeSpan RetryAfter => retryAfter;
+}
+
 /// <summary>So many requests in any stretch of time, at most, for one client or for several that share an allowance.</summary>
 public sealed class RequestWindow(int most, TimeSpan per, TimeProvider? time = null)
 {
@@ -26,7 +34,11 @@ public sealed class RequestWindow(int most, TimeSpan per, TimeProvider? time = n
     public static RequestWindow ForWikimedia(TimeProvider? time = null) => new(180, TimeSpan.FromMinutes(1), time);
 
     /// <summary>Counts a request, unless there were as many as may be lately.</summary>
-    public bool TryTake()
+    public bool TryTake() => TryTake(out _);
+
+    /// <summary>Counts a request, unless there were as many as may be lately.</summary>
+    /// <param name="wait">How long until there is room for one more, when there is none now.</param>
+    public bool TryTake(out TimeSpan wait)
     {
         lock (_lock)
         {
@@ -38,10 +50,12 @@ public sealed class RequestWindow(int most, TimeSpan per, TimeProvider? time = n
 
             if (made.Count >= most)
             {
+                wait = made.Peek() + per - now;
                 return false;
             }
 
             made.Enqueue(now);
+            wait = TimeSpan.Zero;
             return true;
         }
     }
@@ -94,16 +108,18 @@ public sealed class OpenDataHttp : IDisposable
 
     /// <summary>The JSON at a path of the service, or nothing when it says there is none (404).</summary>
     /// <param name="slowDown">Whether an answer that says 200 asks to slow down in its text.</param>
+    /// <param name="sent">What is sent with the request, for a question too long for an address. Nothing for a plain one.</param>
     /// <exception cref="HttpRequestException">
     /// It couldn't be reached, answered with an error, a redirect or something that isn't JSON, or is asked too much, with
     /// <see cref="HttpStatusCode.TooManyRequests"/>.
     /// </exception>
-    public async Task<JsonDocument?> JsonAsync(string path, CancellationToken ct, Func<JsonElement, bool>? slowDown = null)
+    public async Task<JsonDocument?> JsonAsync(
+        string path, CancellationToken ct, Func<JsonElement, bool>? slowDown = null, HttpContent? sent = null)
     {
         await turns.WaitAsync(ct);
         try
         {
-            using var response = await SendAsync(path, ct);
+            using var response = await SendAsync(path, ct, sent);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return null;
@@ -157,10 +173,11 @@ public sealed class OpenDataHttp : IDisposable
         turns.Dispose();
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string path, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(string path, CancellationToken ct, HttpContent? sent = null)
     {
         TakeTurn();
-        var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var request = new HttpRequestMessage(sent is null ? HttpMethod.Get : HttpMethod.Post, path) { Content = sent };
+        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
         {
             using (response)
@@ -172,33 +189,35 @@ public sealed class OpenDataHttp : IDisposable
         return response;
     }
 
-    private HttpRequestException SlowedDown(HttpResponseMessage response) => new(
-        $"{limits.Name} asked the app to slow down, so it isn't asked again for {Rest(response.Headers.RetryAfter).TotalSeconds:0} seconds.",
-        null, HttpStatusCode.TooManyRequests);
+    private ServiceBusyException SlowedDown(HttpResponseMessage response)
+    {
+        var rest = Rest(response.Headers.RetryAfter);
+        return new($"{limits.Name} asked the app to slow down, so it isn't asked again for {rest.TotalSeconds:0} seconds.", rest);
+    }
 
     /// <summary>Counts a request, or refuses it when the service is being left alone or was asked enough lately.</summary>
     private void TakeTurn()
     {
         lock (_lock)
         {
-            if (time.GetUtcNow() < restingUntil)
+            var left = restingUntil - time.GetUtcNow();
+            if (left > TimeSpan.Zero)
             {
-                throw Refused($"{limits.Name} asked the app to slow down, and that time isn't over.");
+                throw new ServiceBusyException($"{limits.Name} asked the app to slow down, and that time isn't over.", left);
             }
         }
 
-        if (!window.TryTake())
+        if (!window.TryTake(out var wait))
         {
-            throw Refused(
-                $"{limits.Name} was asked {limits.Most} times in the last {limits.Per.TotalSeconds:0} seconds, as many as Lapillos allows itself.");
+            throw new ServiceBusyException(
+                $"{limits.Name} was asked {limits.Most} times in the last {limits.Per.TotalSeconds:0} seconds, as many as Lapillos allows itself.", wait);
         }
 
-        if (shared?.TryTake() == false)
+        if (shared?.TryTake(out wait) == false)
         {
-            throw Refused($"{limits.Name} and the services it shares an allowance with were asked as often as Lapillos allows itself.");
+            throw new ServiceBusyException(
+                $"{limits.Name} and the services it shares an allowance with were asked as often as Lapillos allows itself.", wait);
         }
-
-        static HttpRequestException Refused(string why) => new(why, null, HttpStatusCode.TooManyRequests);
     }
 
     private TimeSpan Rest(RetryConditionHeaderValue? retryAfter)

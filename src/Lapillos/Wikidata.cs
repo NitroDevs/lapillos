@@ -10,7 +10,8 @@ namespace Lapillos;
 /// <summary>An item Wikidata's search gave for a name.</summary>
 /// <param name="Id">Such as <c>Q185867</c>.</param>
 /// <param name="Name">The label or other name that matched.</param>
-public record WikidataMatch(string Id, string Name, string? Description);
+/// <param name="Label">Its own name in English, which another name may have led to. Empty when it has none.</param>
+public record WikidataMatch(string Id, string Name, string? Description, string? Label = null);
 
 /// <summary>How a film or show is tied to an item it was looked up by, the closest last.</summary>
 public enum WikidataTieKind
@@ -45,7 +46,8 @@ public record WikidataItem(
 public interface IWikidata
 {
     /// <summary>The items whose English name or other name starts with a name, best first.</summary>
-    public Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct);
+    /// <param name="most">The most items to give, up to <see cref="WikidataClient.MaxAtATime"/>.</param>
+    public Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct, int most = WikidataClient.Candidates);
 
     /// <summary>
     /// The films and shows that are, or are tied to, any of some items, best known first, each once for each item. Only
@@ -82,12 +84,13 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
     /// <summary>The most items asked for in one request, as Wikidata allows.</summary>
     public const int MaxAtATime = 50;
-    private const int Candidates = 10;
+    /// <summary>The items a search gives unless it is asked for more.</summary>
+    public const int Candidates = 10;
     /// <summary>The most films and shows asked for that are tied to one item.</summary>
     private const int MaxTies = 50;
     /// <summary>
     /// How many of the items asked about may be a topic films are tied to, the first ones. Any may be a film itself. Each
-    /// makes the query longer, which is part of an address.
+    /// makes the query slower: with ten, the service ran out of time.
     /// </summary>
     private const int MaxTopics = 4;
     private const int MaxName = 200;
@@ -123,7 +126,7 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     /// <summary>Whether text is one of Wikidata's ids for an item.</summary>
     public static bool IsId(string? text) => text is not null && IdShape().IsMatch(text);
 
-    public async Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct)
+    public async Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct, int most = Candidates)
     {
         string words = name.Trim();
         if (words.Length is 0 or > MaxName)
@@ -131,16 +134,16 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
             return [];
         }
 
-        return await RememberAsync($"search {words.ToLowerInvariant()}", KeepItems, async () =>
+        return await RememberAsync($"search {most} {words.ToLowerInvariant()}", KeepItems, async () =>
         {
             using var answer = await AskAsync(
-                $"action=wbsearchentities&search={Uri.EscapeDataString(words)}&language=en&uselang=en&type=item&props=&limit={Candidates}", ct);
+                $"action=wbsearchentities&search={Uri.EscapeDataString(words)}&language=en&uselang=en&type=item&props=&limit={most}", ct);
             return (IReadOnlyList<WikidataMatch>)[.. Root(answer).Get("search").Items()
                 .Select(found => (
                     Id: found.Get("id").Text(), Name: Line(found.Get("match").Get("text").Text() ?? found.Get("label").Text(), MaxName),
-                    Description: Line(found.Get("description").Text(), MaxDescription)))
+                    Description: Line(found.Get("description").Text(), MaxDescription), Label: Line(found.Get("label").Text(), MaxName)))
                 .Where(found => IsId(found.Id) && found.Name is not null)
-                .Select(found => new WikidataMatch(found.Id!, found.Name!, found.Description))];
+                .Select(found => new WikidataMatch(found.Id!, found.Name!, found.Description, found.Label))];
         });
     }
 
@@ -154,7 +157,10 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
         return await RememberAsync($"ties {string.Join(' ', ids)}", KeepItems, async () =>
         {
-            using var answer = await queries.JsonAsync($"sparql?timeout=3s&query={Uri.EscapeDataString(TiesQuery(ids))}", ct)
+            // Sent as a body: in an address, the service refuses a query for four topics as too long. It then reads the time
+            // limit from there too, and not from the address.
+            using var query = new FormUrlEncodedContent([new("timeout", "3s"), new("query", TiesQuery(ids))]);
+            using var answer = await queries.JsonAsync("sparql", ct, sent: query)
                 ?? throw new HttpRequestException("Wikidata's query service wasn't found.", null, HttpStatusCode.NotFound);
             return (IReadOnlyList<WikidataTie>)[.. Root(answer).Get("results").Get("bindings").Items()
                 .Select(row => (
@@ -223,22 +229,22 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
             FILTER(STRSTARTS(?imdb, "tt") && ?links > 0)
             FILTER NOT EXISTS { ?work wdt:P31 wd:{{FilmFacts.VideoGame}} }
             """;
-        // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs.
+        // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs. What a work
+        // must be stands beside each way it is found, which the service answers sooner than when it is said once for both.
         var tied = ids.Take(MaxTopics).Select(id => $$"""
             UNION
             { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
-            VALUES ?topic { wd:{{id}} }
-            { ?work {{TiedBy}} ?topic . BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
-            UNION { ?work wdt:P57|wdt:P170 ?topic . BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
-            {{IsWork}}
+            { ?work {{TiedBy}} wd:{{id}} . {{IsWork}} BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
+            UNION { ?work wdt:P57|wdt:P170 wd:{{id}} . {{IsWork}} BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
+            BIND(wd:{{id}} AS ?topic)
             } ORDER BY DESC(?tie) DESC(?links) LIMIT {{MaxTies}} }
             """);
         return $$"""
             SELECT ?topic ?work ?workLabel ?tie ?links WHERE {
             { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
-            VALUES ?topic { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
-            BIND(?topic AS ?work) BIND({{(int)WikidataTieKind.Itself}} AS ?tie)
+            VALUES ?work { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
             {{IsWork}}
+            BIND(?work AS ?topic) BIND({{(int)WikidataTieKind.Itself}} AS ?tie)
             } }
             {{string.Join('\n', tied)}}
             SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" . }
@@ -374,7 +380,8 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
 /// <summary>
 /// A few made-up films, shows and people, answered without going online: the genre Film noir, with two films and a show, one
-/// of the films by the director Vera Lindqvist, and each of those by its own name. Any other name finds nothing. Chosen with
+/// of the films by the director Vera Lindqvist, and each of those by its own name. The show shares its name, Harbor Lights,
+/// with a film by Tomas Reyes, who is in the first of them. Any other name finds nothing. Chosen with
 /// <c>Sources:FilmsTv:Scripted</c> set to true. Their ids are ones Wikidata hasn't reached.
 /// </summary>
 public sealed class ScriptedWikidata : IWikidata
@@ -389,6 +396,7 @@ public sealed class ScriptedWikidata : IWikidata
     private const string Film = "Q900000000008";
     private const string Series = "Q5398426";
     private const string Directing = "Q900000000009";
+    private const string HarborFilm = "Q900000000010";
 
     private static readonly Dictionary<string, string> Names = new()
     {
@@ -402,6 +410,7 @@ public sealed class ScriptedWikidata : IWikidata
         [Film] = "film",
         [Series] = "television series",
         [Directing] = "film director",
+        [HarborFilm] = "Harbor Lights",
     };
 
     private static readonly IReadOnlyList<WikidataItem> All =
@@ -414,12 +423,16 @@ public sealed class ScriptedWikidata : IWikidata
             (FilmFacts.Director, Tomas), (FilmFacts.Genre, Noir)),
         Item(Harbor, "television series", null, (FilmFacts.InstanceOf, Series), (FilmFacts.Imdb, ScriptedTvmaze.HarborLights),
             (FilmFacts.Began, "2011"), (FilmFacts.Ended, "2014"), (FilmFacts.Creator, Vera), (FilmFacts.Genre, Noir), (FilmFacts.Seasons, "3")),
+        Item(Tomas, "scripted actor and film director", "Tomas Reyes", (FilmFacts.InstanceOf, FilmFacts.Human), (FilmFacts.Occupation, Directing)),
+        Item(HarborFilm, "scripted film about a lighthouse", "Harbor Lights (1961 film)", (FilmFacts.InstanceOf, Film), (FilmFacts.Imdb, "tt9000004"),
+            (FilmFacts.Released, "1961"), (FilmFacts.Director, Tomas)),
     ];
 
-    public Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct) =>
+    public Task<IReadOnlyList<WikidataMatch>> SearchAsync(string name, CancellationToken ct, int most = WikidataClient.Candidates) =>
         Task.FromResult<IReadOnlyList<WikidataMatch>>([.. All
             .Where(i => i.Name!.StartsWith(name.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Select(i => new WikidataMatch(i.Id, i.Name!, i.Description))]);
+            .Take(most)
+            .Select(i => new WikidataMatch(i.Id, i.Name!, i.Description, i.Name))]);
 
     public Task<IReadOnlyList<WikidataTie>> TiesAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<WikidataTie>>([.. ids.SelectMany(id => All
