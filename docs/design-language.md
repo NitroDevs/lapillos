@@ -249,7 +249,8 @@ A row of small buttons under what they act on: `.section-tray`.
 
 The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. On a phone it
 keeps Back and Map, and `MapOptions.tsx` has the rest behind one button. The Timeline has one of its own, and both start
-with the Map | Timeline switch on a journey with dates.
+with the Map | Timeline switch on a journey with dates. On a phone, Timeline is one of the options, and the Timeline's
+toolbar starts with the way back.
 
 ### Tooltips
 

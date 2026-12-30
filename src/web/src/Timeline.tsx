@@ -45,6 +45,8 @@ interface Props {
   onChoose: (event: DatedEvent | null) => void;
   place: RefObject<TimelinePlace>;
   onMap: () => void;
+  /** What the way back is called on a small screen, which has no room for the switch. */
+  wayBack: string | null;
   /** Goes to the map with the Concept's card open. */
   onRead: (conceptId: string) => void;
   /** Goes to the map with the Concept pointed to, and nothing opened. */
@@ -124,6 +126,23 @@ export function ViewSwitch({
   );
 }
 
+/** On a small screen, in place of the switch. It takes the focus from the option that led here. */
+function WayBack({
+  onBack,
+  children,
+}: {
+  onBack: () => void;
+  children: string;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => button.current?.focus(), []);
+  return (
+    <button ref={button} onClick={onBack} aria-keyshortcuts="T">
+      {children}
+    </button>
+  );
+}
+
 /** A journey's dated Events along a winding ribbon of time, beside a list of every one of them, by Era. */
 export function Timeline({
   timeline,
@@ -132,6 +151,7 @@ export function Timeline({
   onChoose,
   place,
   onMap,
+  wayBack,
   onRead,
   onShow,
 }: Props) {
@@ -342,7 +362,11 @@ export function Timeline({
       </div>
 
       <nav className="toolbar" aria-label="Timeline">
-        <ViewSwitch view="timeline" onMap={onMap} />
+        {wayBack ? (
+          <WayBack onBack={onMap}>{wayBack}</WayBack>
+        ) : (
+          <ViewSwitch view="timeline" onMap={onMap} />
+        )}
         <button
           onClick={() => stretchTo(perYear / STEP)}
           disabled={stretch === null}

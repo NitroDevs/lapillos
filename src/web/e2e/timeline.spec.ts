@@ -285,10 +285,19 @@ test("on a phone the list is under the ribbon", async ({ page }) => {
   const id = await makeJourney(page, CONCEPTS, ERAS);
   await page.goto(`/journeys/${id}`);
   await expect(card(page)).toBeVisible();
-  // The open card leaves the toolbar no room for it.
+  // The toolbar has no room for the switch, so it is with the other options, beside the text too.
+  const options = page.getByRole("button", { name: /^Map options/ });
   await expect(timelineButton(page)).toHaveCount(0);
-  await mapButton(page).click();
+  await options.click();
   await timelineButton(page).click();
+  const backToText = page.getByRole("button", { name: "Back to the text" });
+  await expect(backToText).toBeFocused();
+  await backToText.click();
+  await expect(card(page)).toBeVisible();
+  await mapButton(page).click();
+  await options.click();
+  await timelineButton(page).click();
+  await expect(mapButton(page)).toBeFocused();
   const ribbon = (await view(page).locator(".timeline-scroll").boundingBox())!;
   const list = (await view(page).locator(".timeline-list").boundingBox())!;
   expect(list.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);

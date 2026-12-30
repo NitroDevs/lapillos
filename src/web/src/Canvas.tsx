@@ -1687,14 +1687,17 @@ function JourneyMap({
     !isPublic && all.filter((c) => c.status === "Reading").length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ""] : active;
 
-  /** Beside the open card a small screen's toolbar has no room for it, and Map is one press away. */
-  const viewSwitch = hasTimeline && !(card.small && isOpen) && (
+  /** A small screen's toolbar has no room for it: the Timeline is one of the options there. */
+  const viewSwitch = hasTimeline && !card.small && (
     <ViewSwitch view="map" onTimeline={showTimeline} />
   );
 
   /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
   const options = (
     <>
+      {hasTimeline && card.small && (
+        <button onClick={showTimeline}>Timeline</button>
+      )}
       {!isOpen && canReplay && (
         <button
           onClick={() => void startReplay()}
@@ -2281,6 +2284,13 @@ function JourneyMap({
             }}
             place={timelinePlace}
             onMap={() => showMap()}
+            wayBack={
+              !card.small
+                ? null
+                : isOpen && cursorId === activeId
+                  ? "Back to the text"
+                  : "Map"
+            }
             onRead={(id) => {
               leftTimelineAt.current = id;
               // A card that was open already doesn't take the focus by itself.

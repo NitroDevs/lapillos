@@ -93,10 +93,11 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
   which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
-  around it. The button at the end of the toolbar opens the rest of it: Replay, Chat, Build a bridge, Cross-links, Age and
-  Compact. It closes with each choice, shows the map if the choice changes it, and has a dot while Age or Compact is on.
-- **Map | Timeline**, first in the toolbar, shows a journey with dates by when it all happened. T does too. See
-  [The Timeline](#the-timeline).
+  around it. The button at the end of the toolbar opens the rest of it: Timeline, Replay, Chat, Build a bridge,
+  Cross-links, Age and Compact. It closes with each choice, shows the map if the choice changes it, and has a
+  dot while Age or Compact is on.
+- **Map | Timeline**, first in the toolbar, shows a journey with dates by when it all happened. T does too. On a phone,
+  **Timeline** is behind the button at the end of the toolbar. See [The Timeline](#the-timeline).
 
 ### A Concept's card
 
