@@ -2813,6 +2813,41 @@ figure.picture img {
   transition: opacity 320ms;
   animation: hop-in 500ms 150ms backwards;
 }
+.bridge-checks {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  max-width: 38rem;
+  min-width: 0;
+}
+.bridge-checks legend {
+  padding: 0;
+  font-weight: 650;
+}
+.bridge-checks p,
+.bridge-checks small,
+.settings-page .sheet [role="status"] {
+  color: var(--ink-soft);
+  line-height: 1.5;
+  font-size: 0.9rem;
+}
+.bridge-checks label {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  margin-top: 0.5rem;
+  cursor: pointer;
+  align-items: center;
+}
+.bridge-checks label:has(:checked) {
+  background: var(--quiet);
+  border-color: var(--edge);
+}
+.bridge-checks small {
+  display: block;
+}
 .hop-mark {
   display: inline-grid;
   place-items: center;
@@ -2834,6 +2869,9 @@ figure.picture img {
 }
 .hop-detail {
   position: fixed;
+  overflow-wrap: anywhere;
+  max-height: min(24rem, 75vh);
+  overflow: auto;
   inset: auto;
   margin: 0;
   max-width: min(18rem, 100vw - 40px);
@@ -2845,6 +2883,17 @@ figure.picture img {
   font: normal 14px/1.45 system-ui;
   white-space: normal;
   pointer-events: auto;
+}
+.hop-mark[data-evidence="quote"] {
+  color: #12665c;
+}
+.hop-mark[data-evidence="unsupported"] {
+  color: #915100;
+}
+.hop-quote,
+.hop-also {
+  display: block;
+  margin: 6px 0;
 }
 .hop-detail strong {
   display: block;

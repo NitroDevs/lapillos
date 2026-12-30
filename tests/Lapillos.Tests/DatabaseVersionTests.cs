@@ -76,6 +76,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         // No table changed: a Concept may be tied to an item of Films and TV.
         [43] = "D292A87D043923A264B04BCAAE3607F2B12EC2BF3559EE34C39BED2760F8D24C",
         [44] = "65066E78352595CD59CBD0529847C4439C76EF8ACFC925D5861F90274212D815",
+        [45] = "9C827EAEBFC8B3C830ADFD9AF9CE42A5F0281FB9788107A774735EA9898676F0",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

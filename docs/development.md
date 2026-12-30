@@ -101,6 +101,14 @@ Then, for version 32 (31 was `Version31` and `Upgrade30To31`):
 4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v32.sql`, the database of the version before upgraded,
    and fails once, asking you to look at it. Add rows for what is new, so that the next upgrade carries them.
 
+When a journey file changes, regenerate the schema for editors and Agents with this PowerShell command.
+
+```powershell
+$env:LAPILLOS_WRITE_SCHEMA = '1'
+try { dotnet test --filter FullyQualifiedName~JourneySchemaTests }
+finally { Remove-Item Env:LAPILLOS_WRITE_SCHEMA }
+```
+
 The tests fail until all four are done: one checks that each version from 28 has a step, and one upgrades each kept
 test database and checks that its tables match a new database's and that its rows came through. A change to the
 journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before. The

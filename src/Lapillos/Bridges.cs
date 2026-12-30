@@ -56,6 +56,7 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
     /// </summary>
     public Concept? To { get; set; }
     public bool? ClosingWikipediaLinked { get; set; }
+    public HopEvidence? ClosingEvidence { get; set; }
     /// <summary>The reader's steer for a Bridge between two Concepts, in their own words, such as "through his directing".</summary>
     public string? Why { get; set; }
 
@@ -67,7 +68,7 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
 /// <summary>One Hop of a Bridge as the model planned it: the next topic, and how the one before leads to it.</summary>
 /// <param name="Label">What makes "the stone before, label, this" a true sentence.</param>
 /// <param name="Why">At most 7 words on what makes it worth a look.</param>
-public record Hop(string Name, string Label, string Why, bool? WikipediaLinked = null);
+public record Hop(string Name, string Label, string Why, bool? WikipediaLinked = null, HopEvidence? Evidence = null);
 
 public partial class KnowledgeJourney
 {
@@ -227,6 +228,7 @@ public partial class KnowledgeJourney
         {
             parent = Add(hop.Name, hop.Why, parent, ConceptOrigin.Bridge, now, bridge: bridge, hopLabel: hop.Label);
             parent.WikipediaLinked = hop.WikipediaLinked;
+            parent.HopEvidence = hop.Evidence;
             stones.Add(parent);
         }
 
@@ -235,6 +237,7 @@ public partial class KnowledgeJourney
             loose.Name, loose.Why is { Length: > 0 } why ? why : last.Why, parent, ConceptOrigin.Loose, now, loose.Reader,
             loose.PersonId, bridge: bridge, hopLabel: last.Label, loose: loose));
         stones[^1].WikipediaLinked = last.WikipediaLinked;
+        stones[^1].HopEvidence = last.Evidence;
         UpdatedAt = now;
         return stones;
     }

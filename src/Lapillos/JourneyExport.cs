@@ -114,6 +114,7 @@ public sealed record JourneyExport(
     /// <param name="MergedNames">The names of the Concepts merged into it, the latest first. Not before version 37.</param>
     /// <param name="Events">What its text dates, for the journey's Timeline. Not before version 42.</param>
     /// <param name="WikipediaLinked">Wikipedia link check for the incoming Hop, from version 44.</param>
+    /// <param name="HopEvidence">The incoming Hop’s assessment, from version 45.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
@@ -124,7 +125,8 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MergedNames = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EventPart>? Events = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WikipediaLinked = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WikipediaLinked = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidence? HopEvidence = null);
 
     /// <summary>Something in time that a Concept's text describes. Not before version 42.</summary>
     /// <param name="Name">One line of at most 60 characters.</param>
@@ -177,9 +179,11 @@ public sealed record JourneyExport(
     /// </param>
     /// <param name="Why">For a Bridge between two Concepts, the reader's steer, when they gave one. Not before version 29.</param>
     /// <param name="ClosingWikipediaLinked">Wikipedia link check for the closing Hop, from version 44.</param>
+    /// <param name="ClosingEvidence">The closing Hop’s assessment, from version 45.</param>
     public record BridgePart(
         string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt, string? ToId = null, string? Why = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ClosingWikipediaLinked = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ClosingWikipediaLinked = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidence? ClosingEvidence = null);
 
     /// <summary>
     /// An Asset kept with the journey, with its file, and the Concepts it supports (ADR 0024). Not before version 30.
@@ -515,7 +519,7 @@ public sealed record JourneyExport(
                 c.MergedNames.Count == 0 ? null : c.MergedNames,
                 Timelines.Shown(c.Events, new(c.Sections), personalText ? Timelines.Reader.OfAll : Timelines.Reader.OfPublic) is not { Count: > 0 } events ? null
                     : [.. events.Select(e => new EventPart(
-                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))], c.WikipediaLinked))],
+                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))], c.WikipediaLinked, c.HopEvidence?.Visible(personalText)))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
@@ -525,7 +529,8 @@ public sealed record JourneyExport(
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
                     b.To is { } to && !untold.Contains(to) ? View.Id(to) : null, b.Why,
-                    b.To is not null && !untold.Contains(b.To) ? b.ClosingWikipediaLinked : null))],
+                    b.To is not null && !untold.Contains(b.To) ? b.ClosingWikipediaLinked : null,
+                    b.To is not null && !untold.Contains(b.To) ? b.ClosingEvidence?.Visible(personalText) : null))],
             [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
                 .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(

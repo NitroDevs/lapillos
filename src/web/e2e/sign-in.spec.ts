@@ -33,6 +33,7 @@ test("with no sign-in, the owner names themself under You", async ({
     "You",
     "Overview",
     "Costs",
+    "Settings",
     "AI models",
     "Database backup",
     /what.s new|Releases/,

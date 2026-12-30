@@ -238,6 +238,21 @@ public partial class JourneyWriter
                 return;
             }
 
+            if (name is not null && name != concept.Name)
+            {
+                foreach (var stone in journey.ChildrenOf(concept).Where(c => c.BridgeId is not null))
+                {
+                    stone.WikipediaLinked = null;
+                    stone.HopEvidence = null;
+                }
+
+                foreach (var bridge in journey.Bridges.Where(b => b.To == concept))
+                {
+                    bridge.ClosingWikipediaLinked = null;
+                    bridge.ClosingEvidence = null;
+                }
+            }
+
             concept.Revise(name, why, summary);
             journey.Changed(DateTime.UtcNow);
             result = new(AgentChange.Done, concept);
