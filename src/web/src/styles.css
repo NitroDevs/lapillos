@@ -5465,6 +5465,20 @@ figure.picture img {
 .start-from {
   width: min(620px, 92vw);
 }
+.start .start-from-search {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+.start-from-search label {
+  grid-column: 1 / -1;
+}
+.start-from-search input {
+  min-width: 0;
+  font: inherit;
+}
 .start-from-trail {
   margin: 0 0 14px;
   font-size: 15px;

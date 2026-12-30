@@ -51,6 +51,7 @@ export interface StoneActions {
   canEdit: boolean;
   /** Read through a public link: no Versions, nothing of the People who read it. */
   isPublic: boolean;
+  fromList: boolean;
   /** The journey is the reader's own: only they can delete a Concept from it. */
   isOwner: boolean;
   /** Who locked the journey for editing, while someone other than the reader holds it. */
