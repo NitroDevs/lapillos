@@ -17,8 +17,8 @@ A journey's Dated Events need a view of their own, for as few as one and as many
 - **The list beside the ribbon is the whole of it**: every Event, by Era. The ribbon is hidden from screen readers, as it
   has nothing that the list doesn't.
 - **Which Events have labels never depends on which is chosen**, so choosing moves nothing. The longest come first.
-- **What a date leaves open is drawn, and said in words**: dashes for somewhere within a year or a decade, on a
-  bar or a dot, and a soft edge for "about". The edge's width is always the same, as the notation doesn't say how wide "about" is.
+- **What a date leaves open is drawn, and said in words**: dashes for somewhere within a year or a decade, on a bar or a
+  dot, and a soft edge for "about". The edge's width is always the same, as the notation doesn't say how wide "about" is.
 - **Eras have colours of their own**, eight of them, as the map's tints nearly vanish on the ground.
 - **Places on the ribbon are worked out, not sampled**, and only what is near the reader is drawn. 500 Events are laid out
   in about 30 ms, so no package is needed.
