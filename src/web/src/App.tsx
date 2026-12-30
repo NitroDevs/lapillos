@@ -779,7 +779,7 @@ function Start({
           onClose={() => setWriting(null)}
         />
       )}
-      {browsing && (
+      {browsing && !leaving && (
         <StartFromItem
           sourceId={browsing.id}
           searchable={!!browsing.roles?.includes("Searchable")}

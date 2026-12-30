@@ -85,4 +85,15 @@ test("search distinguishes a film from a show and follows its director", async (
   await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
     "Tomas Reyes",
   );
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
+  const file = await (
+    await page.request.get(`/api/journeys/${id}/export`)
+  ).json();
+  expect(file.concepts).toContainEqual(
+    expect.objectContaining({
+      name: "Tomas Reyes",
+      anchor: { sourceId: "films-tv", itemKey: "wikidata:Q900000000006" },
+    }),
+  );
 });
