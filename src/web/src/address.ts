@@ -24,6 +24,7 @@ const PAGES = [
   "overview",
   "costs",
   "people",
+  "settings",
   "models",
   "backup",
 ] as const;

@@ -124,7 +124,7 @@ public class DailyCap(DailyCapSettings settings, IServiceScopeFactory scopes, Ti
     }
 
     /// <summary>The Daily cap that stops this Person writing now, their own before the app's, or nothing when they may.</summary>
-    public async Task<DailyCapReached?> ReachedAsync(Guid personId, CancellationToken ct = default)
+    public async Task<DailyCapReached?> ReachedAsync(Guid personId, CancellationToken ct = default, decimal pending = 0)
     {
         if (!settings.IsSet)
         {
@@ -132,7 +132,7 @@ public class DailyCap(DailyCapSettings settings, IServiceScopeFactory scopes, Ti
         }
 
         await using var scope = scopes.CreateAsyncScope();
-        return await ReachedAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), personId, ct);
+        return await ReachedAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), personId, ct, pending);
     }
 
     /// <summary>The Daily cap as this Person sees it, or nothing when the server has none.</summary>
@@ -153,17 +153,17 @@ public class DailyCap(DailyCapSettings settings, IServiceScopeFactory scopes, Ti
     /// <summary>When writing starts again, as the reader is told: whose midnight, as it may not be theirs.</summary>
     private string Midnight => TimeZone.Id == TimeZoneInfo.Utc.Id ? "midnight UTC" : $"midnight, {TimeZone.Id.Replace('_', ' ')} time";
 
-    private async Task<DailyCapReached?> ReachedAsync(LapillosDb db, Guid personId, CancellationToken ct)
+    private async Task<DailyCapReached?> ReachedAsync(LapillosDb db, Guid personId, CancellationToken ct, decimal pending = 0)
     {
         var (start, end) = DayOf(Now, TimeZone);
         var today = db.ModelCalls.Where(c => c.At >= start);
-        if (settings.PerPerson is { } own && await today.Where(c => c.PersonId == personId).SumAsync(c => c.Cost ?? 0, ct) >= own)
+        if (settings.PerPerson is { } own && await today.Where(c => c.PersonId == personId).SumAsync(c => c.Cost ?? 0, ct) + pending >= own)
         {
             return new(WritingLimitCodes.PersonDailyCap,
                 $"You have reached what you may spend on writing in a day. You can write again after {Midnight}.", end);
         }
 
-        return settings.App is { } all && await today.SumAsync(c => c.Cost ?? 0, ct) >= all
+        return settings.App is { } all && await today.SumAsync(c => c.Cost ?? 0, ct) + pending >= all
             ? new(WritingLimitCodes.AppDailyCap,
                 $"Lapillos has reached what it may spend on writing in a day, for everyone. Writing starts again after {Midnight}.",
                 end)

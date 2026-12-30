@@ -132,6 +132,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             : instructions == JourneyRelationships.Rules ? JourneyRelationships.Scripted(input)
             : instructions == ArticleChoice.Rules ? """{ "article": 1 }"""
             : instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)
+            : instructions == HopChecks.Rules ? HopChecks.Scripted(input)
             : instructions == CitationCheck.Rules ? CitationsJson(input)
             : JsonFor(input);
         used?.Invoke(Counted(instructions + input, json));

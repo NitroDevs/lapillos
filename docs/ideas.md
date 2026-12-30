@@ -399,13 +399,9 @@ in how two things connect. It answers the side chat's third step, on hold above.
    [issue 27](https://github.com/NitroDevs/lapillos/issues/27)). Until Hops are checked, a try's further calls are the
    model asked again when its Bridge doesn't fit the map.
 3. Checking Hops ([#185](https://github.com/NitroDevs/lapillos/issues/185)). Wikipedia links are
-   [built](adr/0040-wikipedia-links-on-bridge-hops.md). Two changes follow.
-   - **Passages and runtime settings.** Add one typed, database-backed admin setting for paid checks and repair.
-     Disabled by default, admins only, or everyone, enforced for the requesting Person on each new request. Keep who
-     changed it and when. Leave Source configuration for later and personal keys to #183. Use only permitted Sources
-     selected for the journey. Bound retrieval time, concurrency and total input across Sources. Batch judgments,
-     validate quotes with CitationCheck.IsIn, keep attribution and respect personal Visibility. Distinguish a
-     supporting quote from a completed assessment that found none. Show either ahead of Wikipedia link evidence.
+   [built](adr/0040-wikipedia-links-on-bridge-hops.md), as are [Passage checks and runtime availability](adr/0041-admins-choose-who-can-check-bridge-hops.md).
+   - **More runtime settings.** Bring other non-secret settings, including Source availability, to the admin page
+     later. Personal keys are tracked separately in #183.
    - **Repair.** Ask once for only the stretches with a completed assessment finding no support. Preserve endpoints,
      reach and unaffected Hops, recheck replacements and keep the original on failure. Count all Model Calls against
      the try's cap, Costs and the Daily cap. Missing links and unavailable checks never trigger repair.

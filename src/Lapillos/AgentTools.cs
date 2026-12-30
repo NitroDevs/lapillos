@@ -112,7 +112,11 @@ public static class AgentTools
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
             Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == journeyId, ct),
         };
-        return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
+        return Answer(me.IncludesPersonal ? view : view with
+        {
+            Concepts = [.. view.Concepts.Select(WithoutPersonalItem)],
+            Bridges = view.Bridges?.Select(b => b with { ClosingEvidence = b.ClosingEvidence?.Visible(false) }).ToList(),
+        }, JourneyEndpoints.Json);
     }
 
     /// <summary>
@@ -121,6 +125,7 @@ public static class AgentTools
     /// </summary>
     private static ConceptView WithoutPersonalItem(ConceptView c) => c with
     {
+        HopEvidence = c.HopEvidence?.Visible(false),
         Anchor = c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? null : c.Anchor,
         Pages = null,
     };

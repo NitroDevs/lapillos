@@ -387,6 +387,7 @@ public static class PublicLinks
 
     private static ConceptView PublicConcept(Concept c) => View.Of(c) with
     {
+        HopEvidence = c.HopEvidence?.Visible(false),
         Status = c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading,
         Opened = false,
         Writing = false,

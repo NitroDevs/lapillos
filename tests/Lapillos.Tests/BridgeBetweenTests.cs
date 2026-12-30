@@ -316,6 +316,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
     public async Task A_journeys_file_keeps_where_a_Bridge_ends_and_its_steer()
     {
         var app = await StartWithAdminAsync();
+        await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
         var (id, obsidian, pumice) = await TwoExploredAsync(app.Client, useWikipedia: true);
         await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "through the rocks" });
         string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
@@ -327,6 +328,9 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         var journey = await GetJsonAsync(app.Client, $"/api/journeys/{copyId}");
         var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
         Assert.False(bridge.GetProperty("closingWikipediaLinked").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, bridge.GetProperty("closingEvidence").GetProperty("quote").ValueKind);
+        Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c =>
+            c.GetProperty("hopEvidence").ValueKind == JsonValueKind.Object && c.GetProperty("hopEvidence").GetProperty("sourceId").GetString() == "wikipedia");
         Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c => c.TryGetProperty("wikipediaLinked", out var linked) && linked.ValueKind == JsonValueKind.True);
         string to = bridge.GetProperty("toId").GetString()!;
         Assert.Equal(("Pumice", "through the rocks", "leads to"),

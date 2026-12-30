@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230191235_Version44";
+    public override string LastMigrationId => "20261230213804_Version45";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -97,6 +97,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Lapillos.Bridge", b =>
             {
                 b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ClosingEvidence")
                     .HasColumnType("TEXT");
 
                 b.Property<bool?>("ClosingWikipediaLinked")
@@ -238,6 +241,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("ExploredAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HopEvidence")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("HopLabel")
@@ -1164,6 +1170,27 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                         Name = "",
                         Role = "Admin"
                     });
+            });
+
+        modelBuilder.Entity("Lapillos.RuntimeSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("BridgeChecks")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ChangedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ChangedBy")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("RuntimeSettings");
             });
 
         modelBuilder.Entity("Lapillos.Section", b =>

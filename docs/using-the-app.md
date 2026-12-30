@@ -1060,6 +1060,18 @@ An arrow means one article links to the other. They may link for a different rea
 A hollow circle means there is no link evidence. The explanation distinguishes a missing link from an unavailable
 check. Older Bridges have no check. This adds no Model Call and the Bridge still joins the map if Wikipedia is slow.
 
+Admins can open **Menu → Settings → Bridges** to choose who can **Check Hops against Sources**. This starts
+**Disabled**. Choose **Admins only** to try it, or **Everyone** to include readers who can edit the journey.
+**Save changes** applies the choice to the next request, without a restart. The page shows who last saved it
+and when. Disabling checks leaves previously saved evidence in place.
+
+A quotation mark means a Source supplied a supporting quote. Select it to read the words and see where they
+came from. A question mark means the model examined Passages but found no supporting quote. Neither result
+settles whether the Hop is true. If the check cannot run or finishes without a usable answer, the Wikipedia
+mark or hollow circle remains. These checks can add time and Cost. They use the same limits as the rest of
+the Bridge. A reader of a shared journey can see saved evidence, including personal quotes. Public links
+and files exported without personal text leave personal evidence out.
+
 On the map, **Build a bridge** in the toolbar opens a panel beside the map, where the Chat goes and in its place, for
 anyone who may add to the journey; it shows how many Loose topics are waiting. It isn't there on public links or in
 Replay, and Escape from within it closes it. Its **Topics** tab lists the Loose topics as ghost stones, each with

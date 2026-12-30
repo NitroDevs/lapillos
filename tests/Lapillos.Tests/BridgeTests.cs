@@ -74,6 +74,85 @@ public sealed class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Only_admins_change_checks_and_the_requesting_Person_controls_eligibility()
+    {
+        var app = await StartWithAdminAsync();
+        var reader = await AddPersonAsync(app, "Bea", "bea@example.com");
+        const string path = "/api/admin/settings";
+        Assert.Equal("disabled", (await GetJsonAsync(app.Client, path)).GetProperty("bridgeChecks").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(reader, HttpMethod.Get, path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(reader, HttpMethod.Put, path, new { bridgeChecks = "everyone" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(app.Client, HttpMethod.Put, path, new { })).StatusCode);
+
+        async Task CheckAsync(HttpClient client, bool enabled)
+        {
+            var started = await GetJsonAsync(client, "/api/journeys", new { concept = "Lava", useWikipedia = true });
+            string id = started.GetProperty("id").GetString()!;
+            string root = started.GetProperty("rootId").GetString()!;
+            await ExploreAsync(client, id, root);
+            string loose = await AddLooseAsync(client, id, "Magma chamber");
+            int before = (await KindsAsync(app)).Count(k => k == RequestKind.Bridge);
+            var lines = await BridgeAsync(client, id, loose, new { reach = "middling", from = root });
+            var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
+            Assert.True(stones[0].GetProperty("wikipediaLinked").GetBoolean());
+            Assert.Equal(enabled ? 2 : 1, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge) - before);
+            if (enabled)
+            {
+                Assert.Equal("wikipedia", stones[0].GetProperty("hopEvidence").GetProperty("sourceId").GetString());
+                Assert.Equal(JsonValueKind.Null, stones[1].GetProperty("hopEvidence").GetProperty("quote").ValueKind);
+                string file = await client.GetStringAsync($"/api/journeys/{id}/export");
+                Assert.Contains("A scripted passage", file);
+                Assert.Contains("hopEvidence", file);
+            }
+            else
+            {
+                Assert.Equal(JsonValueKind.Null, stones[0].GetProperty("hopEvidence").ValueKind);
+            }
+        }
+
+        await CheckAsync(app.Client, false);
+        var saved = await GetJsonAsync(app.Client, path, new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
+        Assert.Equal("Ada", saved.GetProperty("changedBy").GetString());
+        Assert.Equal("adminsOnly", (await GetJsonAsync(app.Client, path)).GetProperty("bridgeChecks").GetString());
+        await CheckAsync(reader, false);
+        await CheckAsync(app.Client, true);
+        await GetJsonAsync(app.Client, path, new { bridgeChecks = "everyone" }, HttpMethod.Put);
+        await CheckAsync(reader, true);
+        await GetJsonAsync(app.Client, path, new { bridgeChecks = "disabled" }, HttpMethod.Put);
+        await CheckAsync(app.Client, false);
+    }
+
+    [Fact]
+    public async Task Personal_Hop_evidence_stays_out_of_files_without_personal_text()
+    {
+        var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
+        await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
+        var started = await GetJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useZotero = true });
+        string id = started.GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, started.GetProperty("rootId").GetString()!);
+        string loose = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var lines = await BridgeAsync(app.Client, id, loose, new { });
+        var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
+        Assert.All(stones.EnumerateArray(), c => Assert.True(c.GetProperty("hopEvidence").GetProperty("personal").GetBoolean()));
+        Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
+        Assert.DoesNotContain("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?personalText=false"));
+    }
+
+    [Fact]
+    public async Task Planning_can_spend_the_cap_without_losing_the_Bridge_or_paying_for_checks()
+    {
+        var app = await StartWithAdminAsync("--Scripted:Prices:Input", "100", "--Scripted:Prices:Output", "100", "--Bridge:Cap", "0.01");
+        await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
+        var started = await GetJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useWikipedia = true });
+        string id = started.GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, started.GetProperty("rootId").GetString()!);
+        string loose = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var lines = await BridgeAsync(app.Client, id, loose, new { });
+        Assert.Contains(lines, l => l.GetProperty("type").GetString() == "bridged");
+        Assert.Single(await KindsAsync(app), k => k == RequestKind.Bridge);
+    }
+
+    [Fact]
     public async Task A_Bridge_joins_a_Loose_topic_to_the_map_through_new_stones_and_is_counted_at_its_start()
     {
         var app = await StartWithAdminAsync();

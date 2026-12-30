@@ -410,6 +410,19 @@ public sealed class DailyCapTests : IAsyncDisposable
         Assert.Empty(new DailyCapSettings(null, null).UnpricedProblems(models, prices, default));
     }
 
+    [Theory]
+    [InlineData(App)]
+    [InlineData(PerPerson)]
+    public async Task The_next_paid_call_counts_unrecorded_spending_in_the_same_request(string setting)
+    {
+        var app = await StartAsync([setting, "1", .. Priced]);
+        await SpendAsync(app, People.Owner, 0.6m);
+        var cap = app.Services.GetRequiredService<DailyCap>();
+        Assert.Null(await cap.ReachedAsync(People.Owner, pending: 0.39m));
+        Assert.NotNull(await cap.ReachedAsync(People.Owner, pending: 0.4m));
+        Assert.Equal(0.6m, await TodayAsync(app));
+    }
+
     [Fact]
     public async Task The_fee_for_web_searches_counts_towards_the_cap()
     {

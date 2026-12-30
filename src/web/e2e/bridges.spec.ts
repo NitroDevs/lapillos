@@ -38,6 +38,51 @@ async function addLoose(page: Page, name: string) {
     .press("Enter");
 }
 
+test("an admin can try Hop checks and turn them off without changing saved evidence", async ({
+  page,
+}) => {
+  async function choose(name: RegExp) {
+    await page.goto("/settings");
+    const option = page.getByRole("radio", { name });
+    await option.check();
+    const save = page.getByRole("button", { name: "Save changes" });
+    if (await save.isEnabled()) {
+      await save.click();
+      await expect(page.getByText(/Settings saved/)).toBeVisible();
+    }
+  }
+  try {
+    await choose(/^Admins only/);
+    await page.reload();
+    await expect(
+      page.getByRole("radio", { name: /^Admins only/ }),
+    ).toBeChecked();
+    await startJourney(page, `Magma ${unique()}`, true);
+    await openPanel(page);
+    await addLoose(page, `Jazz ${unique()}`);
+    await topics(page).getByRole("button", { name: "Bridge it" }).click();
+    const supported = page
+      .getByRole("button", { name: /Supported by a Source/ })
+      .first();
+    await supported.click();
+    const detail = page.locator(".hop-detail:popover-open");
+    await expect(detail).toContainText("A scripted passage");
+    await expect(detail.getByRole("link")).toContainText("Wikipedia");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: /No supporting quote found/ })
+      .first()
+      .press("Enter");
+    await expect(detail).toContainText("Passages checked");
+    const journey = page.url();
+    await choose(/^Disabled/);
+    await page.goto(journey);
+    await expect(supported).toBeVisible();
+  } finally {
+    await choose(/^Disabled/);
+  }
+});
+
 test("a topic is bridged to the map, and goes back to Build a bridge when the Bridge is removed", async ({
   page,
 }) => {

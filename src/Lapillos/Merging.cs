@@ -133,6 +133,7 @@ public partial class KnowledgeJourney
         {
             child.Parent = kept;
             child.WikipediaLinked = null;
+            child.HopEvidence = null;
         }
 
         // One branch has one side and one colour. What hangs from the Start is a branch of its own, and stays as it was.
@@ -219,6 +220,7 @@ public partial class KnowledgeJourney
     {
         kept.Parent = merged.Parent;
         kept.WikipediaLinked = null;
+        kept.HopEvidence = null;
         if (merged.Parent is null)
         {
             // The journey starts from it now, and was started by whoever started it.
@@ -299,6 +301,7 @@ public partial class KnowledgeJourney
             {
                 bridge.To = kept;
                 bridge.ClosingWikipediaLinked = null;
+                bridge.ClosingEvidence = null;
             }
         }
 
@@ -310,6 +313,7 @@ public partial class KnowledgeJourney
             {
                 bridge.To = null;
                 bridge.ClosingWikipediaLinked = null;
+                bridge.ClosingEvidence = null;
                 if (closing is { From.ExploredAt: null } || (closing is not null && IsConnection(closing)))
                 {
                     CrossLinks.Remove(closing);
