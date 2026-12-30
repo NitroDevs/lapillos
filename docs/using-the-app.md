@@ -125,6 +125,11 @@ see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too
   Events of the same Concept are marked too.
 - **Read** opens the Event's Concept on the map. **Show on the map** points to it, and opens nothing. **Close up** stretches
   time until a very short Event has some length.
+- **Show on the map**, under an Era's name in the list, rings every Concept with an Event during that Era in the Era's
+  colour, even one that was under way as it began, and dims the rest. An Event in a year that two Eras share is only the
+  later one's. A bar names the Era and leads to the one before or after it. The Era stays as you open and close
+  Concepts, until you close it, press Esc, go to an Event's Concept from the Timeline or build a bridge. What is folded
+  away stays so: the stone in front of a Concept is ringed for it, and the bar says how many there are.
 - In the list, the up and down arrows choose the Event before or after, and Home and End the first or last. Esc or T goes
   back to the map, which is as you left it, or at the chosen Event's Concept.
 - **Concepts without dates**, at the end of the list, leads to each explored Concept that has none.

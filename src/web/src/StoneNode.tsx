@@ -16,6 +16,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
@@ -90,6 +91,8 @@ export interface StoneData extends Record<string, unknown> {
   goal: string | null;
   /** Dropped back, because another Concept is in focus. */
   dimmed: boolean;
+  /** The colour of the Era the map shows, as the Timeline has it, where this is one of its stones. */
+  era: CSSProperties | null;
   /** The journey writes from Wikipedia's passages. */
   usesWikipedia: boolean;
   /** The journey writes from the reader's Zotero library. */
@@ -163,7 +166,7 @@ const TrashIcon = () => (
 );
 
 const StoneFace = memo(function StoneFace(data: StoneData) {
-  const { concept, isOpen, isCursor, folded, dimmed } = data;
+  const { concept, isOpen, isCursor, folded, dimmed, era } = data;
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
   const isTopic = concept.status === "Unexplored" && !isOpen;
   const card = useLingering(isOpen, 260);
@@ -182,6 +185,8 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-cursor={isCursor || undefined}
       data-folded={folded || undefined}
       data-dimmed={dimmed || undefined}
+      data-era={era ? "" : undefined}
+      style={era ?? undefined}
       data-journeys={journeys.out || journeys.in ? true : undefined}
       data-bridge={onOpenBridge(concept, openBridges) || undefined}
       data-lit={
