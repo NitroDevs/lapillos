@@ -79,6 +79,8 @@ export interface StoneActions {
   /** Asks the AI again for what a merge left to be written. */
   writeMerged: (id: string, writing: MergeWriting) => void;
   open: (id: string) => void;
+  /** What the reader's own agent is doing about a topic left to it, while it is. */
+  askedOf: (id: string) => string | undefined;
   exploreInBackground: (id: string) => void;
   setCursor: (id: string) => void;
   setHover: (id: string | null) => void;

@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  askAgent,
+  cancelAsk,
+  ConceptError,
+  fetchAsks,
+  fetchMcpStatus,
+  nameOwners,
+  type AskView,
+  type ConceptView,
+} from "./ai.ts";
+
+// Explore left to the reader's own agent over MCP (docs/explore-with-your-own-agent.md).
+
+const WITH_AGENT_KEY = "lapillos.exploreWithAgent";
+/** How often to ask after the agent while something waits for it, and while nothing does. */
+const ASKED_EVERY = 2000;
+const IDLE_EVERY = 10_000;
+
+const wasWithAgent = () => {
+  try {
+    return localStorage.getItem(WITH_AGENT_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+export const isOpenAsk = (ask: AskView) =>
+  ask.state === "waiting" || ask.state === "taken";
+
+/** What is said of an ask, after the topic's name. */
+export function askLine(ask: AskView): string {
+  const agent = ask.by ?? "Your agent";
+  switch (ask.state) {
+    case "waiting":
+      return "Waiting for your agent…";
+    case "taken":
+      return [
+        `${agent} is writing…`,
+        ask.progress && `${ask.progress.done} of ${ask.progress.of}.`,
+        ask.note,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    case "done":
+      return ask.note ?? `${agent} wrote it.`;
+    case "declined":
+    case "failed":
+      return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
+    case "cancelled":
+      return "Cancelled.";
+    case "expired":
+      return "No agent took it within an hour.";
+  }
+}
+
+/** The Concept that exploring one leads to: itself, or the explored one that has its name already. */
+export function exploreTarget(
+  concepts: Record<string, ConceptView | undefined>,
+  id: string,
+): string {
+  const concept = concepts[id];
+  // One just made isn't on the map yet.
+  if (concept?.status !== "Unexplored") return id;
+  return (
+    nameOwners(Object.values(concepts).filter((c) => !!c))(concept.name)?.id ??
+    id
+  );
+}
+
+/**
+ * The reader's asks to their own agent on this journey, kept up to date.
+ * @param canAsk Whether the reader may add to the journey at all.
+ * @param onChanged Told when an ask moved on, as the agent may have written something.
+ */
+export function useAgentAsks(
+  journeyId: string,
+  canAsk: boolean,
+  onChanged: () => void,
+) {
+  /** Whether the server has it on. Null until it says, which only a reader who chose their agent waits for. */
+  const [offered, setOffered] = useState<boolean | null>(null);
+  const [chosen, setChosen] = useState(wasWithAgent);
+  const [listening, setListening] = useState(false);
+  const [asks, setAsks] = useState<AskView[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+  const known = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!canAsk) return;
+    let gone = false;
+    fetchMcpStatus().then(
+      (mcp) => gone || setOffered(!!mcp.asks),
+      () => gone || setOffered(false),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [canAsk]);
+
+  const look = useCallback(async () => {
+    const found = await fetchAsks();
+    const mine = found.asks.filter((a) => a.journeyId === journeyId);
+    setListening(found.listening);
+    setAsks(mine);
+    const now = JSON.stringify(mine);
+    if (known.current !== null && known.current !== now) changed.current();
+    known.current = now;
+  }, [journeyId]);
+
+  const isOn = canAsk && offered === true;
+  const withAgent = isOn && chosen;
+  const isAsked = asks.some(isOpenAsk);
+  const follows = isOn && (chosen || isAsked);
+  useEffect(() => {
+    if (!follows) return;
+    const again = () => void look().catch(console.warn);
+    again();
+    const timer = setInterval(again, isAsked ? ASKED_EVERY : IDLE_EVERY);
+    return () => clearInterval(timer);
+  }, [follows, isAsked, look]);
+
+  const ask = useCallback(
+    async (conceptId: string) => {
+      setError(null);
+      try {
+        await askAgent(journeyId, conceptId);
+        await look();
+      } catch (e) {
+        setError(
+          e instanceof ConceptError ? e.message : "Something went wrong.",
+        );
+      }
+    },
+    [journeyId, look],
+  );
+  const cancel = useCallback(
+    async (askId: string) => {
+      // One that ended meanwhile is said by looking again.
+      await cancelAsk(askId).catch(console.warn);
+      await look().catch(console.warn);
+    },
+    [look],
+  );
+  const choose = useCallback((on: boolean) => {
+    setChosen(on);
+    try {
+      localStorage.setItem(WITH_AGENT_KEY, String(on));
+    } catch {
+      // Without storage, it is chosen again next time.
+    }
+  }, []);
+
+  return {
+    isOn,
+    withAgent,
+    /** False while it isn't known yet whether Explore goes to the agent. */
+    isKnown: !canAsk || !chosen || offered !== null,
+    listening,
+    asks,
+    error,
+    ask,
+    cancel,
+    choose,
+  };
+}

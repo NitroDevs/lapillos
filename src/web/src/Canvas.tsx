@@ -60,6 +60,8 @@ import {
 } from "./Bridges";
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
+import { AskPanel } from "./AskPanel";
+import { askLine, exploreTarget, isOpenAsk, useAgentAsks } from "./agentAsks";
 import { Logo } from "./Logo";
 import { Connections } from "./Connections";
 import { DeleteConcept } from "./DeleteConcept";
@@ -118,6 +120,10 @@ const NO_BRIDGES: BridgeView[] = [];
 /** How long each stone of a new Bridge takes to appear after the one before. */
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
+/** Also of a topic just made, which isn't on the map yet. */
+const isUnexplored = (concepts: Record<string, Concept>, id: string) =>
+  ((concepts[id] as Concept | undefined)?.status ?? "Unexplored") ===
+  "Unexplored";
 let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
@@ -371,7 +377,7 @@ function JourneyMap({
   }, [isPublic]);
   const {
     journey,
-    explore,
+    explore: exploreHere,
     ask,
     refresh,
     restore,
@@ -397,6 +403,28 @@ function JourneyMap({
       lookForAssets();
       lookForDates();
     },
+  );
+  /** Explore left to the reader's own agent, where the server offers it and they chose it. */
+  const agent = useAgentAsks(
+    saved.id,
+    canEdit && !isPublic,
+    () => void catchUp().catch(console.warn),
+  );
+  const { withAgent, ask: askOwnAgent } = agent;
+  const mapped = useRef(journey.concepts);
+  mapped.current = journey.concepts;
+  /**
+   * Explores a topic with the model chosen in the app, or leaves it to the reader's own agent, where it stays Unexplored
+   * until the agent has written it. Returns the id of the Concept to show.
+   */
+  const explore = useCallback(
+    (id: string) => {
+      if (!withAgent) return exploreHere(id);
+      const target = exploreTarget(mapped.current, id);
+      if (isUnexplored(mapped.current, target)) void askOwnAgent(target);
+      return target;
+    },
+    [withAgent, exploreHere, askOwnAgent],
   );
   // Writing may keep its Diagrams as Assets as it ends.
   const writing = Object.values(journey.concepts).filter(
@@ -776,11 +804,14 @@ function JourneyMap({
 
   // ---- Moving between Concepts --------------------------------------------------------------------
 
+  const started = useRef(false);
   useEffect(() => {
-    if (mapStart !== null) return;
+    if (mapStart !== null || !agent.isKnown || started.current) return;
+    started.current = true;
     explore(startId);
-    markOpened(startId);
-  }, [explore, markOpened, startId, mapStart]);
+    if (withAgent && isUnexplored(mapped.current, startId)) setIsOpen(false);
+    else markOpened(startId);
+  }, [explore, markOpened, startId, mapStart, agent.isKnown, withAgent]);
 
   const needsText =
     isOpen && active.status === "Reading" && active.sections === null;
@@ -829,6 +860,8 @@ function JourneyMap({
   const open = (id: string) => {
     if (!canEdit && concepts[id]?.status === "Unexplored") return;
     const target = explore(id); // May be an existing Concept with the same name.
+    // There is nothing to read until the agent has written it. The reader stays where they are meanwhile.
+    if (withAgent && isUnexplored(concepts, target)) return setCursor(target);
     markOpened(target);
     replay.stop();
     setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
@@ -1566,6 +1599,15 @@ function JourneyMap({
   };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
+  const asked = useMemo(
+    () =>
+      new Map(
+        agent.asks
+          .filter(isOpenAsk)
+          .flatMap((a) => a.conceptIds.map((id) => [id, askLine(a)] as const)),
+      ),
+    [agent.asks],
+  );
   const actions = useMemo<StoneActions>(
     () => ({
       journeyId: saved.id,
@@ -1637,6 +1679,7 @@ function JourneyMap({
       merged,
       writeMerged: (id, writing_) => void writeMerged(id, writing_),
       open: (id) => handlers.current.open(id),
+      askedOf: (id) => asked.get(id),
       exploreInBackground: (id) => {
         if (canEdit) explore(id);
       },
@@ -1684,6 +1727,7 @@ function JourneyMap({
     }),
     [
       ask,
+      asked,
       saved.publicToken,
       assets,
       lookForAssets,
@@ -1863,6 +1907,16 @@ function JourneyMap({
         />
         Age
       </label>
+      {agent.isOn && (
+        <label data-tip="Leave Explore to your own agent, such as Claude Code">
+          <input
+            type="checkbox"
+            checked={withAgent}
+            onChange={(e) => agent.choose(e.target.checked)}
+          />
+          My agent
+        </label>
+      )}
       {canCompact && (
         <label data-tip="Stack long runs of Concepts, for a narrower map">
           <input
@@ -2483,6 +2537,19 @@ function JourneyMap({
                 setWriteProblem(null);
                 if (barBusy && !("steps" in barBusy)) setBridging(null);
               }}
+            />
+          )}
+        {agent.isOn &&
+          (withAgent || agent.asks.some(isOpenAsk)) &&
+          !isReplaying &&
+          !inTimeline && (
+            <AskPanel
+              asks={agent.asks}
+              listening={agent.listening}
+              error={agent.error}
+              nameOf={(id) => concepts[id]?.name}
+              onCancel={(id) => void agent.cancel(id)}
+              onOpen={(id) => handlers.current.open(id)}
             />
           )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}

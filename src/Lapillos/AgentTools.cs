@@ -41,6 +41,7 @@ public static class AgentTools
 {
     private const string Journey = "The journey's id, a GUID.";
     private const string ConceptIdIs = "A Concept's id, such as c12.";
+    private const string ForAsk = "The askId from take_ask or wait_for_ask, when writing for one. Refused once it is cancelled.";
 
     // Reading.
 
@@ -348,10 +349,11 @@ public static class AgentTools
         [Description("Its name: one line of at most 60 characters.")] string name,
         [Description("Why it is worth a look from its parent: one line of at most 80 characters.")] string why,
         [Description("The item of an explorable Source it is about, such as a project in a repository.")] ConceptAnchor? anchor = null,
+        [Description(ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        if ((await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) ?? await AgentAskTools.CheckAsync(http, me, askId, journeyId, ct)) is { } refused)
         {
             return refused;
         }
@@ -392,10 +394,11 @@ public static class AgentTools
         [Description(ConceptIdIs)] string conceptId,
         [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
         [Description("For the first public Section, supply a public one-sentence description for the stone, including the starting Concept. At most 160 characters. Ignored on later Sections or when already set.")] string? summary = null,
+        [Description(ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        if ((await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) ?? await AgentAskTools.CheckAsync(http, me, askId, journeyId, ct)) is { } refused)
         {
             return refused;
         }
@@ -595,7 +598,7 @@ public static class AgentTools
         };
 
     /// <summary>Lines that show on the map: one line each, within its limit, with no web address.</summary>
-    private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
+    internal static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
     {
         var problems = lines
             .Where(l => l.Value is null

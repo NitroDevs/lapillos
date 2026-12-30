@@ -151,6 +151,12 @@ A secret a Person makes for one Agent, to read, or to write too, as them, for 1 
 only if made to.
 _Avoid_: API key
 
+**Ask**:
+Something a Person leaves to their own Agent by pressing it in the app, such as Explore, instead of to the in-app model.
+It waits for an agent, is taken by one, and ends as done, declined, failed, cancelled or expired. Only an Agent of the
+Person who asked ever hears of it.
+_Avoid_: Task, job, request
+
 **Visibility**:
 Whether a Section or a Passage is public or personal. A public link, and an Agent whose token doesn't include personal
 text, leave personal text out. Text from a personal Source is personal whatever it says.

@@ -61,6 +61,8 @@ export default defineConfig({
         // Agents over MCP, which may write.
         Mcp__Enabled: "true",
         Mcp__Write: "true",
+        // Explore may be left to the reader's own agent.
+        Mcp__Asks: "true",
         Database__Path: process.env.LAPILLOS_E2E_DB,
       },
       reuseExistingServer: false,

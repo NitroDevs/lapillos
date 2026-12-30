@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230191235_Version44";
+    public override string LastMigrationId => "20261230223956_Version45";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -67,6 +67,74 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AgentTokens");
+            });
+
+        modelBuilder.Entity("Lapillos.Ask", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("AskedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("By")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("ConceptIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("Done")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("EndedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HeardAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("Of")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Seq")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("TokenId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("WaitingSince")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("JourneyId");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("TokenId");
+
+                b.ToTable("Asks");
             });
 
         modelBuilder.Entity("Lapillos.Association", b =>
@@ -1358,6 +1426,26 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("PersonId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.Ask", b =>
+            {
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany()
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.AgentToken", null)
+                    .WithMany()
+                    .HasForeignKey("TokenId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Lapillos.Association", b =>

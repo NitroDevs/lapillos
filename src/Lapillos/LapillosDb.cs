@@ -54,6 +54,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
     public DbSet<JourneyLink> JourneyLinks => Set<JourneyLink>();
 
     public DbSet<AgentToken> AgentTokens => Set<AgentToken>();
+    public DbSet<Ask> Asks => Set<Ask>();
 
     public DbSet<JourneyAsset> Assets => Set<JourneyAsset>();
 
@@ -430,6 +431,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 s => JsonSerializer.Deserialize<PlanState>(s, JsonSerializerOptions.Web)!);
         });
         AgentTokenModel.Configure(model);
+        AskModel.Configure(model);
         model.Entity<JourneyAsset>(asset =>
         {
             asset.ToTable("JourneyAssets");

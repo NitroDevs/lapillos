@@ -139,6 +139,7 @@ public static class LapillosApp
         app.MapPublicList();
         app.MapPasskeys();
         app.MapAgentTokens();
+        app.MapAsks();
         app.MapLapillosMcp();
         app.MapSources();
         app.MapModels();
