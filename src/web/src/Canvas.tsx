@@ -100,6 +100,8 @@ import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
 import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
+import { Timeline, ViewSwitch, type TimelinePlace } from "./Timeline";
+import { useTimeline } from "./timelines";
 
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
@@ -198,6 +200,10 @@ const REPLAY_ROOM = 56;
 
 /** A map narrower than this has no room for a full card with whole stones on both sides of it. */
 const NARROW_MAP = 1240;
+/** What the Map | Timeline switch takes of the toolbar, on a journey with dates. */
+const SWITCH_ROOM = 180;
+/** Where the map is clear of the journey's name and Goal. */
+const BELOW_NAME = 110;
 /** The narrowest card that still reads well. */
 const NARROWEST_CARD = 460;
 
@@ -305,6 +311,10 @@ function JourneyMap({
     tooLarge,
     measure: measureExports,
   } = useJourneyFiles(saved.id, saved.publicToken);
+  const { timeline: dated, look: lookForDates } = useTimeline(
+    saved.id,
+    saved.publicToken,
+  );
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -374,6 +384,7 @@ function JourneyMap({
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
       takeInPublic(view);
       lookForAssets();
+      lookForDates();
     },
   );
   // Writing may keep its Diagrams as Assets as it ends.
@@ -459,6 +470,14 @@ function JourneyMap({
   const [finding, setFinding] = useState<string | null>(null);
   /** Build a bridge is open beside the map, where the Chat would be: one at a time. */
   const [building, setBuilding] = useState(false);
+  /** The Timeline is asked for in place of the map, which stays as it is underneath. */
+  const [timing, setTiming] = useState(false);
+  const [eventId, setEventId] = useState<number | null>(null);
+  /** The Concept of the Event chosen since the Timeline was opened, which the map shows afterwards. Until then it stays. */
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const timelinePlace = useRef<TimelinePlace>({ stretch: null, year: null });
+  /** The Concept pointed to when the reader last left the Timeline. While it still is, the Timeline is as they left it. */
+  const leftTimelineAt = useRef<string | null>(null);
   /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
   const [choosingLoose, setChoosingLoose] = useState<string | null>(null);
   /** The Concept Build a bridge opens on Between two from: "Another way to…" on a stone. */
@@ -487,6 +506,18 @@ function JourneyMap({
         `${c.id}${c.status === "Unexplored" ? "?" : ""}<${c.parentId}${c.side}`,
     )
     .join();
+  /** What the Timeline shows: a Concept may have been deleted since its Events were looked up. */
+  const timeline = useMemo(
+    () => ({
+      ...dated,
+      events: dated.events.filter((e) => concepts[e.conceptId]),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dated, shape],
+  );
+  const hasTimeline = timeline.events.length > 0;
+  const inTimeline = timing && hasTimeline;
+  const picked = pickedId !== null && concepts[pickedId] ? pickedId : null;
   // Another device may have moved the reading position away from this bookmarked topic.
   const focusedParent =
     !isOpen && concepts[cursorId]?.status === "Unexplored"
@@ -663,7 +694,7 @@ function JourneyMap({
     return () => removeEventListener("resize", onResize);
   }, [moveCamera]);
 
-  const bringIntoView = (s: Stone) => {
+  const bringIntoView = (s: Stone, highest = 20) => {
     const { x, y, zoom: z } = flow.getViewport();
     const lowest =
       innerHeight - margins().bottom - (isReplaying ? REPLAY_ROOM : 0);
@@ -675,7 +706,8 @@ function JourneyMap({
         : right > mapWidth() - 30
           ? mapWidth() - 30 - right
           : 0;
-    const dy = top < 20 ? 20 - top : bottom > lowest ? lowest - bottom : 0;
+    const dy =
+      top < highest ? highest - top : bottom > lowest ? lowest - bottom : 0;
     if (dx || dy) {
       void flow.setViewport(
         { x: Math.round(x + dx), y: Math.round(y + dy), zoom: z },
@@ -732,6 +764,7 @@ function JourneyMap({
     setPointedLink(null);
     setPanel(null);
     setMerged(null);
+    setTiming(false);
     setIsOpen(true);
     moveCamera("card");
   };
@@ -1161,6 +1194,41 @@ function JourneyMap({
     }
   };
 
+  /**
+   * Shows the Timeline, at the Concept pointed to if it has an Event. The start of the map is where nobody has chosen
+   * anything yet, so all of time shows evenly. The map stays as it is underneath.
+   */
+  const showTimeline = () => {
+    replay.stop();
+    setChatting(false);
+    closeBuilding();
+    lookForDates();
+    if (leftTimelineAt.current !== cursorId) {
+      timelinePlace.current.year = null;
+      setEventId(
+        cursorId === journey.rootId
+          ? null
+          : (timeline.events.find((e) => e.conceptId === cursorId)?.id ?? null),
+      );
+    }
+    setPickedId(null);
+    setTiming(true);
+  };
+  /** Back to the map as it was, or at the Concept of the Event chosen since. */
+  const showMap = (at = picked) => {
+    leftTimelineAt.current = at ?? cursorId;
+    setTiming(false);
+    if (at === null) return whenBack(() => focusStone(cursorId));
+    if (at === openId) return whenBack(() => point(at));
+    setIsOpen(false);
+    setCursor(at);
+    setFinding(at);
+  };
+  /** Once the map can take the focus again. */
+  const whenBack = (then: () => void) => {
+    requestAnimationFrame(then);
+  };
+
   const startReplay = async () => {
     if (await replay.start()) moveCamera("map");
   };
@@ -1174,20 +1242,24 @@ function JourneyMap({
       .querySelector<HTMLElement>(`[data-stone="${id}"]`)
       ?.focus({ preventScroll: true });
 
-  const point = (id: string) => {
+  const point = (id: string, highest?: number) => {
     setCursor(id);
     forgetHover();
     focusStone(id);
     if (id === openId) moveCamera("card");
-    else bringIntoView(stones.get(id)!);
+    else bringIntoView(stones.get(id)!, highest);
   };
 
   // Once the card is closed and the stone unfolded, which its place depends on.
   const isFound =
-    finding !== null && !isOpen && stones.get(finding)?.folded === false;
+    finding !== null &&
+    !isOpen &&
+    !inTimeline &&
+    stones.get(finding)?.folded === false;
   useEffect(() => {
     if (!isFound) return;
-    point(finding);
+    // It comes from out of sight, so clear of the journey's name and Goal too.
+    point(finding, BELOW_NAME);
     setFinding(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFound]);
@@ -1264,6 +1336,14 @@ function JourneyMap({
       return;
     }
     if (e.key === "?") return setShowingShortcuts(true);
+    if (inTimeline) {
+      if (e.key === "Escape" || e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        showMap();
+      }
+      return;
+    }
+    if ((e.key === "t" || e.key === "T") && hasTimeline) return showTimeline();
     if (isReplaying) {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       const isOnButton = !!(e.target as HTMLElement).closest?.("button");
@@ -1328,7 +1408,7 @@ function JourneyMap({
   // React Flow draws the stones a frame or so later: until then the Concept's id is still on the closing card's text,
   // which would take the focus and then lose it to the page as it hides.
   useEffect(() => {
-    if (isOpen || isReplaying) return;
+    if (isOpen || isReplaying || inTimeline) return;
     let wait = 0;
     let tries = 0;
     const focusWhenDrawn = () => {
@@ -1339,7 +1419,7 @@ function JourneyMap({
     };
     focusWhenDrawn();
     return () => clearTimeout(wait);
-  }, [isOpen, cursorId, isReplaying]);
+  }, [isOpen, cursorId, isReplaying, inTimeline]);
 
   // ---- Rendering ----------------------------------------------------------------------------------
 
@@ -1617,9 +1697,17 @@ function JourneyMap({
     !isPublic && all.filter((c) => c.status === "Reading").length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ""] : active;
 
+  /** A small screen's toolbar has no room for it: the Timeline is one of the options there. */
+  const viewSwitch = hasTimeline && !card.small && (
+    <ViewSwitch view="map" onTimeline={showTimeline} />
+  );
+
   /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
   const options = (
     <>
+      {hasTimeline && card.small && (
+        <button onClick={showTimeline}>Timeline</button>
+      )}
       {!isOpen && canReplay && (
         <button
           onClick={() => void startReplay()}
@@ -1703,9 +1791,12 @@ function JourneyMap({
         data-reading={isOpen || undefined}
         data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
+        data-timeline={inTimeline || undefined}
         data-narrow={card.narrow || undefined}
-        // Away from the text, the toolbar has the way back to it.
-        data-full={(fullHeight && !card.small && !strayed) || undefined}
+        // Away from the text, the toolbar has the way back to it. The Timeline needs its own.
+        data-full={
+          (fullHeight && !card.small && !strayed && !inTimeline) || undefined
+        }
         style={
           {
             "--zoom": zoom,
@@ -1714,81 +1805,84 @@ function JourneyMap({
           } as React.CSSProperties
         }
       >
-        <ReactFlow
-          nodes={nodes}
-          nodeTypes={nodeTypes}
-          forceColorMode="light"
-          defaultViewport={initialViewport}
-          minZoom={MIN_ZOOM}
-          maxZoom={1.6}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          nodesFocusable={false}
-          elementsSelectable={false}
-          zoomOnDoubleClick={false}
-          disableKeyboardA11y
-          deleteKeyCode={null}
-          selectionKeyCode={null}
-          onPaneClick={() => !isOpen && setAtRest(true)}
-          onMoveEnd={(_, view) => {
-            const s = stones.get(activeId);
-            if (!s || !isOpen) return setStrayed(false);
-            const [cx, cy] = [
-              s.x * view.zoom + view.x,
-              s.y * view.zoom + view.y,
-            ];
-            setStrayed(
-              view.zoom < 0.75 ||
-                cx < 0 ||
-                cx > mapWidth() ||
-                cy < 0 ||
-                cy > innerHeight,
-            );
-          }}
-        >
-          <Ground />
-          <Connections
-            journey={shown}
-            stones={frame}
-            settled={shownStones}
-            foreground={foreground}
-            focusId={focusId}
-            openId={openId}
-            activeId={placeId}
-            showCrossLinks={showCrossLinks}
-            hidden={hidden}
-            bridges={bridges}
-            zoom={zoom}
-          />
-          {isOpen && !card.small && all.length > 5 && (
-            <MiniMap
-              pannable
-              zoomable
-              // A click goes there, as a drag does.
-              onClick={(_, at) =>
-                void flow.setCenter(at.x, at.y, {
-                  zoom: flow.getZoom(),
-                  duration: prefersReducedMotion() ? 0 : 380,
-                })
-              }
-              nodeComponent={MiniStone}
-              nodeClassName={(n) => {
-                const {
-                  concept,
-                  isOpen: open_,
-                  folded,
-                } = (n as StoneNodeType).data;
-                return folded
-                  ? "mini-folded"
-                  : open_
-                    ? "mini-open"
-                    : `mini-${concept.status.toLowerCase()}`;
-              }}
-              maskColor="rgb(206 210 203 / 0.55)"
-              ariaLabel="Overview of the Knowledge Journey"
+        {/* Under the Timeline, neither the keyboard nor a screen reader finds the map. */}
+        <div className="map" inert={inTimeline}>
+          <ReactFlow
+            nodes={nodes}
+            nodeTypes={nodeTypes}
+            forceColorMode="light"
+            defaultViewport={initialViewport}
+            minZoom={MIN_ZOOM}
+            maxZoom={1.6}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            nodesFocusable={false}
+            elementsSelectable={false}
+            zoomOnDoubleClick={false}
+            disableKeyboardA11y
+            deleteKeyCode={null}
+            selectionKeyCode={null}
+            onPaneClick={() => !isOpen && setAtRest(true)}
+            onMoveEnd={(_, view) => {
+              const s = stones.get(activeId);
+              if (!s || !isOpen) return setStrayed(false);
+              const [cx, cy] = [
+                s.x * view.zoom + view.x,
+                s.y * view.zoom + view.y,
+              ];
+              setStrayed(
+                view.zoom < 0.75 ||
+                  cx < 0 ||
+                  cx > mapWidth() ||
+                  cy < 0 ||
+                  cy > innerHeight,
+              );
+            }}
+          >
+            <Ground />
+            <Connections
+              journey={shown}
+              stones={frame}
+              settled={shownStones}
+              foreground={foreground}
+              focusId={focusId}
+              openId={openId}
+              activeId={placeId}
+              showCrossLinks={showCrossLinks}
+              hidden={hidden}
+              bridges={bridges}
+              zoom={zoom}
             />
-          )}
-        </ReactFlow>
+            {isOpen && !card.small && all.length > 5 && (
+              <MiniMap
+                pannable
+                zoomable
+                // A click goes there, as a drag does.
+                onClick={(_, at) =>
+                  void flow.setCenter(at.x, at.y, {
+                    zoom: flow.getZoom(),
+                    duration: prefersReducedMotion() ? 0 : 380,
+                  })
+                }
+                nodeComponent={MiniStone}
+                nodeClassName={(n) => {
+                  const {
+                    concept,
+                    isOpen: open_,
+                    folded,
+                  } = (n as StoneNodeType).data;
+                  return folded
+                    ? "mini-folded"
+                    : open_
+                      ? "mini-open"
+                      : `mini-${concept.status.toLowerCase()}`;
+                }}
+                maskColor="rgb(206 210 203 / 0.55)"
+                ariaLabel="Overview of the Knowledge Journey"
+              />
+            )}
+          </ReactFlow>
+        </div>
 
         {isPublic ? (
           <div className="masthead" role="banner">
@@ -2191,7 +2285,34 @@ function JourneyMap({
             onClose={closeBuilding}
           />
         )}
-        {barBridge && !isReplaying && (
+        {inTimeline && (
+          <Timeline
+            timeline={timeline}
+            concepts={concepts}
+            chosenId={eventId}
+            onChoose={(event) => {
+              setEventId(event?.id ?? null);
+              setPickedId(event?.conceptId ?? null);
+            }}
+            place={timelinePlace}
+            onMap={() => showMap()}
+            wayBack={
+              !card.small
+                ? null
+                : isOpen && (picked === null ? !strayed : picked === activeId)
+                  ? "Back to the text"
+                  : "Map"
+            }
+            onRead={(id) => {
+              leftTimelineAt.current = id;
+              // A card that was open already doesn't take the focus by itself.
+              if (id === openId) whenBack(() => focusStone(id));
+              open(id);
+            }}
+            onShow={showMap}
+          />
+        )}
+        {barBridge && !isReplaying && !inTimeline && (
           <BridgeBar
             key={barBridge.id}
             bridge={barBridge}
@@ -2250,7 +2371,12 @@ function JourneyMap({
           />
         )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
-        <nav className="toolbar" aria-label="Map" hidden={isReplaying}>
+        <nav
+          className="toolbar"
+          aria-label="Map"
+          hidden={isReplaying || inTimeline}
+        >
+          {viewSwitch}
           <button
             onClick={back}
             disabled={!previousConcept}
@@ -2282,7 +2408,8 @@ function JourneyMap({
               </button>
             )
           )}
-          {card.small || mapWidth() <= NARROW_MAP ? (
+          {card.small ||
+          mapWidth() <= NARROW_MAP + (hasTimeline ? SWITCH_ROOM : 0) ? (
             <MapOptions
               on={[showAge && "Age", compact && canCompact && "Compact"].filter(
                 (o) => o !== false,
@@ -2297,7 +2424,11 @@ function JourneyMap({
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>
 
-        <aside className="keys" aria-label="Keys" hidden={isReplaying}>
+        <aside
+          className="keys"
+          aria-label="Keys"
+          hidden={isReplaying || inTimeline}
+        >
           <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> point,{" "}
           <kbd>Enter</kbd> opens, <kbd>Esc</kbd> steps back,{" "}
           <button

@@ -1848,6 +1848,57 @@ export async function fetchJourneyIfChanged(
   };
 }
 
+/** Something in time that a Concept's text describes, for the Timeline. */
+export interface DatedEventView {
+  id: number;
+  conceptId: string;
+  name: string;
+  /** In a small part of EDTF: see eventDate.ts. */
+  date: string;
+  /** The words its writer gave for it. */
+  quote: string | null;
+  /** Where the Concept's text cites those words now. Null when it doesn't: the Event is its writer's claim. */
+  citation: {
+    sectionId: number;
+    number: number;
+    title: string;
+    sourceId: string;
+  } | null;
+  visibility: Visibility;
+  agent: AgentWriter | null;
+  model: string | null;
+  writtenAt: string;
+}
+
+/** A named stretch of a journey's time. */
+export interface EraView {
+  id: number;
+  name: string;
+  date: string;
+  conceptId: string | null;
+  agent: AgentWriter | null;
+  model: string | null;
+  writtenAt: string;
+}
+
+export interface TimelineView {
+  events: DatedEventView[];
+  eras: EraView[];
+}
+
+/** What a journey dates, in the order of time, or what of it a public link shows. */
+export const fetchTimeline = async (
+  id: string,
+  publicToken?: string,
+): Promise<TimelineView> =>
+  (
+    await answer(
+      publicToken
+        ? `/api/public/${encodeURIComponent(publicToken)}/timeline`
+        : `/api/journeys/${encodeURIComponent(id)}/timeline`,
+    )
+  ).json();
+
 export const fetchHistory = async (id: string): Promise<JourneyHistory> =>
   (await call(`/${id}/history`)).json();
 

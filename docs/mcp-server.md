@@ -183,8 +183,8 @@ app's.
 ### Dating a journey
 
 A Concept can have Dated Events, and a journey Eras ([ADR 0037](adr/0037-dates-are-kept-as-written-and-their-evidence-looked-for.md)).
-The app has no view of them yet. `GET /api/journeys/{id}/timeline` gives what `get_timeline` does, for anyone who may read
-the journey.
+The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/journeys/{id}/timeline` gives what
+`get_timeline` does, for anyone who may read the journey.
 
 ```json
 {

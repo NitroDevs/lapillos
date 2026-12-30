@@ -69,7 +69,7 @@ On basalt: `--on-basalt` `#f1f3ee` (11.7), `--on-basalt-soft` `#c9d0ca` (8.3), `
 `--danger-on-basalt` `#f4c7b8` (8.6), and `--basalt-raised` `#444d4a` for what is pointed at. They replace `#c3cac4`,
 `#a9c3e8`, `#b9cde8`, `#8fb3e3` and `#434c49`.
 
-Stone tints, Subject colours and the overview's `--series-*` stay as they are. They are data, not interface.
+Stone tints, Subject colours, the overview's `--series-*` and the Timeline's `--era-*` stay as they are. They are data, not interface.
 `--ink-soft` is at least 4.9:1 on every tint.
 
 Colour never says something alone. Put a word, a number or an icon with it.
@@ -248,7 +248,9 @@ A row of small buttons under what they act on: `.section-tray`.
 - At most three. A fourth goes in a menu.
 
 The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. On a phone it
-keeps Back and Map, and `MapOptions.tsx` has the rest behind one button.
+keeps Back and Map, and `MapOptions.tsx` has the rest behind one button. The Timeline has one of its own, and both start
+with the Map | Timeline switch on a journey with dates. On a phone, Timeline is one of the options, and the Timeline's
+toolbar starts with the way back.
 
 ### Tooltips
 
