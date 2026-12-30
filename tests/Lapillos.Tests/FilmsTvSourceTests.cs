@@ -67,6 +67,7 @@ public class FilmsTvSourceTests
         Assert.All(web.Asked, u => Assert.Equal("https", u.Scheme));
         Assert.All(web.UserAgents, a => Assert.Equal("Lapillos/0.1 (+https://github.com/NitroDevs/lapillos)", a));
         Assert.Contains("VALUES ?work { wd:Q185867 }", Assert.Single(web.Queries));
+        Assert.Equal("3s", Assert.Single(web.Limits));
 
         var again = await source.FindAsync(Noir, CancellationToken.None);
 
@@ -270,8 +271,7 @@ public class FilmsTvSourceTests
 
         Assert.Contains("VALUES ?work { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
         Assert.Equal(4, query.Split("LIMIT 50").Length - 1);
-        // Once for the items themselves, and beside each of the two ways to each topic. Said once for both ways, the real
-        // service looked through every film it has, and ran out of time.
+        // Once for the items themselves, and beside each of the two ways to each topic, which the service answers sooner.
         Assert.Equal(1 + (4 * 2), query.Split("wdt:P345 ?imdb").Length - 1);
     }
 
@@ -593,6 +593,8 @@ public class FilmsTvSourceTests
         public List<string> UserAgents { get; } = [];
         /// <summary>What the query service was asked, in full.</summary>
         public List<string> Queries { get; } = [];
+        /// <summary>How long each query may take, which the real service reads from the form and not from the address.</summary>
+        public List<string> Limits { get; } = [];
 
         /// <summary>The longest address the query service takes, a little under what it did when tried in December 2026.</summary>
         public const int LongestAddress = 4_000;
@@ -713,8 +715,10 @@ public class FilmsTvSourceTests
             string query = Uri.UnescapeDataString(uri.Query);
             if (uri.Host == WikidataClient.QueryHost && request.Content is { } sent)
             {
-                query = QueryHelpers.ParseQuery(await sent.ReadAsStringAsync(cancellationToken))["query"].ToString();
+                var form = QueryHelpers.ParseQuery(await sent.ReadAsStringAsync(cancellationToken));
+                query = form["query"].ToString();
                 Queries.Add(query);
+                Limits.Add(form["timeout"].ToString());
             }
 
             if (Down.Contains(uri.Host) || (NamesDown && query.Contains("props=labels&", StringComparison.Ordinal)))

@@ -46,9 +46,10 @@ name were taken from the query service instead, the best known first. The rest r
 
 - **A query can be too long for an address.** The service answers `414` to one over about 4,110 characters, and one on 20 items of a
   name, four of them topics, has nearly 5,000. Every search for a name that many items share failed. The query is now sent in the
-  request's body, which has no such limit. Nothing is lost by that: the service keeps no answers to either kind, and
+  request's body, which has no such limit. Its time limit goes there too, as the service
+  then ignores one in the address. Nothing is lost by that: the service keeps no answers to either kind, and
   Lapillos remembers them itself. What `main` asks before this, on ten items at most, has under 4,000.
-- **Four topics are as many as fit in the time.** The seven names of the check took 0.3 to 1.4 seconds, one of the largest genres
+- **Four topics are as many as fit in the time.** The seven names of the check took 0.3 to 1.5 seconds, one of the largest genres
   about 0.6, and four of those at once 2.4, where Lapillos waits 3. With ten topics, "Dune" ran out of time.
 - **What makes something a film is said beside each way it is found**, not once after them. That is a little quicker for
   most names, and twice as quick for one genre or studio. The service's older address can't answer the other form at all.

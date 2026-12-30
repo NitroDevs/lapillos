@@ -157,9 +157,10 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
         return await RememberAsync($"ties {string.Join(' ', ids)}", KeepItems, async () =>
         {
-            // Sent as a body: in an address, the service refuses a query for four topics as too long.
-            using var query = new FormUrlEncodedContent([new("query", TiesQuery(ids))]);
-            using var answer = await queries.JsonAsync("sparql?timeout=3s", ct, sent: query)
+            // Sent as a body: in an address, the service refuses a query for four topics as too long. It then reads the time
+            // limit from there too, and not from the address.
+            using var query = new FormUrlEncodedContent([new("timeout", "3s"), new("query", TiesQuery(ids))]);
+            using var answer = await queries.JsonAsync("sparql", ct, sent: query)
                 ?? throw new HttpRequestException("Wikidata's query service wasn't found.", null, HttpStatusCode.NotFound);
             return (IReadOnlyList<WikidataTie>)[.. Root(answer).Get("results").Get("bindings").Items()
                 .Select(row => (
@@ -229,7 +230,7 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
             FILTER NOT EXISTS { ?work wdt:P31 wd:{{FilmFacts.VideoGame}} }
             """;
         // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs. What a work
-        // must be stands beside each way it is found: said once for several ways, the service looks through all it has.
+        // must be stands beside each way it is found, which the service answers sooner than when it is said once for both.
         var tied = ids.Take(MaxTopics).Select(id => $$"""
             UNION
             { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
