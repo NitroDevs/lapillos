@@ -7,6 +7,7 @@ written: 2026-12-27
 model: claude-opus-5-6
 picture: replay.webp | A journey part way through its Replay
 page: docs/using-the-app.md | Using the app
+event: 2026-12-12 | Replay
 ---
 **Replay** shows the map growing from its first stone, in the order you explored it, with where you were reading at each step.
 

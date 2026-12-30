@@ -91,7 +91,7 @@ public static class AgentTools
     [McpServerTool(Name = "get_journey", ReadOnly = true, Idempotent = true)]
     [Description("A journey's map: its Concepts, Connections, Cross-links and Bridges, without their text.")]
     public static async Task<CallToolResult> GetJourney(
-        IHttpContextAccessor accessor, JourneyWriter writer, TimeProvider time,
+        IHttpContextAccessor accessor, JourneyWriter writer, TimeProvider time, SourceAccess access,
         [Description(Journey)] Guid journeyId,
         CancellationToken ct = default)
     {
@@ -113,8 +113,15 @@ public static class AgentTools
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
             Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == journeyId, ct),
         };
-        return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
+        return Answer(ForAgent(view, me.IncludesPersonal ? access.For(me.Person) : null), JourneyEndpoints.Json);
     }
+
+    private static JourneyView ForAgent(JourneyView view, SourceGrant? grant) => view with
+    {
+        Concepts = [.. view.Concepts.Select(c => grant is null ? WithoutPersonalItem(c)
+            : c with { HopEvidence = c.HopEvidence?.ForAgent(grant) })],
+        Bridges = view.Bridges?.Select(b => b with { ClosingEvidence = b.ClosingEvidence?.ForAgent(grant) }).ToList(),
+    };
 
     /// <summary>
     /// A Concept without the item of a personal Source it was started from, or the pages readers added, as a public link
@@ -122,6 +129,7 @@ public static class AgentTools
     /// </summary>
     private static ConceptView WithoutPersonalItem(ConceptView c) => c with
     {
+        HopEvidence = c.HopEvidence?.Visible(false),
         Anchor = c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? null : c.Anchor,
         Pages = null,
     };
@@ -220,7 +228,7 @@ public static class AgentTools
         "a file to commit with code as name.lapillos.json: public Assets with their bytes, in a stable order, without " +
         "personal text or who read it. A file larger than an import takes is refused, never cut short.")]
     public static async Task<CallToolResult> ExportJourney(
-        IHttpContextAccessor accessor, AssetStore store,
+        IHttpContextAccessor accessor, AssetStore store, SourceAccess access,
         [Description(Journey)] Guid journeyId,
         [Description("A file to commit with a repository's code, which carries the bytes of public images and PDFs.")] bool forRepository = false,
         [Description("Each image's and PDF's bytes in the file, in base64, instead of a reference.")] bool withFiles = false,
@@ -241,6 +249,15 @@ public static class AgentTools
             db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, store, assetReferences: !withFiles) is not { } export)
         {
             return NotFound();
+        }
+
+        if (personal && access.For(me.Person) is { All: false } grant)
+        {
+            export = export with
+            {
+                Concepts = [.. export.Concepts.Select(c => c with { HopEvidence = c.HopEvidence?.ForAgent(grant) })],
+                Bridges = export.Bridges?.Select(b => b with { ClosingEvidence = b.ClosingEvidence?.ForAgent(grant) }).ToList(),
+            };
         }
 
         http.Response.RegisterForDispose(export);
@@ -293,7 +310,7 @@ public static class AgentTools
             await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
             await writer.ImportAsync(made, lastRead);
             return Answer(
-                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with
+                ForAgent(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), me.IncludesPersonal ? grant : null) with
                 {
                     AssetsLeftOut = JourneyImport.LeftOut(export),
                     LinksLeftOut = JourneyImport.LinksLeftOut(export, JourneyImport.MayLink(sources)),

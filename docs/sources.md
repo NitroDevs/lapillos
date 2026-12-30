@@ -469,8 +469,7 @@ Wikidata are given without it.
 A journey can start from the very film you mean rather than its name, as many share one. A search finds it on Wikidata,
 and shows up to six films, shows, people, genres, movements, series, awards and studios of that name, each with a few
 words that tell it apart, such as "1984 film by David Lynch". Anything that has no film or show tied to it is left out.
-The app's part of this, a search box on the start page, comes with
-[#189](https://github.com/NitroDevs/lapillos/issues/189); the server's is below.
+[Films and TV](using-the-app.md#films-and-tv) in Using the app says where the search is, and the server's part is below.
 
 The journey's first Concept is then tied to that item, and named by its English Wikipedia article, such as "Dune (1984
 film)", or else by its own name with its year and kind. It is written from that item and nothing else of its name: when the item can't

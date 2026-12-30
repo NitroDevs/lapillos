@@ -31,6 +31,7 @@ export function usePages(): PageGroup[] {
             ...(signedIn && signedIn.status.mode !== "none"
               ? ([{ page: "people", label: "People" }] as const)
               : []),
+            { page: "settings", label: "Settings" },
             { page: "models", label: "AI models" },
             ...(signedIn
               ? ([{ page: "backup", label: "Database backup" }] as const)

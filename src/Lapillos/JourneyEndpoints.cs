@@ -122,11 +122,12 @@ public record JourneyView(
 /// <param name="Pages">Web pages readers added to it. Empty when it has none, and always on a public link.</param>
 /// <param name="MergedNames">The names of Concepts merged into it, a topic by one of which leads to it. Empty when there are none.</param>
 /// <param name="WikipediaLinked">Whether Wikipedia links the Hop’s articles, if checked.</param>
+/// <param name="HopEvidence">The incoming Hop’s Passage assessment, if completed.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
     DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null,
     IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null,
-    IReadOnlyList<LinkedPageView>? Pages = null, IReadOnlyList<string>? MergedNames = null, bool? WikipediaLinked = null);
+    IReadOnlyList<LinkedPageView>? Pages = null, IReadOnlyList<string>? MergedNames = null, bool? WikipediaLinked = null, HopEvidence? HopEvidence = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <summary>Whether each of a journey's exports is larger than an import takes.</summary>
 /// <param name="Journey">The reader's own export.</param>
@@ -260,6 +261,7 @@ public record BridgedEvent(
     Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null, CrossLinkView? Closing = null) : JourneyEvent
 {
     public bool? ClosingWikipediaLinked { get; init; }
+    public HopEvidence? ClosingEvidence { get; init; }
 
     /// <summary>
     /// When it replaced a Bridge, the ids of every Concept that went: the replaced Bridge's stones and what grew from
@@ -334,7 +336,7 @@ public static class View
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
         c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames, c.BridgeId, c.HopLabel,
         c.LooseTopicId, c.Pages.Count == 0 ? null : [.. c.Pages.Select(LinkedPageView.Of)],
-        c.MergedNames.Count == 0 ? null : c.MergedNames, c.WikipediaLinked);
+        c.MergedNames.Count == 0 ? null : c.MergedNames, c.WikipediaLinked, c.HopEvidence);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 

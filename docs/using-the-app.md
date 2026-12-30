@@ -113,6 +113,8 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 A journey seen by when things happened, for one whose Concepts have dated Events. Only an agent can give it those for now:
 see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too, with the public Events alone.
 
+![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
+
 - **The ribbon** is time, winding down the page. Arrows show which way it runs, as every other row runs from right to left.
   Each Era has a colour.
 - **A bar** is something that lasted, and **a dot** a day. **A dashed bar or dot** fell somewhere within that time,
@@ -1059,6 +1061,18 @@ two articles for each Hop, including a closing Cross-link. Select the mark besid
 An arrow means one article links to the other. They may link for a different reason than the label gives.
 A hollow circle means there is no link evidence. The explanation distinguishes a missing link from an unavailable
 check. Older Bridges have no check. This adds no Model Call and the Bridge still joins the map if Wikipedia is slow.
+
+Admins can open **Menu → Settings → Bridges** to choose who can **Check Hops against Sources**. This starts
+**Disabled**. Choose **Admins only** to try it, or **Everyone** to include readers who can edit the journey.
+**Save changes** applies the choice to the next request, without a restart. The page shows who last saved it
+and when. Disabling checks leaves previously saved evidence in place.
+
+A quotation mark means a Source supplied a supporting quote. Select it to read the words and see where they
+came from. A question mark means the model examined Passages but found no supporting quote. Neither result
+settles whether the Hop is true. If the check cannot run or finishes without a usable answer, the Wikipedia
+mark or hollow circle remains. These checks can add time and Cost. They use the same limits as the rest of
+the Bridge. A reader of a shared journey can see saved evidence, including personal quotes. Public links
+and files exported without personal text leave personal evidence out.
 
 On the map, **Build a bridge** in the toolbar opens a panel beside the map, where the Chat goes and in its place, for
 anyone who may add to the journey; it shows how many Loose topics are waiting. It isn't there on public links or in

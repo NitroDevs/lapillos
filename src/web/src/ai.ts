@@ -80,6 +80,13 @@ export interface HighlightView {
   topic: TopicView;
 }
 
+export interface HopEvidence {
+  sourceId: string | null;
+  title: string | null;
+  quote: string | null;
+  personal: boolean;
+}
+
 export interface ConceptView {
   id: string;
   name: string;
@@ -111,6 +118,7 @@ export interface ConceptView {
   /** How the stone before it on its Bridge leads to it, as "from label to". */
   hopLabel?: string | null;
   wikipediaLinked?: boolean | null;
+  hopEvidence?: HopEvidence | null;
   /** The Loose topic it was, at the end of a Bridge. */
   looseTopicId?: string | null;
   /** Web pages readers added to it, which whatever is written here draws on. Never on a public link. */
@@ -1162,6 +1170,26 @@ export const revokeInvite = async (id: string) => {
   });
 };
 
+export type FeatureAvailability = "disabled" | "adminsOnly" | "everyone";
+export interface RuntimeSettings {
+  bridgeChecks: FeatureAvailability;
+  changedAt: string | null;
+  changedBy: string | null;
+}
+
+export const fetchSettings = async (): Promise<RuntimeSettings> =>
+  (await answer("/api/admin/settings")).json();
+
+export const saveSettings = async (
+  bridgeChecks: FeatureAvailability,
+): Promise<RuntimeSettings> =>
+  (
+    await answer("/api/admin/settings", {
+      method: "PUT",
+      json: { bridgeChecks },
+    })
+  ).json();
+
 export const fetchPeople = async (): Promise<PersonListed[]> =>
   (await answer("/api/admin/people")).json();
 
@@ -2202,6 +2230,7 @@ export interface BridgeView {
   /** The label of the Cross-link from its last stone to `toId`: its last Hop. */
   toLabel?: string | null;
   closingWikipediaLinked?: boolean | null;
+  closingEvidence?: HopEvidence | null;
   /** The way the reader asked it to go, if they said. */
   why?: string | null;
   /** Total Concepts and other Bridges lost on removal or replacement, until cemented. */
@@ -2227,6 +2256,7 @@ export type BridgeEvent =
       /** For a Bridge between two Concepts: the Cross-link from its last stone to where it ends, already saved. */
       closing?: CrossLink | null;
       closingWikipediaLinked?: boolean | null;
+      closingEvidence?: HopEvidence | null;
     }
   | { type: "noBridge"; reason: string };
 

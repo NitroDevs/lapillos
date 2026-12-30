@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { whenOf } from "./eventDate.ts";
-import { byEra, conceptsByEra } from "./timelines.ts";
+import { byEra, conceptsByEra, readTimeline } from "./timelines.ts";
 
 const NOW = 2026.5;
 const dated = (name, date) => ({ name, date, when: whenOf(date, NOW) });
@@ -70,4 +70,18 @@ test("an Era lights up the Concepts with an Event during it", () => {
   assert.deepEqual(lit.get(1), new Set(["adams", "bank"]));
   assert.deepEqual(lit.get(2), new Set(["bank", "jackson"]));
   assert.deepEqual(lit.get(3), new Set());
+});
+
+test("dates are named in full when all of them are within a year, and by their years otherwise", () => {
+  const names = (...dates) =>
+    readTimeline({
+      events: dates.map((date, id) => ({ id, date })),
+      eras: [],
+    }).events.map((e) => e.when.years);
+  assert.deepEqual(names("2026-12-12", "2027-01-02"), [
+    "12 December 2026",
+    "2 January 2027",
+  ]);
+  assert.deepEqual(names("1215-06-15", "1297"), ["1215", "1297"]);
+  assert.deepEqual(names(), []);
 });

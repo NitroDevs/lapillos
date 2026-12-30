@@ -51,6 +51,7 @@ public static class LapillosApp
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton(BridgeSettings.Read(builder.Configuration));
         builder.Services.AddSingleton(CitationCheckSettings.Read(builder.Configuration));
+        builder.Services.AddSingleton<HopChecks>();
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddSingleton(ChatLimits.Read(builder.Configuration));
         builder.Services.AddSingleton<ConceptChat>();
@@ -126,6 +127,7 @@ public static class LapillosApp
         app.MapRestore();
         app.MapSignIn();
         app.MapPeople();
+        app.MapRuntimeSettings();
         app.MapJourneys();
         app.MapPost("/api/diagrams", Diagrams.PreviewAsync)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32_768));

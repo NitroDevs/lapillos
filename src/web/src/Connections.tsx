@@ -8,7 +8,8 @@ import {
   type LabelSpot,
 } from "./crossLinks";
 import { pathFrom, type Foreground } from "./focus";
-import type { BridgeView } from "./ai";
+import type { BridgeView, HopEvidence } from "./ai";
+import { wordsFor } from "./citations";
 import { onOpenBridge, openBridges, type KnowledgeJourney } from "./journey";
 import type { Stone } from "./layout";
 
@@ -289,6 +290,7 @@ export function Connections({
               {onOpenBridge(concept, open) && (
                 <HopMark
                   linked={concept.wikipediaLinked}
+                  evidence={concept.hopEvidence}
                   sentence={`${concepts[concept.parentId!].name} ${concept.hopLabel} ${concept.name}`}
                 />
               )}
@@ -312,6 +314,7 @@ export function Connections({
               {label}
               <HopMark
                 linked={closing.get(link.id)?.closingWikipediaLinked}
+                evidence={closing.get(link.id)?.closingEvidence}
                 sentence={`${concepts[link.from].name} ${label} ${concepts[link.to].name}`}
               />
             </div>
@@ -341,25 +344,67 @@ export function Connections({
 
 function HopMark({
   linked,
+  evidence,
   sentence,
 }: {
   linked: boolean | null | undefined;
+  evidence: HopEvidence | null | undefined;
   sentence: string;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const title = linked ? "Linked on Wikipedia" : "From the model, not checked";
-  const detail = linked
-    ? "One Wikipedia article links to the other. The link may be about something else."
-    : linked === false
-      ? "No direct link was found between the Wikipedia articles. The relationship may still be accurate."
-      : "No Wikipedia link check is available for this Hop.";
+  const title = evidence
+    ? evidence.quote
+      ? "Supported by a Source"
+      : "No supporting quote found"
+    : linked
+      ? "Linked on Wikipedia"
+      : "From the model, not checked";
+  const detail = evidence ? (
+    <>
+      {evidence.quote && evidence.title && evidence.sourceId ? (
+        <>
+          <span className="hop-quote">“{evidence.quote}”</span>
+          {evidence.sourceId === "wikipedia" ? (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={`https://en.wikipedia.org/wiki/${encodeURIComponent(evidence.title)}`}
+            >
+              Wikipedia · {evidence.title} (CC BY-SA 4.0)
+            </a>
+          ) : (
+            <span>
+              {wordsFor(evidence.sourceId).name} · {evidence.title}
+            </span>
+          )}
+          {evidence.personal && <span> · Personal</span>}
+        </>
+      ) : (
+        "The Passages checked didn’t support this relationship. It may still be accurate."
+      )}
+      {linked && (
+        <span className="hop-also">
+          The Wikipedia articles also link to one another.
+        </span>
+      )}
+    </>
+  ) : linked ? (
+    "One Wikipedia article links to the other. The link may be about something else."
+  ) : linked === false ? (
+    "No direct link was found between the Wikipedia articles. The relationship may still be accurate."
+  ) : (
+    "No Wikipedia link check is available for this Hop."
+  );
   return (
     <>
       <button
         type="button"
         ref={button}
         className="hop-mark nodrag nopan"
+        data-evidence={
+          evidence ? (evidence.quote ? "quote" : "unsupported") : undefined
+        }
         aria-label={`${sentence}. ${title}`}
         popoverTarget={id}
       >
@@ -373,7 +418,13 @@ function HopMark({
           strokeLinecap="round"
           aria-hidden="true"
         >
-          {linked ? (
+          {evidence ? (
+            evidence.quote ? (
+              <path d="M7 4Q3 5 3 10v2h4V8H3.3 M14 4q-4 1-4 6v2h4V8h-3.7" />
+            ) : (
+              <path d="M5 5a3 3 0 1 1 5 2.2Q8 8.5 8 10M8 13v.2" />
+            )
+          ) : linked ? (
             <path d="M4 12 12 4M5 4h7v7" />
           ) : (
             <circle cx="8" cy="8" r="4" />

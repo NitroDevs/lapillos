@@ -316,6 +316,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
     public async Task A_journeys_file_keeps_where_a_Bridge_ends_and_its_steer()
     {
         var app = await StartWithAdminAsync();
+        await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
         var (id, obsidian, pumice) = await TwoExploredAsync(app.Client, useWikipedia: true);
         await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "through the rocks" });
         string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
@@ -327,6 +328,9 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         var journey = await GetJsonAsync(app.Client, $"/api/journeys/{copyId}");
         var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
         Assert.False(bridge.GetProperty("closingWikipediaLinked").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, bridge.GetProperty("closingEvidence").GetProperty("quote").ValueKind);
+        Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c =>
+            c.GetProperty("hopEvidence").ValueKind == JsonValueKind.Object && c.GetProperty("hopEvidence").GetProperty("sourceId").GetString() == "wikipedia");
         Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c => c.TryGetProperty("wikipediaLinked", out var linked) && linked.ValueKind == JsonValueKind.True);
         string to = bridge.GetProperty("toId").GetString()!;
         Assert.Equal(("Pumice", "through the rocks", "leads to"),
@@ -434,10 +438,50 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(pumice, bridge.GetProperty("toId").GetString());
     }
 
-    private async Task<RunningApp> StartWithAdminAsync()
+    [Fact]
+    public async Task A_rename_during_a_link_check_prevents_saving_the_old_relationship()
+    {
+        var wikipedia = new RenamingWikipedia();
+        var app = await StartWithAdminAsync(wikipedia);
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client, useWikipedia: true);
+        string target = await AgentTopicAsync(app, id, pumice, "Granite");
+        wikipedia.Rename = async () =>
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await db.Journeys.SingleAsync(j => j.Id == Guid.Parse(id));
+            var writer = app.Services.GetRequiredService<JourneyWriter>();
+            int number = int.Parse(target[1..], System.Globalization.CultureInfo.InvariantCulture);
+            await writer.ReviseConceptByAgentAsync(journey.Id, journey.OwnerId, number, "Marble", null, null);
+        };
+
+        var response = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges", new { from = obsidian, to = target });
+        Assert.Contains("renamed", await response.Content.ReadAsStringAsync());
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
+    }
+
+    private sealed class RenamingWikipedia : ScriptedWikipedia, IWikipedia
+    {
+        public Func<Task> Rename { get; set; } = () => Task.CompletedTask;
+
+        async Task<bool?[]> IWikipedia.LinksAsync(IReadOnlyList<string> names, CancellationToken ct)
+        {
+            await Rename();
+            return await LinksAsync(names, ct);
+        }
+    }
+
+    private async Task<RunningApp> StartWithAdminAsync(IWikipedia? wikipedia = null)
     {
         var app = await RunningApp.StartAsync(
-            s => s.AddSingleton<ILoggerProvider>(logs),
+            s =>
+            {
+                s.AddSingleton<ILoggerProvider>(logs);
+                if (wikipedia is not null)
+                {
+                    s.AddSingleton(wikipedia);
+                }
+            },
             "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
         apps.Add(app);
         string token = logs.Newest("SetupLink")!.Split('#')[1];

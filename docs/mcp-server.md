@@ -42,6 +42,8 @@ leaves personal text out, as a public link does:
 - a Section marked personal isn't there at all;
 - a search finds a Concept with a personal Section only by its name, other names and summary, with an empty excerpt;
 - a Concept started from an item of a personal Source doesn't say which;
+- personal Hop evidence is omitted. Even with personal text enabled, the Person needs access to the Source’s
+  personal items to see its quotes;
 - an export has no personal text. With the option, only the journey's owner gets personal text in an export.
 
 While `Mcp:Sources` is on, Agent tokens in the Menu says that agents can also search the Sources this app holds, and

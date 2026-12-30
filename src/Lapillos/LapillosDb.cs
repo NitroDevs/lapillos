@@ -121,6 +121,14 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<RuntimeSettings>().Property(s => s.BridgeChecks).HasConversion<string>();
+        model.Entity<Concept>().Property(c => c.HopEvidence).HasConversion(
+            e => JsonSerializer.Serialize(e, JsonSerializerOptions.Web),
+            json => JsonSerializer.Deserialize<HopEvidence>(json, JsonSerializerOptions.Web));
+        model.Entity<Bridge>().Property(b => b.ClosingEvidence).HasConversion(
+            e => JsonSerializer.Serialize(e, JsonSerializerOptions.Web),
+            json => JsonSerializer.Deserialize<HopEvidence>(json, JsonSerializerOptions.Web));
+
         model.Entity<KnowledgeJourney>(journey =>
         {
             journey.HasIndex(j => new { j.OwnerId, j.UpdatedAt });

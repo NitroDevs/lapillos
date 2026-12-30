@@ -414,7 +414,7 @@ public static partial class JourneyImport
         for (int index = 0; index < (file.Bridges?.Count ?? 0); index++)
         {
             var part = file.Bridges![index];
-            if (bridges[part.Id].Made is not { } made || (part.ToId is null && part.Why is null && part.ClosingWikipediaLinked is null))
+            if (bridges[part.Id].Made is not { } made || (part.ToId is null && part.Why is null && part.ClosingWikipediaLinked is null && part.ClosingEvidence is null))
             {
                 continue;
             }
@@ -425,7 +425,7 @@ public static partial class JourneyImport
                 made.Why = part.Why is null ? null : Line(part.Why, MapLimits.Why, "A Bridge's steer", required: true);
                 if (part.ToId is null)
                 {
-                    Require(part.ClosingWikipediaLinked is null, "Only a closing Hop can have a Wikipedia link check.");
+                    Require(part.ClosingWikipediaLinked is null && part.ClosingEvidence is null, "Only a closing Hop can have a Wikipedia link check.");
                     return;
                 }
 
@@ -435,6 +435,7 @@ public static partial class JourneyImport
                 Require(stones.Count > 0 && stones.TrueForAll(c => c.LooseTopicId is null), problem);
                 made.To = to;
                 made.ClosingWikipediaLinked = part.ClosingWikipediaLinked;
+                made.ClosingEvidence = Evidence(part.ClosingEvidence);
                 Require(journey.ClosingLinkOf(made) is not null, problem);
             });
         }
@@ -837,6 +838,7 @@ public static partial class JourneyImport
             BridgeId = bridge?.Id,
             HopLabel = bridge is null ? null : Line(part.HopLabel ?? "", MapLimits.Label, $"How \"{name}\" is reached", required: true),
             WikipediaLinked = part.WikipediaLinked,
+            HopEvidence = Evidence(part.HopEvidence),
             LooseTopicId = loose?.Id,
             Origin = part.Origin,
             Side = part.Side,
@@ -903,7 +905,7 @@ public static partial class JourneyImport
         Require(stone == (part.BridgeId is not null) && part.Origin == ConceptOrigin.Loose == (part.LooseTopicId is not null), problem);
         if (part.BridgeId is null)
         {
-            Require(part.HopLabel is null && part.WikipediaLinked is null, problem);
+            Require(part.HopLabel is null && part.WikipediaLinked is null && part.HopEvidence is null, problem);
             return (null, null);
         }
 
@@ -1138,6 +1140,19 @@ public static partial class JourneyImport
         Require(value.Length <= max, $"{what} is longer than Lapillos keeps.");
         Require(!required || !string.IsNullOrWhiteSpace(value), $"{what} is empty.");
         return value;
+    }
+
+    private static HopEvidence? Evidence(HopEvidence? evidence)
+    {
+        if (evidence is null or { SourceId: null, Title: null, Quote: null })
+        {
+            return evidence;
+        }
+
+        Require(evidence.SourceId is { Length: > 0 and <= 100 } && evidence.Title is { Length: > 0 and <= 500 }
+            && evidence.Quote is { Length: > 0 and <= 500 } && !string.IsNullOrWhiteSpace(evidence.Quote),
+            "A supporting quote needs a Source, a title and up to 500 characters of text.");
+        return evidence with { Personal = evidence.Personal || SourceCatalog.IsPersonal(evidence.SourceId, null) };
     }
 
     /// <summary>Text that shows on the map, or names its model: one line within the map's limits, as the server keeps it.</summary>

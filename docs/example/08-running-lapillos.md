@@ -12,6 +12,7 @@ next: Deploying on Fly behind Cloudflare | Running it on the internet, with sign
 next: Hosting on a home server | Docker on a home network, and keeping it private | docs/hosting-at-home.md
 next: Deploying to another cloud | Extending: what the container needs wherever it runs | docs/deploying.md, docs/hosting-at-home.md, docs/security.md
 next: How Lapillos keeps itself secure | Keys, links, files and text that come from outside | docs/security.md
+event: 2026-12-15 | The first release
 ---
 Lapillos is made to be run by the people who use it, and its code is public. It is a server, a web app and one database file, and it needs a key for one AI provider.
 

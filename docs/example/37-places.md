@@ -9,6 +9,7 @@ also: Maps, Google Maps, Location
 link: start out as | Personal and public text
 page: docs/using-the-app.md | Using the app
 page: docs/adr/0033-a-place-is-kept-and-its-link-is-built.md | Why a place is kept, not its link
+event: 2026-12-28 | Places on a map
 ---
 A journey about an eruption, a battle or a building is easier to follow with the place at hand. Lapillos keeps it as an Asset, beside your images and PDFs.
 

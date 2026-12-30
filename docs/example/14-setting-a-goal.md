@@ -8,6 +8,7 @@ model: gpt-6
 writer: Codex
 picture: goal.webp | A journey with a goal, shown under its name
 page: docs/adr/0011-a-journey-goal-steers-the-prompts.md | A journey's goal
+event: 2026-12-14 | Goals for a journey
 ---
 Without a goal, a journey wanders wherever its topics lead, which is often the point. When you want something in particular, say so in one line, such as "Understand why earthquakes happen where they do".
 

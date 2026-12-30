@@ -5,6 +5,7 @@ import { ModelsPage } from "./Models";
 import { PageFrame } from "./PageFrame";
 import { PageHead } from "./PageHead";
 import { usePages } from "./pages";
+import { Settings } from "./Settings";
 import { People } from "./People";
 import { PersonOverview } from "./PersonOverview";
 import { useSignedIn, You } from "./SignIn";
@@ -14,6 +15,7 @@ const PAGE: Record<PageName, { title: string; content: React.ReactNode }> = {
   overview: { title: "Overview", content: <PersonOverview /> },
   costs: { title: "Costs", content: <CostsPage /> },
   people: { title: "People", content: <People /> },
+  settings: { title: "Settings", content: <Settings /> },
   models: { title: "AI models", content: <ModelsPage /> },
   backup: { title: "Database backup", content: <DatabaseBackup /> },
 };

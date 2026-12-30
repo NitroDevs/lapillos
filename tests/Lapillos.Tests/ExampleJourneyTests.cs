@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -38,6 +39,24 @@ public sealed class ExampleJourneyTests
         Assert.Contains(concepts, c => c.Status == ExplorationStatus.Unexplored);
         Assert.All(concepts, c => Assert.True(c.ParentId is null || c.Why.Length > 0, $"{c.Name} doesn't say why it is there."));
         Assert.All(concepts.Where(c => c.Status == ExplorationStatus.Reading), c => Assert.NotEmpty(c.Summary));
+    }
+
+    [Fact]
+    public void Its_features_are_dated_and_each_falls_in_an_era()
+    {
+        var file = ExampleJourney.Read(Now);
+        var (journey, _) = JourneyImport.Build(JourneyImport.Read(file.ToJson()), People.Owner, Now, [], (_, _) => true);
+        var events = file.Concepts.SelectMany(c => c.Events ?? []).ToList();
+
+        Assert.NotEmpty(events);
+        Assert.Equal(events.Count, journey.Concepts.Sum(c => c.Events.Count));
+        Assert.Equal(file.Eras!.Count, journey.Eras.Count);
+        Assert.All(events, e =>
+        {
+            Assert.True(DateOnly.TryParseExact(e.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _), $"{e.Name} isn't dated by a day: {e.Date}.");
+            Assert.Contains(file.Eras, era => era.Date.Split('/') is [var from, var to]
+                && string.CompareOrdinal(from, e.Date) <= 0 && string.CompareOrdinal(e.Date, to) <= 0);
+        });
     }
 
     /// <summary>What isn't explored yet is written from these, and would otherwise be made up.</summary>

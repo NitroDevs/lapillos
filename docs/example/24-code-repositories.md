@@ -6,6 +6,7 @@ summary: Write journeys from public GitHub projects or folders on the server, ci
 written: 2026-12-27
 model: claude-opus-5-6
 page: docs/sources.md | Sources
+event: 2026-12-13 | Code repositories
 ---
 Name a public GitHub repository in the server's settings, and a journey can be written from its files. Each citation gives the file and lines, at the version that was read, with a link to them on GitHub.
 

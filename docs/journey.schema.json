@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 44",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 44 are read.",
+  "title": "Lapillos journey, version 45",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 45 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -822,6 +822,42 @@
               "null"
             ],
             "default": null
+          },
+          "hopEvidence": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "personal": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sourceId",
+              "title",
+              "quote",
+              "personal"
+            ],
+            "default": null
           }
         },
         "required": [
@@ -985,6 +1021,42 @@
             "type": [
               "boolean",
               "null"
+            ],
+            "default": null
+          },
+          "closingEvidence": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "personal": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sourceId",
+              "title",
+              "quote",
+              "personal"
             ],
             "default": null
           }

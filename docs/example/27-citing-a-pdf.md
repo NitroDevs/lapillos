@@ -7,6 +7,7 @@ written: 2026-12-27
 model: claude-opus-5-6
 link: is a way of | Asking questions
 page: docs/adr/0026-cited-answers-from-a-journeys-pdfs.md | Answers from PDFs
+event: 2026-12-25 | Answers that cite a PDF
 ---
 Keep a PDF with a journey, then choose **Answer from a PDF** beside the question box. Pick up to three, and ask. Each citation gives the page, and **Open the PDF at this page** takes you there.
 

@@ -13,6 +13,8 @@ link: needs | People and signing in
 page: docs/using-the-app.md | Using the app
 page: docs/sign-in-and-sharing.md | Sign-in and sharing
 next: Exploring with a reading group | A scenario: one map that several people add to | docs/using-the-app.md, docs/adr/0012-locking-a-journey-for-editing.md
+event: 2026-12-13 | Sharing and public links
+event: 2026-12-28 | The Public list
 ---
 **Share…** in the Journey menu offers two ways to share, for a server with sign-in turned on.
 

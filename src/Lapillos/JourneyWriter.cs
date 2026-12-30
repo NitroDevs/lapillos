@@ -25,7 +25,7 @@ public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
     Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
     DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null,
-    CitationCheckSettings? citationCheck = null, IWikipedia? wikipedia = null)
+    CitationCheckSettings? citationCheck = null, IWikipedia? wikipedia = null, HopChecks? hopChecks = null)
 {
     private readonly BackgroundWork work = background ?? new();
     private readonly BridgeSettings bridgeSettings = bridges ?? new();

@@ -2143,6 +2143,58 @@ public sealed class McpServerTests : IAsyncDisposable
         public void End() => completed.ForEach(c => c.Callback(c.State).GetAwaiter().GetResult());
     }
 
+    [Fact]
+    public async Task Hop_evidence_follows_the_Agents_Source_grant_and_the_names_of_both_endpoints()
+    {
+        var app = await StartSignedInAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await ShareAsync(app.Client, id, "read");
+        string startId;
+        string endId;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Sections).SingleAsync(j => j.Id == Guid.Parse(id));
+            var now = DateTime.UtcNow;
+            var start = journey.AddByAgent(journey.Root, "Granite", "why", now, "Ada", journey.OwnerId);
+            var end = journey.AddByAgent(journey.Root, "Stonework", "why", now, "Ada", journey.OwnerId);
+            journey.AddSection(start, "Granite.", "agent", now);
+            journey.AddSection(end, "Stonework.", "agent", now);
+            journey.AddBridgeBetween(new Bridge(BridgeReach.Middling, now) { From = start, To = end, PersonId = journey.OwnerId },
+                [new("Quarry", "leads to", "", true, new("zotero", "First", "private incoming", true)),
+                 new("Stone carving", "leads to", "", true, new("wikipedia", "Middle", "public middle", false)),
+                 new(end.Name, "leads to", "", false, new("zotero", "Last", "private closing", true))], now);
+            await db.SaveChangesAsync();
+            startId = View.Id(start);
+            endId = View.Id(end);
+        }
+
+        var owner = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var reader = await ConnectAsync(app, await TokenAsync(bea, "read", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        async Task<string> MapAsync(McpClient client) => Text(await client.CallToolAsync("get_journey", Args(new { journeyId = id })));
+        foreach (var client in new[] { plain, reader })
+        {
+            string map = await MapAsync(client);
+            Assert.Contains("public middle", map);
+            Assert.DoesNotContain("private incoming", map);
+            Assert.DoesNotContain("private closing", map);
+        }
+
+        string before = await MapAsync(owner);
+        Assert.Contains("private incoming", before);
+        Assert.Contains("private closing", before);
+        await owner.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = startId, name = "Marble" }));
+        string renamed = await MapAsync(owner);
+        Assert.DoesNotContain("private incoming", renamed);
+        Assert.Contains("private closing", renamed);
+        await owner.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = endId, name = "Masonry" }));
+        string after = await MapAsync(owner);
+        Assert.DoesNotContain("private closing", after);
+        Assert.Contains("public middle", after);
+    }
+
     private sealed record PersonalSetup(RunningApp App, string Id, string Root, McpClient Plain, McpClient Personal);
 
     /// <summary>

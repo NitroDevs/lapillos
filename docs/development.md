@@ -101,6 +101,14 @@ Then, for version 32 (31 was `Version31` and `Upgrade30To31`):
 4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v32.sql`, the database of the version before upgraded,
    and fails once, asking you to look at it. Add rows for what is new, so that the next upgrade carries them.
 
+When a journey file changes, regenerate the schema for editors and Agents with this PowerShell command.
+
+```powershell
+$env:LAPILLOS_WRITE_SCHEMA = '1'
+try { dotnet test --filter FullyQualifiedName~JourneySchemaTests }
+finally { Remove-Item Env:LAPILLOS_WRITE_SCHEMA }
+```
+
 The tests fail until all four are done: one checks that each version from 28 has a step, and one upgrades each kept
 test database and checks that its tables match a new database's and that its rows came through. A change to the
 journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before. The
@@ -229,6 +237,8 @@ A file starts with what it is, one `key: value` to a line between two lines of `
 | `picture` | Any number: `file \| title`, a screenshot in `docs/screenshots`, kept as an Asset of the Concept |
 | `page` | Any number: `path \| title`, a document in this repository that questions and Chats there read, up to four |
 | `next` | Any number: `name \| why \| paths`, a Related Topic left to explore, and the documents, with commas between, that it is written from |
+| `event` | Any number: `date \| name`, a feature that arrived, for [the Timeline](using-the-app.md#the-timeline). The date is the day of the release it first came in, such as `2026-12-30`. One from before the first release has the day it was merged |
+| `era` | In the first file, any number, in order: `date \| name`, a stretch of the Timeline by the day it starts. It ends as the next starts, and the last with the newest `event` |
 | `goal`, `loose` | In the first file: the journey's goal, and `name \| why`, a Loose topic waiting in the tray |
 
 Then comes its text, in Markdown, without links or images. Pages lead to the documents as they were at the release the server was
@@ -238,7 +248,8 @@ built as, or to `main`'s when it wasn't built as one, and are read from GitHub w
 **Before each release**, in a pull request of its own or with the last change:
 
 1. Go through what changed since the last tag. Write a file for each new feature, change those whose feature changed, and set
-   their `written` and `model`. Plain words, short, and nothing that the app doesn't do.
+   their `written` and `model`. Plain words, short, and nothing that the app doesn't do. Give each new feature, but not each
+   change to one, an `event` with the day of this release, and correct it if the tag comes on another day.
 2. Take the [screenshots](#screenshots) again when what they show has changed.
 3. Run its tests, `dotnet test --filter ExampleJourneyTests`: they import it, and check that its links, pictures, documents
    and Diagrams are there. The end-to-end test `e2e/example.spec.ts` draws each Diagram. CI runs them all, so one that is broken can't be merged.
@@ -267,9 +278,9 @@ The screenshots are taken from a copy, with the scripted model, so nothing is wr
 so that the newest journey was last added to a minute ago. The copy runs with sign-in on, in Links mode: the script
 takes the setup link from the server's log as Robin, who so owns the samples, then invites Bea and Kai and leaves one
 invite open, shares Coffee with everyone and turns on its public link. That way People, Share and the public page have
-something to show. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
+something to show. Magna Carta is given dates for the Timeline, written by hand in `samples.mjs`. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
 have running. It needs Chromium, installed as for the end-to-end tests, or `SCREENSHOTS_BROWSER` set to a browser that is
-here already, such as `msedge`.
+here already, such as `msedge`. `SCREENSHOTS_API_PORT` moves its server when something else has port 5190.
 
 To try a change to the script without paying for a build, build with the scripted model, which writes the same few
 sentences everywhere, then build again for real once it works:
