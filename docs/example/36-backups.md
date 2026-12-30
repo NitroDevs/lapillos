@@ -9,6 +9,7 @@ also: Database backup, Restore
 picture: backup.webp | The Database backup page
 page: docs/backups.md | Copies of the database
 next: Recovering when something goes wrong | A scenario: a failed upgrade, a lost disk or a mistake | docs/backups.md, docs/database-versions.md
+event: 2026-12-13 | Copies kept elsewhere
 ---
 **Database backup**, in the Menu for admins, downloads one file with everything in it: every journey, every person and every Asset. Keep it somewhere private.
 

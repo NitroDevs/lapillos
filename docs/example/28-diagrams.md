@@ -9,6 +9,7 @@ also: Mermaid
 picture: diagram.webp | A Diagram in the text of a topic
 link: can be worked out in | Chatting about a topic
 page: docs/using-the-app.md | Using the app
+event: 2026-12-24 | Diagrams
 ---
 When order or flow is easier to see than to read, the AI can draw it. You can also ask, in a question or a chat: "show this as a timeline".
 

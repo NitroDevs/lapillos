@@ -19,6 +19,12 @@ kill_timeout = 30
   # Fly's proxy is the only client the server sees here, so everyone who opens a public link shares this limit, until
   # CloudflareProxy__Secret tells visitors apart. Then take this line out, for the usual 60 each. docs/deploying.md has how.
   PublicLinks__PerMinute = "300"
+  # Open data from Wikidata and TVmaze, for every reader. No key and no cost. docs/sources.md has the others that could
+  # be offered here.
+  Sources__FilmsTv__Enabled = "true"
+  # Agents read journeys, and build and date them, at /mcp, each with a token a Person makes on the page You.
+  Mcp__Enabled = "true"
+  Mcp__Write = "true"
 
 # The public port. No HTTP health check: Fly sends it to the machine's own address, which AllowedHosts refuses. The
 # machine never stops for being idle, so that writing in the background isn't cut off.

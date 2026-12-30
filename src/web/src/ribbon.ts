@@ -397,11 +397,12 @@ export interface Drawing<E extends Dated, R extends Dated> {
   yearAt: (s: number) => number;
 }
 
-/** From the first of it to the last, with a little to spare. A single day still has some time around it. */
+/** From the first of it to the last, with a little to spare, a day at least. A week or less still has some time around it. */
 export function extentOf(all: Dated[]) {
   const start = Math.min(...all.map((d) => d.when.start));
   const end = Math.max(...all.map((d) => d.when.end));
-  const spare = Math.max((end - start) * 0.01, 0.04);
+  const long = end - start;
+  const spare = long < 0.02 ? 0.04 : Math.max(long * 0.01, 1 / 365);
   return { first: start - spare, last: end + spare };
 }
 

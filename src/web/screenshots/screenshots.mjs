@@ -22,14 +22,14 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { chromium, request } from "@playwright/test";
 import { createLogger, createServer } from "vite";
-import { samples } from "./samples.mjs";
+import { dates, samples } from "./samples.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const server = join(repo, "src/Lapillos");
 const showcase = join(server, "data/showcase.db");
 const out = join(repo, "docs/screenshots");
 // Away from the ports used in development and by the end-to-end tests.
-const API_PORT = 5190;
+const API_PORT = Number(process.env.SCREENSHOTS_API_PORT ?? 5190);
 const WEB_PORT = 5193;
 const api = `http://localhost:${API_PORT}`;
 const web = `http://localhost:${WEB_PORT}`;
@@ -733,6 +733,30 @@ async function shoot() {
 
     page = await open(phoneOwner, "/journeys");
     await shot(page, "phone-library");
+
+    // Last, as it is a second copy of the journey, given dates by way of its file.
+    const file = await send(
+      owner.request,
+      "GET",
+      `/journeys/${journeyId(dates.journey)}/export`,
+    );
+    const writtenAt = new Date().toISOString();
+    const dated = ([name, date]) => ({ name, date, writtenAt });
+    for (const [name, events] of Object.entries(dates.events)) {
+      const concept = file.concepts.find((c) => c.name === name);
+      if (!concept) throw new Error(`No Concept ${name} to date`);
+      concept.events = events.map((e) => ({
+        ...dated(e),
+        visibility: "public",
+      }));
+    }
+    file.eras = dates.eras.map(dated);
+    const copy = await send(owner.request, "POST", "/journeys/import", file);
+    page = await open(owner, `/journeys/${copy.id}`);
+    await page.getByRole("button", { name: "Timeline", exact: true }).click();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "timeline");
   } finally {
     for (const other of others) await other.dispose();
     await browser.close();

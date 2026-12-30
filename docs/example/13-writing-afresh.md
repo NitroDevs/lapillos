@@ -8,6 +8,7 @@ model: claude-opus-5-6
 also: Versions
 link: draws on | Pages added to a topic
 page: docs/using-the-app.md | Using the app
+event: 2026-12-13 | Text written afresh
 ---
 Below each text is a line that says when it was written and by which model. If it is old, or you have added something it should know about, have it written again.
 

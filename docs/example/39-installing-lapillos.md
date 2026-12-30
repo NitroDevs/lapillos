@@ -7,6 +7,7 @@ written: 2026-12-28
 model: gpt-6
 writer: Codex
 page: docs/using-the-app.md | Installing it on a phone
+event: 2026-12-28 | Installing on a phone
 ---
 On an iPhone or iPad, open Lapillos in Safari, choose **Share**, then **Add to Home Screen**. Leave **Open as Web App** on if offered. On Android, open the Chrome menu and choose **Add to Home screen** or **Install app**.
 

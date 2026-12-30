@@ -8,6 +8,7 @@ model: claude-opus-5-6
 also: AI models
 page: docs/ai-providers.md | AI providers
 next: Adding another AI provider | Extending: the one seam that every provider goes through | docs/adr/0005-one-seam-for-every-ai-provider.md, docs/ai-providers.md
+event: 2026-12-12 | A choice of AI providers
 ---
 Lapillos writes with OpenAI, Anthropic or Gemini, using a key of your own. Set up as many as you like, and the **AI models** page shows which are ready. An admin can switch at any time, with no restart, and the change is for everyone.
 

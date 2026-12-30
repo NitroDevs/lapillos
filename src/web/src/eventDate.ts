@@ -17,7 +17,7 @@ export interface When {
   isOpen: boolean;
   /** In full, as "4 March 1841 to 4 April 1841". */
   text: string;
-  /** Only its years, as "1841 to 1845". */
+  /** Only its years, as "1841 to 1845", or in full where a whole Timeline is within a year. */
   years: string;
   /** How long it lasted, as "31 days", as far as its ends say. */
   lasted: string | null;

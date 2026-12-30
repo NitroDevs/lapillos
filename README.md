@@ -71,6 +71,10 @@ AI.
 
 ![The Coffee journey part way through its replay, with the stones explored so far](docs/screenshots/replay.webp)
 
+**The Timeline.** A journey with dates, seen by when it all happened. Agents add the dates.
+
+![The Timeline of the Magna Carta journey: a ribbon of time winding down the page from 1100 to 1297, in a colour for each era, beside a list of its events](docs/screenshots/timeline.webp)
+
 **The library.** Every journey is kept, by subject and by when you last added to it, with those shared with you apart.
 
 ![The library: Your journeys, with Mine, Shared with me and Archived, a list of subjects, and journeys under Today and Past week](docs/screenshots/library.webp)

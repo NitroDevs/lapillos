@@ -6,6 +6,7 @@ summary: Select words in the text to explore them as a topic of their own. They 
 written: 2026-12-27
 model: claude-opus-5-6
 page: docs/using-the-app.md | Using the app
+event: 2026-12-12 | Topics from highlighted words
 ---
 The AI suggests where to go next, but you may be curious about something else in the text. Select the words, and explore them.
 

@@ -113,6 +113,8 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 A journey seen by when things happened, for one whose Concepts have dated Events. Only an agent can give it those for now:
 see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too, with the public Events alone.
 
+![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
+
 - **The ribbon** is time, winding down the page. Arrows show which way it runs, as every other row runs from right to left.
   Each Era has a colour.
 - **A bar** is something that lasted, and **a dot** a day. **A dashed bar or dot** fell somewhere within that time,

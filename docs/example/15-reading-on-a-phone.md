@@ -9,6 +9,7 @@ picture: phone-reading.webp | A topic on a phone
 picture: phone-topics.webp | Related Topics, listed below the text
 picture: phone-library.webp | The library on a phone
 page: docs/using-the-app.md | Using the app
+event: 2026-12-12 | Reading on a phone
 ---
 On a phone, a topic fills the screen. Read down to the end, and its Related Topics are listed there as buttons, each with **For later** to have it written while you read something else.
 

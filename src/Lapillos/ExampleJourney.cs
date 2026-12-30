@@ -31,7 +31,7 @@ public static class ExampleJourney
     private sealed record Topic(string File, ILookup<string, string> Said, string Text)
     {
         private static readonly string[] Keys =
-            ["name", "parent", "why", "summary", "also", "written", "writer", "model", "link", "picture", "page", "next", "loose", "goal"];
+            ["name", "parent", "why", "summary", "also", "written", "writer", "model", "link", "picture", "page", "next", "loose", "goal", "event", "era"];
 
         public string Name => One("name");
 
@@ -97,7 +97,9 @@ public static class ExampleJourney
             concepts.Add(new(
                 ids[topic.Name], topic.Name, topic.Maybe("why") ?? "", parent is null ? null : ids[parent],
                 i == 0 ? ConceptOrigin.Start : ConceptOrigin.Suggested, side, tone, ExplorationStatus.Reading, topic.One("summary"), at, at, null,
-                [section], OtherNames: topic.Maybe("also")?.Split(',', StringSplitOptions.TrimEntries), Pages: PagesOf(topic.All("page", 2), now)));
+                [section], OtherNames: topic.Maybe("also")?.Split(',', StringSplitOptions.TrimEntries), Pages: PagesOf(topic.All("page", 2), now),
+                Events: [.. topic.All("event", 2).Select(e => new JourneyExport.EventPart(
+                    e[1], e[0], written, Visibility.Public, Agent: new(writer, null, null), Model: topic.One("model")))]));
             links.AddRange(topic.All("link", 2).Select((l, n) => new JourneyExport.CrossLinkPart(
                 $"l{i}.{n}", ids[topic.Name], ids.GetValueOrDefault(l[1]) ?? throw new InvalidDataException($"{topic.File} is linked with {l[1]}, which has no file."),
                 l[0], $"{topic.Name}, {l[0]}, {l[1]}", now)));
@@ -124,7 +126,22 @@ public static class ExampleJourney
             new(Guid.Empty, topics[0].Name, began, now, Subject.Technology, false, null, false, [], topics[0].Maybe("goal")),
             concepts, links, [],
             [.. topics.SelectMany(t => t.All("loose", 2)).Select((l, i) => new JourneyExport.LooseTopicPart($"t{i}", l[0], l[1], null, now))],
-            Assets: assets);
+            Assets: assets, Eras: ErasOf(topics[0], concepts));
+    }
+
+    /// <summary>
+    /// The Eras, each given by the day it starts. It ends as the next starts, and the last just after the day of the newest
+    /// Event, so that a release dates only what is new in it.
+    /// </summary>
+    private static List<JourneyExport.EraPart> ErasOf(Topic start, IEnumerable<JourneyExport.ConceptPart> concepts)
+    {
+        string[][] eras = [.. start.All("era", 2)];
+        string end = concepts.SelectMany(c => c.Events ?? []).Select(e => DateOnly.ParseExact(e.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture))
+            .DefaultIfEmpty().Max().AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var written = DateTime.ParseExact(start.One("written"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        return [.. eras.Select((e, i) => new JourneyExport.EraPart(
+            e[1], $"{e[0]}/{(i + 1 < eras.Length ? eras[i + 1][0] : end)}", written,
+            Agent: new(start.Maybe("writer") ?? DefaultWriter, null, null), Model: start.One("model")))];
     }
 
     /// <summary>Opens a copy of it as a new journey of the Person's own.</summary>

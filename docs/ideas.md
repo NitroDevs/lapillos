@@ -32,9 +32,8 @@ symbols and calls without embeddings. Living journeys that suggest updates when 
 
 Films and TV as a Source is built ([Sources](sources.md#films-and-tv)). Left from the plan:
 
-- **Starting from a film, show or person** is built on the server
-  ([ADR 0038](adr/0038-journeys-start-from-a-film-found-by-search.md)). The search on the start page is
-  [#189](https://github.com/NitroDevs/lapillos/issues/189). Left out of it: a film as the start of a planned journey, and
+- **Starting from a film, show or person** is built
+  ([ADR 0038](adr/0038-journeys-start-from-a-film-found-by-search.md)). Left out of it: a film as the start of a planned journey, and
   showing on the card what a topic is tied to.
 - **A film in your Plex library is the same film here**: both know its IMDb id, so a Concept tied to a Plex item could be
   written from its open data too, and a passage here could offer **Open in Plex** to those who may.

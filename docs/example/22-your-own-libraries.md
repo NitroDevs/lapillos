@@ -8,6 +8,8 @@ model: claude-opus-5-6
 also: Zotero, Plex
 link: is covered by the rules in | Personal and public text
 page: docs/sources.md | Sources
+event: 2026-12-12 | Zotero
+event: 2026-12-15 | Plex
 ---
 **Zotero.** Connect your library, and journeys can cite the papers and books you have collected, by their authors, year and citation key. Lapillos reads the abstracts. It can also read parts of the full text, if you turn that on. It never reads your notes, and never writes to the library.
 

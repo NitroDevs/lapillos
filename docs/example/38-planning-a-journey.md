@@ -6,6 +6,7 @@ summary: Choose a goal and limits, review the proposed topics, then write the jo
 written: 2026-12-29
 model: gpt-6
 page: docs/using-the-app.md | Previewing and writing a journey
+event: 2026-12-28 | Planning a journey
 ---
 Choose **Plan a journey** and give it a topic or picture and a goal. For a skyline photo, try asking which buildings you can see and how they changed the city.
 

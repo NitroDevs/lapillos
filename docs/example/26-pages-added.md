@@ -7,6 +7,7 @@ written: 2026-12-27
 model: claude-opus-5-6
 also: Linked pages
 page: docs/using-the-app.md | Using the app
+event: 2026-12-24 | Pages added to a topic
 ---
 Your Sources won't cover everything. When you find a page that does, add its address on the topic's **Sources** tab, under **Pages added**.
 

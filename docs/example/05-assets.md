@@ -9,6 +9,7 @@ also: Attachments
 picture: assets.webp | The Assets tab of a card
 page: docs/asset-rules.md | Asset rules
 page: docs/using-the-app.md | Using the app
+event: 2026-12-24 | Images and PDFs kept with a journey
 ---
 An Asset is something you keep with a journey beside its text: an image, a PDF, a Diagram or a place. The screenshots in this journey are Assets. Open the **Assets** tab on this card to see one.
 
