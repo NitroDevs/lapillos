@@ -634,6 +634,49 @@ public partial class JourneyWriter
                 return !limit.IsCancellationRequested && pending < cap && (dailyCap is null || await dailyCap.ReachedAsync(plan.PersonId, limit.Token, pending) is null);
             }
 
+            async Task<IReadOnlyList<Hop>?> RepairAsync(Concept origin, IReadOnlyList<Hop> hops, HopChecks.Request checks,
+                List<HopRepair.Stretch> stretches, Dictionary<int, string[]> passages)
+            {
+                string startName = origin.Name;
+                events.TryWrite(new BridgeStepEvent("Repairing unsupported Hops", Spent(used)));
+                try
+                {
+                    string input = HopRepair.Input(startName, hops, stretches, passages, plan.Range);
+                    string answer = await asking.GetJsonAsync(HopRepair.Rules, input, HopRepair.Schema, limit.Token);
+                    if (HopRepair.Read(answer, hops, stretches, plan.Range) is { } repair
+                        && plan.Fits(origin, repair.Hops) && await MaySpendAsync())
+                    {
+                        events.TryWrite(new BridgeStepEvent("Checking replacement Hops", Spent(used)));
+                        if (plan.UseWikipedia && wikipedia is not null)
+                        {
+                            foreach (var (start, end) in HopRepair.FindStretches(repair.Hops.Count, repair.Changed.Contains))
+                            {
+                                string before = start == 0 ? startName : repair.Hops[start - 1].Name;
+                                bool?[] links = await wikipedia.LinksAsync([before, .. repair.Hops[start..(end + 1)].Select(h => h.Name)], limit.Token);
+                                for (int i = start; i <= end; i++)
+                                {
+                                    repair.Hops[i] = repair.Hops[i] with { WikipediaLinked = links[i - start] };
+                                }
+                            }
+                        }
+
+                        var checkedHops = await hopChecks.AssessAsync(checks, startName, repair.Hops, asking,
+                            used.Enqueue, MaySpendAsync, limit.Token, only: repair.Changed);
+                        if (repair.Changed.All(i => checkedHops[i].Evidence?.Quote is not null))
+                        {
+                            return checkedHops;
+                        }
+                    }
+                }
+                catch (Exception e) when (e is LanguageModelException or System.Text.Json.JsonException or OperationCanceledException or HttpRequestException)
+                {
+                    // The original already fits and carries the results of its checks.
+                }
+
+                return null;
+            }
+
+            bool triedRepair = false;
             int ask = 0;
             while (true)
             {
@@ -688,10 +731,24 @@ public partial class JourneyWriter
                         hops = hops.Select((h, i) => h with { WikipediaLinked = links[i] }).ToList();
                     }
 
+                    IReadOnlyList<Hop>? fallback = null;
                     if (fits && plan.Checks is { } checks && hopChecks is not null && await MaySpendAsync())
                     {
                         events.TryWrite(new BridgeStepEvent("Checking Hops against Sources", spent));
-                        hops = await hopChecks.AssessAsync(checks, planned.From!.Name, hops, asking, used.Enqueue, MaySpendAsync, limit.Token);
+                        Dictionary<int, string[]> passages = [];
+                        string startName = planned.From!.Name;
+                        hops = await hopChecks.AssessAsync(checks, startName, hops, asking, used.Enqueue, MaySpendAsync, limit.Token, passages);
+                        var stretches = HopRepair.Failed(hops);
+                        if (!triedRepair && stretches.Count > 0 && await MaySpendAsync())
+                        {
+                            triedRepair = true;
+                            if (await RepairAsync(planned.From, hops, checks, stretches, passages) is { } repaired)
+                            {
+                                fallback = hops;
+                                hops = repaired;
+                            }
+                        }
+
                         spent = Spent(used);
                     }
 
@@ -700,6 +757,13 @@ public partial class JourneyWriter
                     var (bridged, unfit) = plan.Ends is null
                         ? await SaveBridgeAsync(plan, planned.From!, hops)
                         : await SaveBridgeBetweenAsync(plan, hops);
+                    if (fallback is not null && unfit is { AskAgain: true })
+                    {
+                        (bridged, unfit) = plan.Ends is null
+                            ? await SaveBridgeAsync(plan, planned.From!, fallback)
+                            : await SaveBridgeBetweenAsync(plan, fallback);
+                    }
+
                     if (bridged is not null || unfit is not { AskAgain: true })
                     {
                         events.TryWrite(bridged is null ? new FailedEvent(unfit!.Why) : bridged);

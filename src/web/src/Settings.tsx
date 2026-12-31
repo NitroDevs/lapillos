@@ -73,8 +73,10 @@ export function Settings() {
             <legend>Check Hops against Sources</legend>
             <p>
               Look for a supporting quote for each Hop using the journey’s
-              Sources. Checks can increase AI costs and take longer. Wikipedia
-              article links are checked separately at no AI cost.
+              Sources. If a check finds no support, the AI can try once to
+              repair those Hops and check them again. This can increase AI costs
+              and take longer. Wikipedia article links are checked separately at
+              no AI cost.
             </p>
             {choices.map(([id, label, hint]) => (
               <label key={id}>

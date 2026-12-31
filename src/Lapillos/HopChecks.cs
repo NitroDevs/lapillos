@@ -38,7 +38,8 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
     private sealed record Answer(Check?[]? Checks);
 
     public async Task<IReadOnlyList<Hop>> AssessAsync(Request request, string from, IReadOnlyList<Hop> hops,
-        ILanguageModel asking, Action<ModelUsage> used, Func<Task<bool>> maySpend, CancellationToken ct)
+        ILanguageModel asking, Action<ModelUsage> used, Func<Task<bool>> maySpend, CancellationToken ct,
+        Dictionary<int, string[]>? failedPassages = null, IReadOnlySet<int>? only = null)
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var questions = new List<Question>();
@@ -49,6 +50,11 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
         {
             for (int i = 0; i < hops.Count && !reading.IsCancellationRequested; i++)
             {
+                if (only is not null && !only.Contains(i))
+                {
+                    continue;
+                }
+
                 string before = i == 0 ? from : hops[i - 1].Name;
                 string sentence = $"{before} {hops[i].Label} {hops[i].Name}";
                 var query = new SourceQuery(hops[i].Name, from, sentence, 3000, Used: used);
@@ -102,6 +108,8 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
                 var passages = offered[question.Hop];
                 if (check is { Passage: 0, Quote: "" })
                 {
+                    failedPassages?[index] = [.. question.Passages.Select(p => p.Text)];
+
                     result[index] = hops[index] with { Evidence = new(null, null, null, passages.Any(Personal)) };
                 }
                 else if (check.Passage is int n && n > 0 && n <= passages.Length && check.Quote is { Length: > 0 and <= 500 } quote
@@ -149,6 +157,7 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
     {
         var questions = JsonSerializer.Deserialize<Question[]>(input, JsonSerializerOptions.Web)!;
         return JsonSerializer.Serialize(new Answer([.. questions.Select(q => q.Hop % 2 == 0
+            && !q.Sentence.EndsWith("is connected through evidence to Basalt", StringComparison.Ordinal)
             ? new Check(q.Hop, 0, "")
             : new Check(q.Hop, 1, string.Join(' ', q.Passages[0].Text.Split(' ').Take(5))))]), JsonSerializerOptions.Web);
     }
