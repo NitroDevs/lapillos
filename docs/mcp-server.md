@@ -215,9 +215,11 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   | `1789/1801`, `1789/..` | From one to the other, and still going on |
   | `-0043`, `0000` | 44 BCE and 1 BCE |
 
-  What lasted, such as a term, a war or a colony, is a stretch when both ends are known, and its ends may be of different
-  kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept or another: one President's page may
-  give the day the next began.
+  What lasted, such as a term, a war or a time under one ruler, is one Event from its start to its end when the journey
+  gives both, even at different Concepts. Its start or its end is an Event as well only when readers know it by itself,
+  such as a founding or a surrender, and no stretch is there only to say that a Concept's subject existed. Its ends may
+  be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept or another: one
+  President's page may give the day the next began.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be

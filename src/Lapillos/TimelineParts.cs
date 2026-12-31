@@ -15,9 +15,11 @@ public record AgentEventPart(
 {
     internal const string Dates =
         "A day 1841-03-04, a month 1841-03, a year 1841, a decade 163X or a century 17XX, each with ~ after it for about or ? for " +
-        "disputed. What lasted, such as a term, a war or a colony, is a stretch when both ends are known: 1789/1801, or 1789/.. when " +
-        "it still goes on. Its ends may be of different kinds, as in 1865?/1877-03. A year before the common era is negative, with " +
-        "0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
+        "disputed. What lasted, such as a term, a war or a time under one ruler, is one Event from its start to its end when the " +
+        "journey gives both, even in different sentences or Concepts: Roman Britain 0043/0410, or 1789/.. when it still goes on. Its " +
+        "start or its end is an Event as well only when readers know it by itself, such as a founding or a surrender. Add no stretch " +
+        "that only says a Concept's subject existed. Ends may be of different kinds, as in 1865?/1877-03. A year before the common era " +
+        "is negative, with 0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
 }
 
 /// <summary>One Concept's Events, whole, as an agent gives them.</summary>
