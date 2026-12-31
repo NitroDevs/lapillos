@@ -130,10 +130,14 @@ stored:
 - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
   civilizations. An Event's Concept already has its place on the map to draw the paths from, but the paths need more
   width than the switchback leaves, so it wants a prototype of its own;
-- what trials of the MCP tools on 31 December 2026 left open. Agents now give terms to the day, and rule by one power from
-  its start to its end. A quote must be in a Passage the Event's own Concept cites, so a date cited only at another
-  Concept, such as Jamestown's 1607, shows as the agent's claim. "By 1708" has no form of its own. `set_timeline` answers
-  with the whole Timeline, where a count and the Events left without a citation would do.
+- what trials of the MCP tools on 31 December 2026 left open. With the wording they settled on, one run on each of two
+  journeys gave terms to the day, and wars and rule by one power from start to end. A quote must be in a Passage the
+  Event's own Concept cites, so a date cited only at another Concept, such as Jamestown's 1607, shows as the agent's
+  claim: both agents asked whether an Event belongs where its story is told or where its evidence is. "By 1708", "early
+  1846" and "in the first two years" have no form of their own, and are given as about a year. `set_timeline` answers
+  with every Event of the Concepts it was given, and all the Eras, where a count and the Events left without a citation
+  would do.
+
 ### Explore and verify a Concept
 
 Let a reader ask for deeper research on one Concept. Start with an external Agent using search and MCP.

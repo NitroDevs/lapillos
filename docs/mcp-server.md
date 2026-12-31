@@ -216,10 +216,11 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   | `-0043`, `0000` | 44 BCE and 1 BCE |
 
   What lasted, such as a term, a war or a time under one ruler, is one Event from its start to its end when the journey
-  gives both, even at different Concepts. Its start or its end is an Event as well only when readers know it by itself,
-  such as a founding or a surrender, and no stretch is there only to say that a Concept's subject existed. Its ends may
-  be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept or another: one
-  President's page may give the day the next began.
+  gives both, even at different Concepts, and even when it is the Concept itself. When the journey gives only one end,
+  that end is dated alone, as `..` is only for what still goes on. A start or an end is an Event as well only when it
+  matters by itself, such as a founding or a surrender. The whole life of a person, a place or an institution is not a
+  stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
+  or another: one President's page may give the day the next began.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
