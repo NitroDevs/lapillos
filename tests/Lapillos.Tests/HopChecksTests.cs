@@ -11,7 +11,8 @@ public class HopChecksTests
         static Hop Failed(string name) => new(name, "leads to", "", true, new(null, null, null, false));
         Hop[] original = [Failed("A"), Failed("B"), new("C", "links", "", false), Failed("D"),
             new("E", "ends", "", true, new("wiki", "Title", "Supporting quote", false))];
-        var stretches = HopRepair.Failed(original);
+        var passages = new Dictionary<int, string[]> { [0] = ["A"], [1] = ["B"], [3] = ["D"] };
+        var stretches = HopRepair.Failed(original, passages);
         Assert.Equal([new HopRepair.Stretch(0, 1), new HopRepair.Stretch(3, 3)], stretches);
         const string json = """
             {"stretches":[{"hops":[{"name":"B","label":"forms","why":""}]},
@@ -27,7 +28,34 @@ public class HopChecksTests
         Assert.Null(HopRepair.Read(json, original, stretches, (5, 6)));
         Assert.Null(HopRepair.Read(json, original, stretches, (2, 3)));
         Assert.Null(HopRepair.Read("{}", original, stretches, (4, 5)));
-        Assert.Empty(HopRepair.Failed(Hops));
+        Assert.Empty(HopRepair.Failed(Hops, passages));
+    }
+
+    [Fact]
+    public async Task Cancellation_while_checking_the_repair_budget_keeps_the_original()
+    {
+        var replacement = await HopRepair.TryAsync(
+            () => Task.FromCanceled<bool>(new CancellationToken(true)),
+            () => throw new InvalidOperationException("Repair should not start"));
+        Assert.Null(replacement);
+    }
+
+    [Fact]
+    public async Task Repair_only_sees_public_excerpts_even_when_the_assessment_used_both()
+    {
+        var sources = new SourceRegistry([new WikipediaSource(new ScriptedWikipedia()), new ZoteroSource(new ScriptedZotero())]);
+        var checks = new HopChecks(sources, new SourceAccess(new ConfigurationBuilder().Build()), NullLogger<HopChecks>.Instance);
+        var model = new ConceptGeneratorTests.FakeModel { Json = """{"checks":[{"hop":1,"passage":0,"quote":""}]}""" };
+        Dictionary<int, string[]> passages = [];
+        var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
+            model, _ => { }, () => Task.FromResult(true), CancellationToken.None, passages);
+        Assert.True(result[0].Evidence?.Personal);
+        Assert.Contains("A scripted abstract about Basalt", model.JsonInput);
+        var stretches = HopRepair.Failed(result, passages);
+        Assert.Single(stretches);
+        string input = HopRepair.Input("Lava", result, stretches, passages, (2, 4));
+        Assert.Contains("A scripted passage that introduces Basalt", input);
+        Assert.DoesNotContain("scripted abstract", input);
     }
 
     private static readonly Hop[] Hops = [new("Basalt", "becomes", ""), new("Glass", "leads to", "")];

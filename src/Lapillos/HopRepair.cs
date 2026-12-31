@@ -29,8 +29,22 @@ public static class HopRepair
     private sealed record Replacement(Step?[]? Hops);
     private sealed record Answer(Replacement?[]? Stretches);
 
-    public static List<Stretch> Failed(IReadOnlyList<Hop> hops) =>
-        FindStretches(hops.Count, i => hops[i].Evidence is { Quote: null });
+    public static List<Stretch> Failed(IReadOnlyList<Hop> hops, Dictionary<int, string[]> passages) =>
+        FindStretches(hops.Count, i => hops[i].Evidence is { Quote: null }
+            && passages.TryGetValue(i, out string[]? excerpts) && excerpts.Length > 0);
+
+    public static async Task<IReadOnlyList<Hop>?> TryAsync(Func<Task<bool>> maySpend, Func<Task<IReadOnlyList<Hop>?>> repair)
+    {
+        try
+        {
+            return await maySpend() ? await repair() : null;
+        }
+        catch (Exception e) when (e is LanguageModelException or JsonException or OperationCanceledException or HttpRequestException)
+        {
+            // The original already fits and carries the results of its checks.
+            return null;
+        }
+    }
 
     public static List<Stretch> FindStretches(int count, Func<int, bool> include)
     {

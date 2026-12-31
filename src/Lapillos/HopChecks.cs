@@ -108,7 +108,8 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
                 var passages = offered[question.Hop];
                 if (check is { Passage: 0, Quote: "" })
                 {
-                    failedPassages?[index] = [.. question.Passages.Select(p => p.Text)];
+                    // Repair writes ordinary map text, which remains visible without personal evidence.
+                    failedPassages?[index] = [.. question.Passages.Where(p => !Personal(passages[p.Number - 1])).Select(p => p.Text)];
 
                     result[index] = hops[index] with { Evidence = new(null, null, null, passages.Any(Personal)) };
                 }

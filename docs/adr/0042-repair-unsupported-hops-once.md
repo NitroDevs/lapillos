@@ -6,7 +6,9 @@ gives us a specific sentence to reconsider. A missing Wikipedia link, an unavail
 Source or an unreadable answer gives us no such signal.
 
 Before saving, ask once per try for all the failing stretches together, with the same
-bounded Passage excerpts that the check saw. Keep the endpoints fixed so neighbouring
+bounded public Passage excerpts that the check saw. Skip Hops without public excerpts.
+A repair could copy personal text into a label visible on a public link or send it to
+other Sources during rechecking. Keep the endpoints fixed so neighbouring
 sentences and their evidence still apply. Check the whole proposal against the reach
 and the map, then collect evidence again only for the replacement Hops.
 

@@ -152,6 +152,7 @@ public sealed class BridgeTests : IAsyncDisposable
         var lines = await BridgeAsync(app.Client, id, loose, new { });
         var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
         Assert.All(stones.EnumerateArray(), c => Assert.True(c.GetProperty("hopEvidence").GetProperty("personal").GetBoolean()));
+        Assert.Equal(2, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
         Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
         Assert.DoesNotContain("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?personalText=false"));
     }
