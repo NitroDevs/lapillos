@@ -402,9 +402,7 @@ in how two things connect. It answers the side chat's third step, on hold above.
    [built](adr/0040-wikipedia-links-on-bridge-hops.md), as are [Passage checks and runtime availability](adr/0041-admins-choose-who-can-check-bridge-hops.md).
    - **More runtime settings.** Bring other non-secret settings, including Source availability, to the admin page
      later. Personal keys are tracked separately in #183.
-   - **Repair.** Ask once for only the stretches with a completed assessment finding no support. Preserve endpoints,
-     reach and unaffected Hops, recheck replacements and keep the original on failure. Count all Model Calls against
-     the try's cap, Costs and the Daily cap. Missing links and unavailable checks never trigger repair.
+   - [One repair round for unsupported Hops](adr/0042-repair-unsupported-hops-once.md) is built.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge (*built*: the server in
    [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web in
    [issue 26](https://github.com/NitroDevs/lapillos/issues/26)).
