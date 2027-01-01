@@ -22,6 +22,8 @@ public enum AgentChange
     DocumentNotFound,
     /// <summary>It would replace Eras another Person's agent gave, and only the journey's owner may.</summary>
     ErasOfOthers,
+    /// <summary>Someone else has written the Concept, which the agent was to be the first to do.</summary>
+    WrittenByOthers,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -57,8 +59,9 @@ public partial class JourneyWriter
     /// <see cref="SetSectionVisibilityAsync"/> would let it make it so.
     /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
+    /// <param name="firstWriter">Not to a text that others began, as the Concept was unexplored when the agent was asked for it.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null)
+        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, bool firstWriter = false)
     {
         var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
@@ -67,6 +70,14 @@ public partial class JourneyWriter
             if (_writing.ContainsKey(concept.Id))
             {
                 result = new(AgentChange.Busy);
+                return;
+            }
+
+            // Once a part of its own is there, it was the first, whatever a reader had written after it.
+            if (firstWriter && concept.Sections.Count > 0
+                && !concept.Sections.Concat(concept.EarlierSections).Any(s => s.Agent?.Name == agent.Name && s.Agent.ReaderId == personId))
+            {
+                result = new(AgentChange.WrittenByOthers);
                 return;
             }
 

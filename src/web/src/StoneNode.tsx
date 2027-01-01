@@ -274,7 +274,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
             : "Couldn't be written. Click to try again."
           : alreadyOnMap
             ? "Already on your map"
-            : concept.why}
+            : (actions.askedOf(concept.id) ?? concept.why)}
       </span>
     </button>
   );
@@ -886,7 +886,9 @@ function CardFace({
                       }
                     >
                       <strong>{t.name}</strong>
-                      <span>{aboutTopic(t, !!capped)}</span>
+                      <span>
+                        {actions.askedOf(t.id) ?? aboutTopic(t, !!capped)}
+                      </span>
                     </button>
                     {t.status === "Unexplored" && <ForLater concept={t} />}
                   </div>

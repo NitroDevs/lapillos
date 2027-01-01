@@ -60,6 +60,7 @@ public static class McpServer
             provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => new AgentPassageRefs(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<LargeCalls>();
+        services.AddSingleton<AgentAsks>();
         services.AddSingleton(provider => PartitionedRateLimiter.Create<Guid, Guid>(token =>
             RateLimitPartition.GetSlidingWindowLimiter(token, _ => new SlidingWindowRateLimiterOptions
             {
@@ -77,7 +78,7 @@ public static class McpServer
                     "Ids of Concepts look like c12. The app checks a journey's shape, not whether what it says is true.";
             })
             .WithHttpTransport(options => options.Stateless = true)
-            .WithTools([typeof(AgentTools), typeof(AgentAssetTools), typeof(AgentSourceTools), typeof(AgentTimelineTools)], Json)
+            .WithTools([typeof(AgentTools), typeof(AgentAssetTools), typeof(AgentSourceTools), typeof(AgentTimelineTools), typeof(AgentAskTools)], Json)
             .WithRequestFilters(filters =>
             {
                 filters.AddListToolsFilter(next => async (context, ct) =>
@@ -93,6 +94,11 @@ public static class McpServer
                         result.Tools = [.. result.Tools.Where(t => !AgentSourceTools.Names.Contains(t.Name))];
                     }
 
+                    if (!MayAnswerAsks(context.Services))
+                    {
+                        result.Tools = [.. result.Tools.Where(t => !AgentAskTools.Names.Contains(t.Name))];
+                    }
+
                     return result;
                 });
                 filters.AddCallToolFilter(next => async (context, ct) =>
@@ -102,10 +108,21 @@ public static class McpServer
                         : AgentSourceTools.Names.Contains(context.Params?.Name ?? "") && !MaySearch(context.Services)
                         ? AgentTools.Refused(StatusCodes.Status403Forbidden, "sourcesRefused",
                             "The server doesn't let agents search its Sources yet (Mcp:Sources).")
+                        : AgentAskTools.Names.Contains(context.Params?.Name ?? "") && !MayAnswerAsks(context.Services)
+                        ? AgentTools.Refused(StatusCodes.Status403Forbidden, "asksRefused",
+                            "This token may only read, or the server doesn't leave anything to agents (Mcp:Asks).")
                         : LargeCalls.Tools.Contains(context.Params?.Name ?? "") && !await TurnAsync(context.Services, ct)
                         ? AgentTools.Refused(StatusCodes.Status429TooManyRequests, AgentTokenCodes.LargeCallLimit, LargeCallLimit, retryAfter: 10)
                         : await next(context, ct));
             });
+        // After the options above, which it adds to.
+        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<McpSettings>((options, settings) =>
+        {
+            if (settings.Asks)
+            {
+                AgentEvents.Add(options);
+            }
+        });
         return services;
     }
 
@@ -118,7 +135,10 @@ public static class McpServer
 
     private static bool MaySearch(IServiceProvider? services) => services?.GetService<McpSettings>()?.Sources == true;
 
-    private static bool MayWrite(IServiceProvider? services)
+    /// <summary>Whether the token may answer what its Person asks for in the app: it may write, and <c>Mcp:Asks</c> is on.</summary>
+    private static bool MayAnswerAsks(IServiceProvider? services) => services?.GetService<McpSettings>()?.Asks == true && MayWrite(services);
+
+    internal static bool MayWrite(IServiceProvider? services)
     {
         var settings = services?.GetService<McpSettings>();
         var http = services?.GetService<IHttpContextAccessor>()?.HttpContext;

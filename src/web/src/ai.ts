@@ -865,7 +865,56 @@ export interface McpStatus {
   write: boolean;
   /** Agents may search the Sources the app holds, such as Zotero, Plex and folders on the server. */
   sources?: boolean;
+  /** Explore can be left to the reader's own agent. */
+  asks?: boolean;
 }
+
+/** Something the reader asked their own agent for in the app, and where it is. */
+export interface AskView {
+  id: string;
+  kind: "explore";
+  journeyId: string;
+  /** One for Explore. */
+  conceptIds: string[];
+  state:
+    | "waiting"
+    | "taken"
+    | "done"
+    | "declined"
+    | "failed"
+    | "cancelled"
+    | "expired";
+  /** The name of the token of the agent that took it. */
+  by: string | null;
+  /** How it is going, or went, in the agent's words. */
+  note: string | null;
+  /** How far the agent is, when it says. */
+  progress: { done: number; of: number } | null;
+}
+
+/** Leaves exploring a topic to the reader's own agent. While that waits, asking again gives the same ask. */
+export const askAgent = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<AskView> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(conceptId)}/askAgent`,
+      { method: "POST" },
+    )
+  ).json();
+
+/** The reader's asks, open or ended in the last hour, and whether an agent of theirs is listening. */
+export const fetchAsks = async (): Promise<{
+  listening: boolean;
+  asks: AskView[];
+}> => (await answer("/api/me/asks")).json();
+
+export const cancelAsk = async (askId: string) => {
+  await answer(`/api/me/asks/${encodeURIComponent(askId)}`, {
+    method: "DELETE",
+  });
+};
 
 /** Whether agent tokens can be made here, from the signed-in Person's own view. Off when the server doesn't say. */
 export const fetchMcpStatus = async (): Promise<McpStatus> => {

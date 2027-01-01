@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  askAgent,
+  cancelAsk,
+  ConceptError,
+  fetchAsks,
+  fetchMcpStatus,
+  nameOwners,
+  SignInExpiredError,
+  type AskView,
+  type ConceptView,
+} from "./ai.ts";
+
+// Explore left to the reader's own agent over MCP (docs/explore-with-your-own-agent.md).
+
+const WITH_AGENT_KEY = "lapillos.exploreWithAgent";
+/** How often to ask after the agent while something waits for it, and while nothing does. */
+const ASKED_EVERY = 2000;
+const IDLE_EVERY = 10_000;
+/** How soon to ask the server again whether it has this on, when it didn't answer, and at most how late. */
+const ASK_AGAIN = 2000;
+const ASK_AGAIN_MOST = 30_000;
+
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
+
+const wasWithAgent = () => {
+  try {
+    return localStorage.getItem(WITH_AGENT_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+export const isOpenAsk = (ask: AskView) =>
+  ask.state === "waiting" || ask.state === "taken";
+
+/** What is said of an ask, after the topic's name. */
+export function askLine(ask: AskView): string {
+  const agent = ask.by ?? "Your agent";
+  switch (ask.state) {
+    case "waiting":
+      return "Waiting for your agent…";
+    case "taken":
+      return [
+        `${agent} is writing…`,
+        ask.progress && `${ask.progress.done} of ${ask.progress.of}.`,
+        ask.note,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    case "done":
+      return ask.note ?? `${agent} wrote it.`;
+    case "declined":
+    case "failed":
+      return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
+    case "cancelled":
+      return "Cancelled.";
+    case "expired":
+      return "No agent took it within an hour.";
+  }
+}
+
+/** The Concept that exploring one leads to: itself, or the explored one that has its name already. */
+export function exploreTarget(
+  concepts: Record<string, ConceptView | undefined>,
+  id: string,
+): string {
+  const concept = concepts[id];
+  // One just made isn't on the map yet.
+  if (concept?.status !== "Unexplored") return id;
+  return (
+    nameOwners(Object.values(concepts).filter((c) => !!c))(concept.name)?.id ??
+    id
+  );
+}
+
+/**
+ * The reader's asks to their own agent on this journey, kept up to date.
+ * @param canAsk Whether the reader may add to the journey at all.
+ * @param onChanged Told when an ask moved on, as the agent may have written something.
+ */
+export function useAgentAsks(
+  journeyId: string,
+  canAsk: boolean,
+  onChanged: () => void,
+) {
+  /** Whether the server has it on. Null until it says, which only a reader who chose their agent waits for. */
+  const [offered, setOffered] = useState<boolean | null>(null);
+  const [chosen, setChosen] = useState(wasWithAgent);
+  const [listening, setListening] = useState(false);
+  /** An agent of theirs is writing something, on this journey or another. */
+  const [isAtWork, setIsAtWork] = useState(false);
+  const [asks, setAsks] = useState<AskView[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+  const known = useRef<string | null>(null);
+  /** The number of the last look, and of the latest one whose answer was taken in: an older answer says nothing new. */
+  const looks = useRef({ asked: 0, seen: 0 });
+
+  useEffect(() => {
+    if (!canAsk || offered !== null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const find = (wait: number) =>
+      fetchMcpStatus().then(
+        (mcp) => gone || setOffered(!!mcp.asks),
+        // Not taken for a no: Explore would go to the in-app model, which the reader chose against.
+        (e: unknown) => {
+          if (gone || !chosen || e instanceof SignInExpiredError) return;
+          timer = setTimeout(
+            () => void find(Math.min(wait * 2, ASK_AGAIN_MOST)),
+            wait,
+          );
+        },
+      );
+    void find(ASK_AGAIN);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [canAsk, offered, chosen]);
+
+  const look = useCallback(async () => {
+    const at = ++looks.current.asked;
+    const found = await fetchAsks();
+    if (at < looks.current.seen) return;
+    looks.current.seen = at;
+    const mine = found.asks.filter((a) => a.journeyId === journeyId);
+    setListening(found.listening);
+    setIsAtWork(found.asks.some((a) => a.state === "taken"));
+    const now = JSON.stringify(mine);
+    // The same asks again are the same list, so that nothing is drawn again.
+    if (known.current === now) return;
+    setAsks(mine);
+    if (known.current !== null) changed.current();
+    known.current = now;
+  }, [journeyId]);
+
+  const isOn = canAsk && offered === true;
+  const withAgent = isOn && chosen;
+  const isAsked = asks.some(isOpenAsk);
+  // Once in any case: something may wait from before the reader chose the in-app model.
+  useEffect(() => {
+    if (isOn) void look().catch(console.warn);
+  }, [isOn, chosen, look]);
+  const follows = isOn && (chosen || isAsked);
+  useEffect(() => {
+    if (!follows) return;
+    const again = () => {
+      if (!document.hidden) void look().catch(console.warn);
+    };
+    const timer = setInterval(again, isAsked ? ASKED_EVERY : IDLE_EVERY);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [follows, isAsked, look]);
+
+  const ask = useCallback(
+    async (conceptId: string) => {
+      setError(null);
+      try {
+        await askAgent(journeyId, conceptId);
+      } catch (e) {
+        setError(messageOf(e));
+      }
+      await look().catch(console.warn);
+    },
+    [journeyId, look],
+  );
+  const cancel = useCallback(
+    async (askId: string) => {
+      setError(null);
+      try {
+        await cancelAsk(askId);
+      } catch (e) {
+        setError(messageOf(e));
+      }
+      await look().catch(console.warn);
+    },
+    [look],
+  );
+  /** Cancels what waits or is being written for a Concept, as the in-app model is to write it now. */
+  const openAsks = useRef<AskView[]>([]);
+  openAsks.current = asks.filter(isOpenAsk);
+  const stopAsking = useCallback(
+    (conceptId: string) => {
+      for (const a of openAsks.current)
+        if (a.conceptIds.includes(conceptId)) void cancel(a.id);
+    },
+    [cancel],
+  );
+  const choose = useCallback((on: boolean) => {
+    setChosen(on);
+    try {
+      localStorage.setItem(WITH_AGENT_KEY, String(on));
+    } catch {
+      // Without storage, it is chosen again next time.
+    }
+  }, []);
+
+  return {
+    isOn,
+    withAgent,
+    /** False while it isn't known yet whether Explore goes to the agent. */
+    isKnown: !canAsk || !chosen || offered !== null,
+    listening,
+    isAtWork,
+    asks,
+    error,
+    ask,
+    cancel,
+    stopAsking,
+    choose,
+  };
+}

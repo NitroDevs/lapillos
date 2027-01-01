@@ -120,6 +120,7 @@ take them again.</sub>
 | [Copies of the database](docs/backups.md) | Daily copies of it and the images and PDFs in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
 | [Lapillos as an MCP server](docs/mcp-server.md) | Agent tokens, and the tools agents use to read journeys and build them |
+| [Exploring with your own agent](docs/explore-with-your-own-agent.md) | Explore in the app, written by the agent in the chat you have open |
 | [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |
 | [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex posters and more for the Chat |
 | [Decisions](docs/adr) | Why things are as they are, one record each |
