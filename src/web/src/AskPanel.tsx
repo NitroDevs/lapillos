@@ -33,53 +33,72 @@ export function AskPanel({
       aria-label="Your agent"
       tabIndex={-1}
     >
-      <p role="status">
-        {listening
-          ? withAgent
-            ? "Your agent is listening. Explore goes to it."
-            : "Your agent is listening."
-          : isAtWork
-            ? "Your agent is at work."
-            : "No agent is listening. In its chat, say: Listen to my Lapillos asks."}
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {asks.length > 0 && (
-        <ul>
-          {asks.map((ask) => {
-            const [conceptId] = ask.conceptIds;
-            const name = nameOf(conceptId) ?? "A topic";
-            return (
-              <li key={ask.id}>
-                <span role="status">
-                  <strong>{name}</strong> {askLine(ask)}
-                </span>
-                {isOpenAsk(ask) ? (
-                  <button
-                    aria-label={`Cancel ${name}`}
-                    onClick={() => {
-                      // The button goes once it is cancelled, so the keyboard stays with the panel.
-                      panel.current?.focus();
-                      onCancel(ask.id);
-                    }}
-                  >
-                    Cancel
-                  </button>
-                ) : (
-                  ask.state === "done" &&
-                  nameOf(conceptId) && (
-                    <button
-                      aria-label={`Open ${name}`}
-                      onClick={() => onOpen(conceptId)}
-                    >
-                      Open
-                    </button>
-                  )
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <details open>
+        <summary>
+          <span role="status">
+            {isAtWork
+              ? "Your agent is at work."
+              : listening
+                ? "Your agent is listening."
+                : "No agent is listening."}
+          </span>
+        </summary>
+        <div className="agent-body">
+          {!listening && !isAtWork ? (
+            <p>
+              Connect your agent with a read and write token from Menu → You. In
+              its chat, say “Listen to my Lapillos asks.”
+            </p>
+          ) : (
+            withAgent && <p>Explore goes to your agent.</p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {asks.length > 0 && (
+            <ul>
+              {asks.toReversed().map((ask) => {
+                const [conceptId] = ask.conceptIds;
+                const name = nameOf(conceptId) ?? "A topic";
+                return (
+                  <li key={ask.id}>
+                    <span role="status">
+                      <strong>{name}</strong> {askLine(ask)}
+                      {ask.state === "taken" && ask.progress && (
+                        <progress
+                          aria-label={name}
+                          value={ask.progress.done}
+                          max={ask.progress.of}
+                        />
+                      )}
+                    </span>
+                    {isOpenAsk(ask) ? (
+                      <button
+                        aria-label={`Cancel ${name}`}
+                        onClick={() => {
+                          // The button goes once it is cancelled, so the keyboard stays with the panel.
+                          panel.current?.focus();
+                          onCancel(ask.id);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    ) : (
+                      ask.state === "done" &&
+                      nameOf(conceptId) && (
+                        <button
+                          aria-label={`Open ${name}`}
+                          onClick={() => onOpen(conceptId)}
+                        >
+                          Open
+                        </button>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </details>
     </section>
   );
 }

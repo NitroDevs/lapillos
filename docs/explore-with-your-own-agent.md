@@ -21,7 +21,8 @@ $env:Mcp__Asks = 'true'
 2. Connect the agent, as below, and tell it: "Listen to my Lapillos asks."
 3. On a journey's map, tick **My agent**, and press a topic. The choice is kept in the browser.
 
-A panel says whether an agent is listening, what each topic waits for, who is writing it, and has **Cancel** and **Open**.
+Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
+The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
 
 ### Claude Code
 
