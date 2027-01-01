@@ -15,9 +15,12 @@ public record AgentEventPart(
 {
     internal const string Dates =
         "A day 1841-03-04, a month 1841-03, a year 1841, a decade 163X or a century 17XX, each with ~ after it for about or ? for " +
-        "disputed. What lasted, such as a term, a war or a colony, is a stretch when both ends are known: 1789/1801, or 1789/.. when " +
-        "it still goes on. Its ends may be of different kinds, as in 1865?/1877-03. A year before the common era is negative, with " +
-        "0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
+        "disputed. What lasted, such as a term, a war or a time under one ruler, is one Event from its start to its end when the " +
+        "journey gives both, even in different sentences or Concepts, and even when it is the Concept itself: Roman Britain 0043/0410. " +
+        "When the journey gives only one end, date that end alone: 1789/.. is only for what still goes on. A start or an end is an " +
+        "Event as well only when it matters by itself, such as a founding or a surrender. Add no stretch for the whole life of a " +
+        "person, a place or an institution. Ends may be of different kinds, as in 1865?/1877-03. A year before the common era " +
+        "is negative, with 0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
 }
 
 /// <summary>One Concept's Events, whole, as an agent gives them.</summary>
@@ -29,7 +32,7 @@ public record AgentConceptEvents(
 /// <summary>An Era an agent gives a journey.</summary>
 public record AgentEraPart(
     [property: Description("Its name: one line of at most 60 characters.")] string Name,
-    [property: Description("When it ran, as an Event's date is given. One may end on the date the next starts on.")] string Date,
+    [property: Description("When it ran, in the same forms as an Event's date. One may end on the date the next starts on.")] string Date,
     [property: Description("The Concept it is about, such as c12, if one is on the map.")] string? ConceptId = null);
 
 public static partial class JourneyImport
