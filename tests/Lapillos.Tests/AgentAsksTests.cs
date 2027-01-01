@@ -661,7 +661,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
         var (id, root) = await JourneyAsync(app.Client);
         string bearer = await TokenAsync(app.Client);
         var mcp = await ConnectAsync(app, bearer);
-        string unexplored = await AddConceptAsync(mcp, id, root, "Perlite");
+        await AddConceptAsync(mcp, id, root, "Perlite");
         Assert.Contains(AskCodes.NothingToDate, await (await AskDatesAsync(app.Client, id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
         await ExploreAsync(app.Client, id, root);
         string start = (string)(await FirstAsync(app, bearer, "events/poll", Named()))["result"]!["cursor"]!;
@@ -676,7 +676,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal(("dates", 0), (taken.GetProperty("kind").GetString(), taken.GetProperty("conceptIds").GetArrayLength()));
         Assert.Equal($$"""[{"conceptId":"{{root}}","name":"Obsidian"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
         Assert.Contains("give the journey Eras too", taken.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(unexplored, taken.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Perlite", taken.GetRawText(), StringComparison.Ordinal);
 
         Json(await ReportAsync(mcp, new() { ["askId"] = askId, ["done"] = 0, ["of"] = 1 }));
         Json(await DateAsync(mcp, id, root, askId));
