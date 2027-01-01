@@ -401,7 +401,7 @@ function JourneyMap({
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
       takeInPublic(view);
       lookForAssets();
-      lookForDates();
+      void lookForDates();
     },
   );
   /** Explore left to the reader's own agent, where the server offers it and they chose it. */
@@ -1319,7 +1319,7 @@ function JourneyMap({
     replay.stop();
     setChatting(false);
     closeBuilding();
-    lookForDates();
+    void lookForDates();
     if (leftTimelineAt.current !== cursorId) {
       timelinePlace.current.year = null;
       setEventId(
@@ -2472,6 +2472,16 @@ function JourneyMap({
               setPickedId(event?.conceptId ?? null);
             }}
             place={timelinePlace}
+            editing={
+              canEdit && !isPublic
+                ? {
+                    journeyId: saved.id,
+                    readerId: saved.readerId ?? null,
+                    isOwner,
+                    onChanged: lookForDates,
+                  }
+                : null
+            }
             onMap={() => showMap()}
             wayBack={
               !card.small

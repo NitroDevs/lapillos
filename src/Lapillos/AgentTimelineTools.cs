@@ -14,7 +14,7 @@ public static class AgentTimelineTools
     [McpServerTool(Name = "get_timeline", ReadOnly = true, Idempotent = true)]
     [Description(
         "What a journey dates, in the order of time: the Events of its Concepts, each with its quote and the Passage it was " +
-        "found in, and the journey's Eras. An Event with no citation is its writer's claim: its quote is no longer in what " +
+        "found in, and the journey's Eras. One with correctedBy is as a Person made it by hand. An Event with no citation is its writer's claim: its quote is no longer in what " +
         "the Concept cites, or it never had one. Only a token that includes personal text sees personal Events, those quoting personal text, and those whose quote is cited no more.")]
     public static async Task<CallToolResult> GetTimeline(
         IHttpContextAccessor accessor, SourceAccess access,
@@ -30,7 +30,7 @@ public static class AgentTimelineTools
     [McpServerTool(Name = "set_timeline", Destructive = true, Idempotent = true)]
     [Description(
         "Dates Concepts of a journey, and divides its time into Eras. For each Concept given, its events replace every Event " +
-        "agents gave it for this Person that this token can see, so give them all. eras replaces all the journey's Eras. What " +
+        "agents gave it for this Person that this token can see, so give them all. One a Person corrected by hand stays as it is. eras replaces all the journey's Eras. What " +
         "is left out stays as it was, so date a large journey a few Concepts at a time. All of a call is saved, or none, with " +
         "every problem and where it is. Read the Concept first with read_concept, and give the few Events a reader would want on a " +
         "timeline, each once, at the Concept that tells most about it, with a quote where a Passage there dates it. Personal text is made public only for the journey's " +
