@@ -180,20 +180,22 @@ public static class AssetEndpoints
     /// An Asset as a public link shows it: with nobody's name, the link's own address for its file, and nothing of where it
     /// was found, which may be a Concept or Section the link doesn't show.
     /// </summary>
+    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses, AssetStore store) =>
+        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), store, uses)
+            with
+        { Title = PublicTitle(asset, uses), Reader = null, Agent = null, Derivation = null };
+
+    /// <summary>What a public link calls the Asset.</summary>
+    /// <param name="uses">The Concepts the link shows it beside.</param>
     /// <remarks>
     /// A Diagram still named for the Concept it was found in, as it was named for it when nobody gave it a title, is named
     /// only for its kind when that Concept isn't among those the link shows it beside.
     /// </remarks>
-    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses, AssetStore store)
-    {
-        string title = asset is { Text: { } text, Derivation: { } from } && asset.Title == DiagramTitles.Of(text, from.ConceptName)
+    internal static string PublicTitle(JourneyAsset asset, IReadOnlyList<AssetUseView> uses) =>
+        asset is { Text: { } text, Derivation: { } from } && asset.Title == DiagramTitles.Of(text, from.ConceptName)
             && (asset.FromConceptId is not { } source || !uses.Any(u => u.Id == View.Id(source)))
             ? DiagramTitles.KindOf(text)
             : asset.Title;
-        return JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), store, uses)
-            with
-        { Title = title, Reader = null, Agent = null, Derivation = null };
-    }
 
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
@@ -438,9 +440,18 @@ public static class AssetEndpoints
             return null;
         }
 
+        return [.. (await BesideAsync(db, journeyId, map, ct)).Where(a => ShownPublicly(a.Asset))];
+    }
+
+    /// <summary>Whether a public link may show the Asset, beside a Concept its map shows.</summary>
+    internal static bool ShownPublicly(JourneyAsset asset) => asset.Visibility == Visibility.Public;
+
+    /// <summary>The journey's Assets that support a Concept its public map shows, personal ones too, each with only those Concepts.</summary>
+    internal static async Task<List<(JourneyAsset Asset, IReadOnlyList<AssetUseView> Uses)>> BesideAsync(
+        LapillosDb db, Guid journeyId, PublicJourneyView map, CancellationToken ct)
+    {
         var shown = map.Concepts.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         return [.. (await ListAsync(db, journeyId, null, ct))
-            .Where(a => a.Visibility == Visibility.Public)
             .Select(a => (Asset: a, Uses: (IReadOnlyList<AssetUseView>)[.. JourneyWriter.UsesOf(a).Where(u => shown.Contains(u.Id))]))
             .Where(a => a.Uses.Count > 0)];
     }

@@ -708,6 +708,36 @@ What each Person, and everyone together, may spend in a day can be capped too, i
   limit, so `fly.toml` sets a higher one.
 - **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
 
+### The Public preview
+
+`GET /api/journeys/{id}/public/preview` tells the owner what the journey's public link shows, before they turn it on and
+at any time after. It asks nothing of a model and changes nothing. It is 403 `ownerOnly` for anyone else who can read the
+journey, and 404 for anyone who can't. It is worked out from what the public routes answer with, so it can't say
+something else than they do.
+
+| In the answer | What it is |
+| --- | --- |
+| `name`, `goal` | The starting Concept's name, and the journey's goal, or null |
+| `topics`, `events`, `eras` | How many Concepts, Events and Eras the link shows |
+| `works` | What its text quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, keptBack, topics, characters, unattributed }` |
+| `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them |
+| `agents` | The agents that wrote parts of its text: `{ name, sections }` |
+| `hidden` | What belongs to the Concepts it shows and is left out: `{ sections, files, events, hopChecks, startedFrom }` |
+
+- **A work** is an article, a paper, a page or a PDF. `quotes` counts the same words once, however many Sections quote
+  them, `topics` says how many Concepts do, and `characters` how long the words shown are together. `personal` says that
+  it comes from a Source of the owner's own, and `keptBack` how many of its quotes show without their words.
+- **`unattributed`** marks a paper from Zotero whose byline has no name or no year, so that the owner can put that right
+  in Zotero.
+- **An agent** may have written from things the journey doesn't name, which no list can show. Who the agent wrote for
+  isn't in the answer.
+- **`hidden.sections`** has `{ id, concept, fromDocuments, quotes, agent }` for each personal Section, and
+  **`hidden.events`** `{ id, concept, name, date, uncited }` for each Event, where `uncited` is a public one whose quoted
+  words are no longer in the text. `hidden.hopChecks` counts the checks of a Bridge's Hops that stay out, and
+  `hidden.startedFrom` names the Concepts that were started from a personal item and don't say which.
+- **What is never public** isn't in the list, as no public link shows it: the owner's name, who read what, Chats, costs,
+  Versions and topics nobody explored. A Bridge's stones are the exception, and count among `topics`.
+
 ### The Public list
 
 An owner can put a journey that has a public link on a list that anyone who visits sees, beside the sign-in.
@@ -797,6 +827,8 @@ routes below.
 - `PUT /api/journeys/{id}/public` turns the public link on and returns it; `DELETE` turns it off.
 - `PUT /api/journeys/{id}/public/listed` puts the journey on the Public list; `DELETE` takes it off. `listed` tells
   everyone who may read the journey whether it is there.
+- `GET /api/journeys/{id}/public/preview`, owner only, tells what the public link shows, whether or not it is on, as in
+  [The Public preview](#the-public-preview).
 - `GET /api/journeys/{id}/export` ignores `personalText=true` for anyone but the owner.
 
 ### Public

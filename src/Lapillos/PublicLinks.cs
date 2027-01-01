@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -123,6 +124,9 @@ public static class PublicLinks
         || path.StartsWithSegments("/icons") || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The Sections a public link shows, of an explored Concept its map shows.</summary>
+    internal static readonly Expression<Func<Section, bool>> ShowsSection = s => s.Visibility == Visibility.Public;
+
     /// <summary>A public link's address.</summary>
     public static string Link(SignInSettings settings, string token) => $"{settings.PublicUrl}{Page}/{token}";
 
@@ -242,7 +246,7 @@ public static class PublicLinks
             int id = JourneyEndpoints.IdOf(conceptId);
             var sections = await Find(db, token)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == id && c.ExploredAt != null)
-                .SelectMany(c => c.Sections).Where(s => s.Visibility == Visibility.Public).OrderBy(s => s.Position)
+                .SelectMany(c => c.Sections).Where(ShowsSection).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
                 .Include(s => s.Topic)
                 .Include(s => s.Highlights).ThenInclude(h => h.Topic)
