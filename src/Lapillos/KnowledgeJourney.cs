@@ -842,7 +842,7 @@ public partial class KnowledgeJourney
         PickUpAt(personId, concept);
     }
 
-    private static string Tidy(string name)
+    internal static string Tidy(string name)
     {
         string clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return clean.Length == 0 ? clean : char.ToUpperInvariant(clean[0]) + clean[1..];
@@ -1075,7 +1075,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public static string WithoutBrackets(string title) =>
         title.EndsWith(')') && title.LastIndexOf(" (", StringComparison.Ordinal) is var bracket and > 0 ? title[..bracket] : title;
 
-    /// <summary>What an agent changes about a Concept it added. What is left out stays as it is.</summary>
+    /// <summary>What is left out stays as it is.</summary>
     public void Revise(string? name, string? why, string? summary)
     {
         if (name is not null)

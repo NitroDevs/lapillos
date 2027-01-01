@@ -438,6 +438,57 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(pumice, bridge.GetProperty("toId").GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Renaming_the_Start_clears_checks_on_the_Hop_touching_it(bool outgoing)
+    {
+        var app = await StartWithAdminAsync();
+        var client = app.Client;
+        await GetJsonAsync(client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
+        var (id, _, pumice) = await TwoExploredAsync(client, useWikipedia: true);
+        string path = $"/api/journeys/{id}";
+        string? root = (await GetJsonAsync(client, path)).GetProperty("rootId").GetString();
+        string other = await AgentTopicAsync(app, id, pumice, "Granite");
+        await BridgeAsync(client, id, new { from = outgoing ? root : other, to = outgoing ? other : root, why = "through the rocks" });
+
+        JsonElement Hop(JsonElement journey) => outgoing
+            ? journey.GetProperty("concepts").EnumerateArray().Single(c =>
+                c.GetProperty("parentId").GetString() == root && c.GetProperty("bridgeId").ValueKind == JsonValueKind.String)
+            : Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+
+        string evidence = outgoing ? "hopEvidence" : "closingEvidence";
+        string linked = outgoing ? "wikipediaLinked" : "closingWikipediaLinked";
+        var before = Hop(await GetJsonAsync(client, path));
+        Assert.Equal(JsonValueKind.Object, before.GetProperty(evidence).ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, before.GetProperty(linked).ValueKind);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"{path}/name", new { name = "Molten rock" })).StatusCode);
+
+        var after = Hop(await GetJsonAsync(client, path));
+        Assert.Equal(JsonValueKind.Null, after.GetProperty(evidence).ValueKind);
+        Assert.Equal(JsonValueKind.Null, after.GetProperty(linked).ValueKind);
+    }
+
+    [Fact]
+    public async Task Renaming_the_Start_keeps_its_id_and_requires_a_valid_unused_name()
+    {
+        var app = await StartWithAdminAsync();
+        var client = app.Client;
+        var (id, _, _) = await TwoExploredAsync(client);
+        string path = $"/api/journeys/{id}";
+        string? root = (await GetJsonAsync(client, path)).GetProperty("rootId").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{path}/name", new { name = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{path}/name", new { name = "obsidian" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"{path}/name", new { name = "molten  rock" })).StatusCode);
+        var journey = await GetJsonAsync(client, path);
+        Assert.Equal(root, journey.GetProperty("rootId").GetString());
+        string exported = await client.GetStringAsync($"{path}/export");
+        Assert.Contains("Molten rock", exported, StringComparison.Ordinal);
+        Assert.Equal("Molten rock", journey.GetProperty("concepts").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetString() == root).GetProperty("name").GetString());
+    }
+
     [Fact]
     public async Task A_rename_during_a_link_check_prevents_saving_the_old_relationship()
     {
