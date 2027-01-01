@@ -127,9 +127,10 @@ If the agent needs access to personal text, create a token that includes it unde
   briefly to draw at this scale.
 - **Fit** shows all of it, and **+** and **−** stretch and squeeze time. Not every Event has room for a label: stretching
   time gives more of them one, and pointing at any mark names it.
-- **The list** has every Event by Era, beside the ribbon, or under it on a phone. Choose an Event in either, and the other
-  shows it. The list then says how the date is known: the words cited for it, or that it is its writer's claim. The other
-  Events of the same Concept are marked too.
+- **The list** has every Event by Era, beside the ribbon, or under it on a phone. A date marked **claim** has
+  no supporting quote in a Passage the Concept currently cites. Choose an Event in either view and the other shows it.
+  The list then shows the quote or explains why the date is its writer's claim. It also marks the other Events of
+  the same Concept.
 - **Read on the map** goes to the Event's Concept on the map and opens it. An Unexplored one has **Show on the map**, which
   points to it and opens nothing, as opening it would write it. **Close up** stretches time until a very short Event has
   some length.
