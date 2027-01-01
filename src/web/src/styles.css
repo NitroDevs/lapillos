@@ -7377,6 +7377,30 @@ i.key-line.tree-cross {
   background: var(--paper);
   color: var(--ink);
 }
+.toolbar .list-toggle {
+  display: none;
+  padding: 0 12px;
+}
+.toolbar .list-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.toolbar .list-toggle[aria-expanded="true"]:not(:hover) {
+  background: var(--basalt-raised);
+}
+/* A phone, either way up: the list can be put away, to leave the ribbon all of the screen. */
+@media (max-width: 899px), (max-height: 499px) {
+  .toolbar .list-toggle {
+    display: flex;
+  }
+  .timeline[data-list-hidden] .timeline-side {
+    display: none;
+  }
+}
 @media (pointer: coarse) {
   .toolbar .view-switch button {
     height: 44px;
@@ -7385,23 +7409,42 @@ i.key-line.tree-cross {
     padding: 11px 0;
   }
 }
-/* A phone has the list under the ribbon. On its side there is room beside it. */
-@media (max-width: 719px) {
+@media (min-width: 720px) and (max-width: 899px) {
   .timeline {
-    grid-template: minmax(0, 1fr) 44% / minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+}
+@media (max-width: 899px), (max-height: 499px) {
+  .timeline[data-list-hidden] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone has the toolbar along the bottom, and the list standing on it, under the ribbon. On its side there is room for
+   the list beside the ribbon. */
+[data-small] .timeline {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+[data-small] .timeline .toolbar {
+  position: static;
+  grid-column: 1 / -1;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  width: auto;
+  max-width: none;
+  border-radius: 0;
+}
+[data-small] .timeline .toolbar button:first-child {
+  flex-shrink: 1;
+  min-width: 0;
+  margin-right: auto;
+}
+@media (max-width: 719px) {
+  .timeline:not([data-list-hidden]) {
+    grid-template: minmax(0, 1fr) 44% auto / minmax(0, 1fr);
   }
   .timeline-side {
     padding-top: 0;
     border-top: 1px solid var(--rule);
     border-left: 0;
-  }
-  .timeline-list {
-    padding-bottom: 76px;
-    scroll-padding-bottom: 80px;
-  }
-}
-@media (min-width: 720px) and (max-width: 899px) {
-  .timeline {
-    grid-template-columns: minmax(0, 1fr) 290px;
   }
 }
