@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { turnTo } from "./card";
 
 // The server may take a citation out of text that is open, a little after writing it, when its Passage doesn't support
@@ -29,6 +29,19 @@ const expectRightUnder = (page: Page) =>
       return Math.round(below.y - at.y - at.height);
     })
     .toBe(14);
+
+/**
+ * The text has stopped scrolling. A note scrolls smoothly into view as it opens, and a step of that on its way is added
+ * to wherever a test scrolls to meanwhile.
+ */
+const expectStill = (text: Locator) =>
+  expect
+    .poll(async () => {
+      const before = await text.evaluate((t) => t.scrollTop);
+      await text.page().waitForTimeout(200);
+      return (await text.evaluate((t) => t.scrollTop)) - before;
+    })
+    .toBe(0);
 
 /**
  * Opens a Concept of two Sections: the first cites two Passages and has a picture, the second cites one. What is
@@ -212,6 +225,7 @@ test("a note scrolled away from doesn't bring the reader back as it finds its pl
   await cite(page, 2, 1).focus();
   await page.keyboard.press("Enter");
   await expect(note(page)).toBeInViewport();
+  await expectStill(text);
   await text.evaluate((t) => t.scrollTo({ top: 0, behavior: "instant" }));
   await expect(note(page)).not.toBeInViewport();
   await check();
