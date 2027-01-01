@@ -2376,6 +2376,26 @@ figure.picture img {
 .topic[data-failed] .why {
   color: var(--danger);
 }
+.agent-follow-up {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px var(--gutter);
+  background: var(--quiet);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+.agent-follow-up span {
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 4.5em;
+}
+.agent-follow-up button {
+  margin-left: auto;
+  color: var(--link);
+  cursor: pointer;
+  padding: 8px;
+}
 .asks {
   display: flex;
   flex-wrap: wrap;

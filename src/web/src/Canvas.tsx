@@ -387,6 +387,7 @@ function JourneyMap({
     drop,
     add,
     catchUp,
+    followLive,
     outdate,
     writeBridge,
     takeMerge,
@@ -408,7 +409,7 @@ function JourneyMap({
   const agent = useAgentAsks(
     saved.id,
     canEdit && !isPublic,
-    () => void catchUp().catch(console.warn),
+    () => void followLive().catch(console.warn),
   );
   const { withAgent, isKnown, ask: askOwnAgent, stopAsking } = agent;
   const mapped = useRef(journey.concepts);
@@ -1627,7 +1628,7 @@ function JourneyMap({
       new Map([
         ...held.map((id) => [id, "Asking the server…"] as const),
         ...agent.asks
-          .filter(isOpenAsk)
+          .filter((a) => a.kind === "explore" && isOpenAsk(a))
           .flatMap((a) => a.conceptIds.map((id) => [id, askLine(a)] as const)),
       ]),
     [agent.asks, held],
@@ -1710,7 +1711,15 @@ function JourneyMap({
       setCursor,
       setHover,
       pointAtLink: setPointedLink,
-      ask: (id, kind, details) => void ask(id, kind, details),
+      agentReady: isKnown,
+      withAgent,
+      followUps: agent.asks.filter((a) => a.kind !== "explore"),
+      cancelAsk: agent.cancel,
+      ask: (id, kind, details) => {
+        if (!isKnown) return;
+        if (withAgent) void askOwnAgent(id, kind, details);
+        else void ask(id, kind, details);
+      },
       openAsTopic: (id, section) =>
         void handlers.current.openAsTopic(id, section),
       openHighlight: (...highlight) =>
@@ -1751,6 +1760,11 @@ function JourneyMap({
     }),
     [
       ask,
+      agent.asks,
+      agent.cancel,
+      askOwnAgent,
+      isKnown,
+      withAgent,
       asked,
       saved.publicToken,
       assets,
@@ -1934,7 +1948,7 @@ function JourneyMap({
       {agent.isOn && (
         <label
           className="agent-choice"
-          data-tip="Leave Explore to your own agent, such as Claude Code"
+          data-tip="Leave Explore, Tell me more, More topics and Questions to your agent"
         >
           <input
             type="checkbox"

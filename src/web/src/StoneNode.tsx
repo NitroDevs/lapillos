@@ -22,6 +22,7 @@ import { flushSync } from "react-dom";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { askLine, askName, isOpenAsk } from "./agentAsks";
 import { StoneActionsContext, type CardPanel, type CardTab } from "./actions";
 import {
   LONGEST_QUESTION,
@@ -508,6 +509,13 @@ function CardFace({
   const tooFar = useViewportStore((s) => s.transform[2] < READABLE_ZOOM);
   const loading = concept.status === "Loading";
   const reading = concept.status === "Reading";
+  const followUp =
+    actions.followUps.findLast(
+      (a) => a.conceptIds.includes(concept.id) && isOpenAsk(a),
+    ) ?? actions.followUps.findLast((a) => a.conceptIds.includes(concept.id));
+  const waiting = followUp && isOpenAsk(followUp);
+  const disabled =
+    !reading || !!concept.busy || !actions.agentReady || !!waiting;
   const sections = concept.sections ?? [];
   const offsets = numberOffsets(sections);
   const articles = citedArticles(sections);
@@ -998,18 +1006,45 @@ function CardFace({
         </div>
       )}
 
+      {actions.canEdit && tab === "read" && (actions.withAgent || waiting) && (
+        <div className="agent-follow-up">
+          <span role="status">
+            {followUp ? (
+              <>
+                {askName(followUp, concept.name)} · {askLine(followUp)}
+              </>
+            ) : (
+              "Your agent will answer here."
+            )}
+          </span>
+          {waiting && (
+            <button onClick={() => actions.cancelAsk(followUp.id)}>
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
       {actions.canEdit ? (
         // Kept while another tab shows, with a question half typed in it.
         <div className="asks" hidden={tab !== "read"}>
-          {capped && !(concept.error && concept.dailyCap) && (
-            <p className="capped" role="status">
-              {dailyCapMessage(capped)}
-            </p>
-          )}
+          {!actions.withAgent &&
+            capped &&
+            !(concept.error && concept.dailyCap) && (
+              <p className="capped" role="status">
+                {dailyCapMessage(capped)}
+              </p>
+            )}
           <QuestionBox
-            asking={concept.busy === "question"}
-            failed={concept.error !== null}
-            disabled={!reading || !!concept.busy}
+            asking={
+              concept.busy === "question" ||
+              !!(waiting && followUp.kind === "question")
+            }
+            failed={
+              actions.withAgent
+                ? followUp?.state !== "done"
+                : concept.error !== null
+            }
+            disabled={disabled}
             conceptId={concept.id}
             onAsk={(question, documents) => {
               follow.current = sections.length;
@@ -1020,7 +1055,7 @@ function CardFace({
             }}
           />
           <button
-            disabled={!reading || !!concept.busy}
+            disabled={disabled}
             onClick={() => {
               follow.current = sections.length;
               askHere(concept.id, "tellMeMore");
@@ -1029,7 +1064,7 @@ function CardFace({
             {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
           </button>
           <button
-            disabled={!reading || !!concept.busy}
+            disabled={disabled}
             onClick={() => askHere(concept.id, "moreTopics")}
           >
             {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}

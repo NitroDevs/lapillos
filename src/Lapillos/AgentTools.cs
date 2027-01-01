@@ -375,9 +375,15 @@ public static class AgentTools
             return refused;
         }
 
-        if ((await AgentAskTools.ForAsync(http, me, askId, journeyId, ct)).Refused is { } notYours)
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, ct);
+        if (notYours is not null)
         {
             return notYours;
+        }
+
+        if (ask is { Kind: not Ask.Explore } && (ask.Kind != Ask.Topics || !ask.ConceptIds.Contains(JourneyEndpoints.IdOf(parentId))))
+        {
+            return Refused(StatusCodes.Status409Conflict, "wrongAsk", "Use add_concept under the Concept of a More topics ask.");
         }
 
         // A call can give null for either.
@@ -398,7 +404,7 @@ public static class AgentTools
         }
 
         return Written(await writer.AddConceptByAgentAsync(
-            journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor));
+            journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask));
     }
 
     [McpServerTool(Name = "add_section", Destructive = false)]
@@ -431,6 +437,20 @@ public static class AgentTools
             return notYours;
         }
 
+        if (ask is { Kind: not Ask.Explore } && (ask.Kind == Ask.Topics || !ask.ConceptIds.Contains(JourneyEndpoints.IdOf(conceptId)) || ask.WrittenAt is not null))
+        {
+            return Refused(StatusCodes.Status409Conflict, "wrongAsk", "Add one Section to the Concept of a Question or Tell me more ask.");
+        }
+
+        if (ask is { Kind: Ask.Question, Words: { } words } && !string.IsNullOrWhiteSpace(section.Text))
+        {
+            section = section with
+            {
+                Text = $"### {ConceptGenerator.AsPlainText(words)}\n\n{section.Text}",
+                Visibility = ask.Documents is { Count: > 0 } ? Visibility.Personal : section.Visibility,
+            };
+        }
+
         if (Lines(("summary", summary, MapLimits.Summary, summary is not null)) is { } invalid)
         {
             return invalid;
@@ -448,8 +468,7 @@ public static class AgentTools
 
         int concept = JourneyEndpoints.IdOf(conceptId);
         var result = await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(),
-            firstWriter: ask?.ConceptIds.Contains(concept) == true);
+            journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(), ask);
         return result.Change == AgentChange.WrittenByOthers
             ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
             : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
@@ -614,6 +633,7 @@ public static class AgentTools
                 result.Link is { } l ? View.Of(l) : null,
                 result.Section?.Version,
                 linksLeftOut), JourneyEndpoints.Json),
+            { Change: AgentChange.AskClosed } => Refused(StatusCodes.Status409Conflict, AskCodes.AskNotYours, "The Ask has ended or been answered already."),
             { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
                 "This Concept is being written. Try again once it's done."),
             { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",

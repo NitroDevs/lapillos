@@ -872,7 +872,8 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: "explore";
+  kind: "explore" | "tellMeMore" | "moreTopics" | "question";
+  question: string | null;
   journeyId: string;
   /** One for Explore. */
   conceptIds: string[];
@@ -892,15 +893,17 @@ export interface AskView {
   progress: { done: number; of: number } | null;
 }
 
-/** Leaves exploring a topic to the reader's own agent. While that waits, asking again gives the same ask. */
+/** Leaves a topic or a follow-up to the reader's own agent. */
 export const askAgent = async (
   journeyId: string,
   conceptId: string,
+  kind: AskView["kind"] = "explore",
+  details?: Details,
 ): Promise<AskView> =>
   (
     await answer(
       `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(conceptId)}/askAgent`,
-      { method: "POST" },
+      { method: "POST", json: { kind, ...details } },
     )
   ).json();
 

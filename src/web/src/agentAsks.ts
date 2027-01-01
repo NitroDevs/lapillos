@@ -8,6 +8,7 @@ import {
   nameOwners,
   SignInExpiredError,
   type AskView,
+  type Details,
   type ConceptView,
 } from "./ai.ts";
 
@@ -34,6 +35,19 @@ const wasWithAgent = () => {
 
 export const isOpenAsk = (ask: AskView) =>
   ask.state === "waiting" || ask.state === "taken";
+
+export function askName(ask: AskView, name: string) {
+  switch (ask.kind) {
+    case "tellMeMore":
+      return `${name} · Tell me more`;
+    case "moreTopics":
+      return `${name} · More topics`;
+    case "question":
+      return `${name} · ${ask.question}`;
+    default:
+      return name;
+  }
+}
 
 /** What is said of an ask, after the topic's name. */
 export function askLine(ask: AskView): string {
@@ -160,10 +174,10 @@ export function useAgentAsks(
   }, [follows, isAsked, look]);
 
   const ask = useCallback(
-    async (conceptId: string) => {
+    async (conceptId: string, kind?: AskView["kind"], details?: Details) => {
       setError(null);
       try {
-        await askAgent(journeyId, conceptId);
+        await askAgent(journeyId, conceptId, kind, details);
       } catch (e) {
         setError(messageOf(e));
       }
@@ -189,7 +203,8 @@ export function useAgentAsks(
   const stopAsking = useCallback(
     (conceptId: string) => {
       for (const a of openAsks.current)
-        if (a.conceptIds.includes(conceptId)) void cancel(a.id);
+        if (a.kind === "explore" && a.conceptIds.includes(conceptId))
+          void cancel(a.id);
     },
     [cancel],
   );
