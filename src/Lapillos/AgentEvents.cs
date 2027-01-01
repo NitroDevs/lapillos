@@ -72,7 +72,7 @@ public static class AgentEvents
                 name = Name,
                 title = "The Person asked for something in Lapillos",
                 description =
-                    "Fires when the Person presses Explore in the app and leaves it to their agent. Call take_ask with its askId and do what " +
+                    "Fires when the Person presses Explore or Find dates in the app and leaves it to their agent. Call take_ask with its askId and do what " +
                     "that says. Right after subscribing, call take_ask once without an id, for what was asked before.",
                 delivery = new[] { "push", "poll" },
                 inputSchema = new { type = "object", properties = new { }, additionalProperties = false },

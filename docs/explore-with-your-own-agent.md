@@ -5,8 +5,8 @@ The click becomes an Ask. The agent hears of it, takes it, writes the topic with
 and says how it went. The model chosen in the app isn't called. Why it works so is in
 [ADR 0042](adr/0042-asks-to-a-persons-own-agent.md).
 
-It is off by default, and only Explore can be asked for. "Tell me more", questions, Bridges and the rest still go to the
-in-app model, and the server doesn't start without one.
+It is off by default, and only Explore and [dates for the Timeline](#finding-dates) can be asked for. "Tell me more",
+questions, Bridges and the rest still go to the in-app model, and the server doesn't start without one.
 
 ## Turning it on
 
@@ -61,7 +61,7 @@ while it waits, and each empty wait is another turn.
 | --- | --- |
 | `waiting` | It was pressed, or its agent went quiet. After an hour of waiting it is `expired` |
 | `taken` | An agent has it. If it neither writes for the Ask nor calls `report_ask` for 10 minutes, or its token is revoked, the Ask waits again |
-| `done`, `declined`, `failed` | The agent said so. `done` is refused while the Concept has no text |
+| `done`, `declined`, `failed` | The agent said so. For Explore, `done` is refused while the Concept has no text |
 | `cancelled` | The reader cancelled it. What the agent then writes for it is refused, and what it wrote before stays |
 
 - Pressing a topic again gives the same Ask while it is open. A Person has 10 open at most.
@@ -71,20 +71,36 @@ while it waits, and each empty wait is another turn.
 - With two agents listening, the first to take it has it.
 - Ended ones are listed for an hour, the newest 20, then forgotten.
 
+## Finding dates
+
+An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
+[`set_timeline`](mcp-server.md#dating-a-journey). Why it is as it is, is in [ADR 0044](adr/0044-asks-to-find-dates.md).
+The server takes such Asks. The app has no button for them yet.
+
+- It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
+  by id and name, so a topic explored while it waited is in, and one deleted is out.
+- For the whole journey the agent gives Eras too, if there are none. For some Concepts it leaves the Eras alone.
+- It sees what is dated already, and keeps what is right, so an Ask put back half done goes on from there.
+- `report_ask` says how many of the Concepts it has been through. A call to `set_timeline` with the `askId` shows that it is
+  still at work, and doesn't change that count.
+- It may end as `done` with nothing dated, as some journeys have no dates. The note says so.
+- It adds no text and no Concepts: `add_section` and `add_concept` with its `askId` are refused with 409 `askForDates`.
+- Cancelling keeps the dates given before.
+
 ## The tools
 
 For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools](mcp-server.md#tools).
 
 | Tool | Arguments | What it does |
 | --- | --- | --- |
-| `take_ask` | `askId` | Takes the Ask of an event, or the first that waits without one. Answers what to do, the Concept's id, and apart from them the names from the journey. `{ nothing: true }` when there is none to take |
+| `take_ask` | `askId` | Takes the Ask of an event, or the first that waits without one. Answers what to do, the `conceptIds` asked about, and apart from them the names from the journey. `{ nothing: true }` when there is none to take |
 | `wait_for_ask` | `seconds` | The same, waiting for one for up to 600 seconds, 50 if left out |
 | `report_ask` | `askId`, `done`, `of`, `note` | Says that the agent is still at work, and how far. Refused with 409 `askNotYours` once it was cancelled or went back to waiting |
 | `finish_ask` | `askId`, `outcome`, `note` | Ends it as `done`, `declined` or `failed`. A note is one line of at most 200 characters, with no web address |
 
-`add_section` and `add_concept` take an optional `askId`. It shows that the agent is still at work, and the write is
-refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. A Section for the Ask's
-own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if others wrote it before the agent's first part. Once
+`add_section`, `add_concept` and `set_timeline` take an optional `askId`. It shows that the agent is still at work, and the write is
+refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. A Section for an
+Explore's own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if others wrote it before the agent's first part. Once
 that part is there, a reader may go on with the text and so may the agent.
 
 Two chats with the same token are one agent to Lapillos. Each hears of an Ask, and still only one takes it.
@@ -92,7 +108,7 @@ Two chats with the same token are one agent to Lapillos. Each hears of an Ask, a
 ## The event
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
-clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` always `explore` for now. An Ask
+clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` `explore` or `dates`. An Ask
 that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
 `maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
 `Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
@@ -107,6 +123,10 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
   `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written,
   409 `alreadyOnMap` if another topic of its name is explored, 429
   `tooManyAsks` past 10 open.
+- `POST /api/journeys/{id}/askDates` asks for dates, and answers the Ask in the same form. The body is
+  `{ conceptIds }`. Without one, or with an empty list, it is the whole journey, and the Ask's `conceptIds` is empty. It
+  needs a journey the Person may add to. 404 if a Concept isn't on its map, 409 `nothingToDate` if none of them has text,
+  429 `tooManyAsks` past 10 open.
 - `GET /api/me/asks` answers `{ listening, asks }`: the Person's open Asks and those that ended in the last hour, on every
   journey, and whether an agent of theirs listened in the last minute.
 - `DELETE /api/me/asks/{askId}` cancels one.

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -11,8 +12,12 @@ public record TakenAskView(Guid AskId, string Kind, Guid JourneyId, IReadOnlyLis
 
 public record AskMaterial(string About, string Journey, string? Goal, IReadOnlyList<AskedConcept> Concepts);
 
-/// <param name="Path">The names that lead to the Concept, from the journey's start.</param>
-public record AskedConcept(string ConceptId, string Name, string Why, IReadOnlyList<string> Path);
+/// <param name="Why">Only to explore it.</param>
+/// <param name="Path">The names that lead to the Concept, from the journey's start. Only to explore it.</param>
+public record AskedConcept(
+    string ConceptId, string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null);
 
 /// <summary>What <c>wait_for_ask</c> gives when nothing was asked in time.</summary>
 public record NoAskView(bool Nothing, string WhatToDo);
@@ -28,7 +33,7 @@ public static class AgentAskTools
 
     /// <summary>What an agent is told of asks when it connects.</summary>
     public const string Instructions =
-        " The Person can press Explore in the app and leave the writing to you. If you can subscribe to MCP Events, subscribe to " +
+        " The Person can press Explore or Find dates in the app and leave the work to you. If you can subscribe to MCP Events, subscribe to " +
         AgentEvents.Name + ", and call take_ask with the askId of each. If you can't, call wait_for_ask again and again. Do either only " +
         "when the Person asks you to listen.";
 
@@ -44,6 +49,21 @@ public static class AgentAskTools
         "source. Add three to five Related Topics under it with add_concept. Give both this askId. If you go more than five " +
         "minutes without writing, call report_ask, which also says if they cancelled. Then call finish_ask, " +
         "and tell the Person in the chat, in a line or two, what you wrote. If you can't do it, call finish_ask with declined or failed and why.";
+
+    private const string Dates =
+        "The Person pressed Find dates in the app, and is waiting for the Concepts in material.concepts to have their Events on the " +
+        "journey's Timeline. See with get_timeline what is dated already, and keep what is right. Then take a few Concepts at a time: " +
+        "read each with read_concept, and give their Events with set_timeline and this askId. Leave out one that has no dates. After " +
+        "each few, and at least every five minutes, call report_ask with how many of the Concepts you have been through as done, and " +
+        "how many there are as of. It also says if they cancelled. ";
+
+    private const string DatesOfAll = "Once you have been through all of them, give the journey Eras too, but only if it has none. ";
+    private const string DatesOfSome = "Date only these Concepts, and leave the journey's Eras as they are. ";
+
+    private const string DatesEnd =
+        "Add no text and no Concepts for this. Then call finish_ask, as done also when there was nothing to date, with a note that says " +
+        "so, and tell the Person in the chat, in a line or two, what you dated. If you can't do it, call finish_ask with declined or " +
+        "failed and why.";
 
     private const string HasText = "It has its text already.";
 
@@ -103,7 +123,7 @@ public static class AgentAskTools
         var (http, me) = AgentTools.Caller(accessor);
         return await TakeAsync(http, me, asks, writer, askId, ct) is { } taken
             ? AgentTools.Answer(taken, McpServer.Json)
-            : AgentTools.Answer(new NoAskView(true, "Nothing waits under that id: it was taken, cancelled, ran out or was explored already. There is nothing to do."), McpServer.Json);
+            : AgentTools.Answer(new NoAskView(true, "Nothing waits under that id: it was taken, cancelled, ran out or can't be done any more. There is nothing to do."), McpServer.Json);
     }
 
     [McpServerTool(Name = "report_ask", Destructive = false, Idempotent = true)]
@@ -136,12 +156,12 @@ public static class AgentAskTools
     }
 
     [McpServerTool(Name = "finish_ask", Destructive = false)]
-    [Description("Says how an ask you took went, once its text is written or can't be. The app shows it to the Person.")]
+    [Description("Says how an ask you took went, once it is done or can't be. The app shows it to the Person.")]
     public static async Task<CallToolResult> FinishAsk(
         IHttpContextAccessor accessor, AgentAsks asks, JourneyWriter writer,
         [Description("The askId it was taken with.")] Guid askId,
         [Description("done, declined or failed.")] string outcome,
-        [Description("For declined or failed, why: one line of at most 200 characters, with no web address.")] string? note = null,
+        [Description("For declined or failed, why, and for done only what the Person should know, such as that there was nothing to date: one line of at most 200 characters, with no web address.")] string? note = null,
         CancellationToken ct = default)
     {
         var (_, me) = AgentTools.Caller(accessor);
@@ -155,7 +175,7 @@ public static class AgentAskTools
             return invalid;
         }
 
-        if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { State: AskState.Taken } ask && ask.TokenId == me.TokenId
+        if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { Kind: Ask.Explore, State: AskState.Taken } ask && ask.TokenId == me.TokenId
             && (await writer.FindAsync(ask.JourneyId, me.Person.Id))?.Concepts.Find(c => c.Id == ask.ConceptIds[0])?.ExploredAt is null)
         {
             return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.NothingWritten,
@@ -172,7 +192,9 @@ public static class AgentAskTools
     /// cancelled it, or it is about another journey. Otherwise the write shows that the agent is still at work on it.
     /// While <c>Mcp:Asks</c> is off there are none, and an id is ignored.
     /// </summary>
-    internal static async Task<(Ask? Ask, CallToolResult? Refused)> ForAsync(HttpContext http, AgentCaller me, Guid? askId, Guid journeyId, CancellationToken ct)
+    /// <param name="adds">The write adds text or a Concept, which an ask for dates doesn't want.</param>
+    internal static async Task<(Ask? Ask, CallToolResult? Refused)> ForAsync(
+        HttpContext http, AgentCaller me, Guid? askId, Guid journeyId, bool adds, CancellationToken ct)
     {
         if (askId is not { } id || !http.RequestServices.GetRequiredService<McpSettings>().Asks)
         {
@@ -180,7 +202,10 @@ public static class AgentAskTools
         }
 
         var ask = await http.RequestServices.GetRequiredService<AgentAsks>().ReportAsync(me.Person.Id, me.TokenId, id, journeyId: journeyId, ct: ct);
-        return (ask, ask is null ? NotYours() : null);
+        return (ask, ask is null ? NotYours()
+            : adds && ask.Kind == Ask.Dates ? AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.AskForDates,
+                "This ask is for dates, so nothing is added to the journey's text or map for it. Go on with set_timeline.")
+            : null);
     }
 
     /// <summary>Its Concept was explored some other way while the agent worked on it, so the ask ends there.</summary>
@@ -230,6 +255,20 @@ public static class AgentAskTools
             AgentTools.Db(http), http.RequestServices.GetRequiredService<TimeProvider>(), ask.JourneyId, me.Person.Id,
             JourneyAccess.Edit, heedLock: true, ct);
         var journey = refused is null ? await writer.FindAsync(ask.JourneyId, me.Person.Id) : null;
+        if (journey is not null && ask.Kind == Ask.Dates)
+        {
+            var toDate = AskEndpoints.ToDate(journey, ask.ConceptIds).Select(c => new AskedConcept(View.Id(c), c.Name)).ToList();
+            if (toDate.Count == 0)
+            {
+                await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, "There is no text left to find dates in.", ct);
+                return null;
+            }
+
+            return new(ask.Id, ask.Kind, ask.JourneyId, [.. ask.ConceptIds.Select(View.Id)],
+                Dates + (ask.ConceptIds.Count == 0 ? DatesOfAll : DatesOfSome) + DatesEnd,
+                new(About, journey.Root.Name, journey.Goal, toDate));
+        }
+
         if (journey?.Concepts.Find(c => c.Id == ask.ConceptIds[0]) is not { } concept)
         {
             await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, refused?.Message ?? "It is no longer on the map.", ct);
