@@ -84,11 +84,11 @@ public sealed class AgentAsksTests : IAsyncDisposable
     public async Task Asks_are_the_same_only_for_the_same_kind_and_concepts()
     {
         var asks = await QueueAsync();
-        var two = (await asks.AddAsync(ada, "dates", journey, [1, 2]))!;
+        var two = (await asks.AddAsync(ada, Ask.Dates, journey, [1, 2]))!;
 
-        Assert.Equal(two.Id, (await asks.AddAsync(ada, "dates", journey, [2, 1]))!.Id);
-        Assert.NotEqual(two.Id, (await asks.AddAsync(ada, "dates", journey, [1]))!.Id);
-        Assert.NotEqual(two.Id, (await asks.AddAsync(ada, "dates", journey, []))!.Id);
+        Assert.Equal(two.Id, (await asks.AddAsync(ada, Ask.Dates, journey, [2, 1]))!.Id);
+        Assert.NotEqual(two.Id, (await asks.AddAsync(ada, Ask.Dates, journey, [1]))!.Id);
+        Assert.NotEqual(two.Id, (await asks.AddAsync(ada, Ask.Dates, journey, []))!.Id);
         Assert.NotEqual(two.Id, (await asks.AddAsync(ada, Ask.Explore, journey, [1, 2]))!.Id);
     }
 
@@ -722,6 +722,242 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal("done", (await StateAsync(app.Client)).State);
     }
 
+    // Finding dates.
+
+    [Fact]
+    public async Task Dates_are_asked_for_taken_given_and_finished()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        string bearer = await TokenAsync(app.Client);
+        var mcp = await ConnectAsync(app, bearer);
+        await AddConceptAsync(mcp, id, root, "Perlite");
+        Assert.Contains(AskCodes.NothingToDate, await (await AskDatesAsync(app.Client, id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        await ExploreAsync(app.Client, id, root);
+        string start = (string)(await FirstAsync(app, bearer, "events/poll", Named()))["result"]!["cursor"]!;
+
+        string askId = await DatesAskedAsync(app.Client, id);
+        Assert.Equal(askId, await DatesAskedAsync(app.Client, id));
+        var said = (await FirstAsync(app, bearer, "events/poll", Named(start)))["result"]!["events"]!.AsArray();
+        Assert.Equal($$"""{"askId":"{{askId}}","kind":"dates","journeyId":"{{id}}"}""", Assert.Single(said)!["data"]!.ToJsonString());
+
+        // Only what has text is there to date, and nothing of why it was worth a look.
+        var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
+        Assert.Equal(("dates", 0), (taken.GetProperty("kind").GetString(), taken.GetProperty("conceptIds").GetArrayLength()));
+        Assert.Equal($$"""[{"conceptId":"{{root}}","name":"Obsidian"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
+        Assert.Contains("give the journey Eras too", taken.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Perlite", taken.GetRawText(), StringComparison.Ordinal);
+
+        Json(await ReportAsync(mcp, new() { ["askId"] = askId, ["done"] = 0, ["of"] = 1 }));
+        Json(await DateAsync(mcp, id, root, askId));
+        var asked = Assert.Single((await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray());
+        Assert.Equal("""{"done":0,"of":1}""", asked.GetProperty("progress").GetRawText());
+        Assert.Equal("done", Json(await FinishAsync(mcp, askId, "done")).GetProperty("state").GetString());
+        Assert.Equal(1, await EventsAsync(app.Client, id));
+        Assert.NotEqual(askId, await DatesAskedAsync(app.Client, id));
+    }
+
+    [Fact]
+    public async Task Finding_no_dates_is_done_too()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await DatesAskedAsync(app.Client, id);
+        await mcp.CallToolAsync("take_ask");
+
+        var finished = Json(await mcp.CallToolAsync(
+            "finish_ask", new Dictionary<string, object?> { ["askId"] = askId, ["outcome"] = "done", ["note"] = "Nothing here has a date." }));
+
+        Assert.Equal(("done", "Nothing here has a date."), (finished.GetProperty("state").GetString(), finished.GetProperty("note").GetString()));
+    }
+
+    [Fact]
+    public async Task Cancelling_dates_refuses_more_and_keeps_those_given()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await DatesAskedAsync(app.Client, id);
+        await mcp.CallToolAsync("take_ask");
+        Json(await DateAsync(mcp, id, root, askId));
+
+        (await app.Client.DeleteAsync($"/api/me/asks/{askId}")).EnsureSuccessStatusCode();
+
+        Assert.Contains(AskCodes.AskNotYours, Text(await DateAsync(mcp, id, root, askId, "1906")), StringComparison.Ordinal);
+        Assert.Contains("\"1905\"", await app.Client.GetStringAsync($"/api/journeys/{id}/timeline"), StringComparison.Ordinal);
+        // Without the ask it is a write like any other.
+        Json(await DateAsync(mcp, id, root, null, "1906"));
+    }
+
+    [Fact]
+    public async Task Dates_given_for_an_ask_show_that_its_agent_is_still_at_work()
+    {
+        var app = await RunningApp.StartAsync(s => s.AddSingleton<TimeProvider>(clock), On);
+        disposables.Add(app);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var (elsewhere, start) = await JourneyAsync(app.Client, "Pumice");
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await DatesAskedAsync(app.Client, id);
+        await mcp.CallToolAsync("take_ask");
+
+        for (int i = 0; i < 3; i++)
+        {
+            clock.Pass(TimeSpan.FromMinutes(9));
+            Json(await DateAsync(mcp, id, root, askId));
+        }
+
+        Assert.Equal("taken", (await StateAsync(app.Client)).State);
+        // One for another journey is refused, and says nothing of this one.
+        clock.Pass(TimeSpan.FromMinutes(9));
+        Assert.Contains(AskCodes.AskNotYours, Text(await DateAsync(mcp, elsewhere, start, askId)), StringComparison.Ordinal);
+        clock.Pass(TimeSpan.FromMinutes(1));
+        Assert.Equal("waiting", (await StateAsync(app.Client)).State);
+        Assert.Contains(AskCodes.AskNotYours, Text(await DateAsync(mcp, id, root, askId)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_ask_for_dates_adds_no_text_and_no_topics()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string askId = await DatesAskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+
+        Assert.Contains(AskCodes.AskForDates, Text(await AddSectionAsync(mcp, id, root, askId)), StringComparison.Ordinal);
+        Assert.Contains(AskCodes.AskForDates, Text(await mcp.CallToolAsync("add_concept", new Dictionary<string, object?>
+        {
+            ["askId"] = askId,
+            ["journeyId"] = id,
+            ["parentId"] = root,
+            ["name"] = "Perlite",
+            ["why"] = "What obsidian becomes",
+        })), StringComparison.Ordinal);
+        Assert.DoesNotContain("volcanic glass", await app.Client.GetStringAsync($"/api/journeys/{id}/concepts/{root}/sections"), StringComparison.Ordinal);
+
+        // It goes on with the dates.
+        Json(await DateAsync(mcp, id, root, askId));
+        Assert.Equal("taken", (await StateAsync(app.Client)).State);
+    }
+
+    [Fact]
+    public async Task Dates_can_be_asked_for_some_topics_and_only_those_still_there_are_given()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string perlite = await AddConceptAsync(mcp, id, root, "Perlite"), tektite = await AddConceptAsync(mcp, id, root, "Tektite");
+        foreach (string concept in new[] { "c999999", "", "perlite" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await AskDatesAsync(app.Client, id, root, concept)).StatusCode);
+        }
+
+        Assert.Contains(AskCodes.NothingToDate, await (await AskDatesAsync(app.Client, id, perlite)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        await ExploreAsync(app.Client, id, perlite);
+        await ExploreAsync(app.Client, id, tektite);
+        string both = await DatesAskedAsync(app.Client, id, perlite, tektite, perlite), one = await DatesAskedAsync(app.Client, id, perlite);
+        (await app.Client.DeleteAsync($"/api/journeys/{id}/concepts/{perlite}")).EnsureSuccessStatusCode();
+
+        // The one about the deleted topic alone is ended, and not given.
+        Assert.True(Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = one })).GetProperty("nothing").GetBoolean());
+        var taken = Json(await mcp.CallToolAsync("take_ask"));
+        Assert.Equal(both, taken.GetProperty("askId").GetString());
+        Assert.Equal([perlite, tektite], taken.GetProperty("conceptIds").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(["Tektite"], taken.GetProperty("material").GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        Assert.Contains("leave the journey's Eras as they are", taken.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+        Assert.Equal(
+            [(both, "taken"), (one, "failed")],
+            (await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray().Select(a => (a.GetProperty("id").GetString(), a.GetProperty("state").GetString())));
+    }
+
+    [Fact]
+    public async Task A_topic_merged_while_its_ask_waits_is_dated_where_its_text_went()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string perlite = await AddConceptAsync(mcp, id, root, "Perlite"), tektite = await AddConceptAsync(mcp, id, root, "Tektite");
+        await ExploreAsync(app.Client, id, perlite);
+        await ExploreAsync(app.Client, id, tektite);
+        string one = await DatesAskedAsync(app.Client, id, perlite), both = await DatesAskedAsync(app.Client, id, perlite, tektite);
+
+        (await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{tektite}/merge", new { conceptId = perlite })).EnsureSuccessStatusCode();
+
+        foreach (string askId in new[] { one, both })
+        {
+            var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
+            Assert.Equal([tektite], taken.GetProperty("conceptIds").EnumerateArray().Select(c => c.GetString()));
+            Assert.Equal($$"""[{"conceptId":"{{tektite}}","name":"Tektite"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
+        }
+    }
+
+    [Fact]
+    public async Task What_the_token_cant_read_is_not_given_as_without_dates()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        string bearer = await TokenAsync(app.Client);
+        var mcp = await ConnectAsync(app, bearer);
+        string perlite = await AddConceptAsync(mcp, id, root, "Perlite");
+        Json(await AddSectionAsync(mcp, id, root, null, "personal"));
+
+        // All there is to date is personal: this token's agent isn't given it, and one that may read it is.
+        await DatesAskedAsync(app.Client, id);
+        Assert.True(Json(await mcp.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
+        var failed = Assert.Single((await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray());
+        Assert.Equal("failed", failed.GetProperty("state").GetString());
+        Assert.Contains("doesn't include personal text", failed.GetProperty("note").GetString(), StringComparison.Ordinal);
+        await DatesAskedAsync(app.Client, id);
+        var reader = await ConnectAsync(app, await TokenAsync(app.Client, includesPersonal: true));
+        var all = Json(await reader.CallToolAsync("take_ask"));
+        Assert.Equal(root, Assert.Single(all.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
+        Assert.DoesNotContain("are left out", all.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+        Json(await FinishAsync(reader, all.GetProperty("askId").GetString()!, "done"));
+
+        // With some of it public, that is given, and the agent told that there is more.
+        Json(await AddSectionAsync(mcp, id, perlite, null));
+        await DatesAskedAsync(app.Client, id);
+        var some = Json(await mcp.CallToolAsync("take_ask"));
+        Assert.Equal(perlite, Assert.Single(some.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
+        Assert.Contains("Some Concepts are left out", some.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Dates_are_asked_for_only_by_who_may_edit_and_while_it_is_on()
+    {
+        var app = await StartSignedInAsync();
+        var bert = await AddPersonAsync(app, "Bert", "bert@example.com");
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await AskDatesAsync(bert, id)).StatusCode);
+        await ShareAsync(app.Client, id, "read");
+        Assert.Equal(HttpStatusCode.Forbidden, (await AskDatesAsync(bert, id)).StatusCode);
+        await ShareAsync(app.Client, id, "edit");
+        await DatesAskedAsync(bert, id);
+        Assert.Empty((await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray());
+
+        // Locked before Bert's agent comes for it.
+        (await app.Client.PutAsync($"/api/journeys/{id}/lock", null)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Locked, (await AskDatesAsync(bert, id)).StatusCode);
+        Assert.True(Json(await (await ConnectAsync(app, await TokenAsync(bert))).CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
+        Assert.Equal("failed", (await StateAsync(bert)).State);
+
+        var off = await StartAsync("--Mcp:Enabled", "true", "--Mcp:Write", "true");
+        var (quiet, start) = await JourneyAsync(off.Client);
+        await ExploreAsync(off.Client, quiet, start);
+        Assert.Equal(HttpStatusCode.NotFound, (await AskDatesAsync(off.Client, quiet)).StatusCode);
+        // An id is ignored then.
+        Json(await DateAsync(await ConnectAsync(off, await TokenAsync(off.Client)), quiet, start, Guid.NewGuid().ToString()));
+    }
+
     // Security.
 
     [Fact]
@@ -904,6 +1140,34 @@ public sealed class AgentAsksTests : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
     }
 
+    /// <summary>Has a Concept written by the scripted in-app model.</summary>
+    private static async Task ExploreAsync(HttpClient client, string id, string concept) =>
+        Assert.Contains("\"type\":\"done\"",
+            await (await client.PostAsync($"/api/journeys/{id}/concepts/{concept}/explore", null)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+    /// <param name="concepts">None, and no body, for the whole journey.</param>
+    private static Task<HttpResponseMessage> AskDatesAsync(HttpClient client, string id, params string[] concepts) =>
+        client.PostAsync($"/api/journeys/{id}/askDates", concepts.Length == 0 ? null : JsonContent.Create(new { conceptIds = concepts }));
+
+    private static async Task<string> DatesAskedAsync(HttpClient client, string id, params string[] concepts)
+    {
+        var response = await AskDatesAsync(client, id, concepts);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+    }
+
+    private static Task<CallToolResult> DateAsync(McpClient mcp, string journeyId, string conceptId, string? askId, string date = "1905") =>
+        mcp.CallToolAsync("set_timeline", new Dictionary<string, object?>
+        {
+            ["askId"] = askId,
+            ["journeyId"] = journeyId,
+            ["model"] = "claude",
+            ["concepts"] = new[] { new { conceptId, events = new[] { new { name = "A collection opens", date, visibility = "public" } } } },
+        }).AsTask();
+
+    private static async Task<int> EventsAsync(HttpClient client, string id) =>
+        (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/timeline")).GetProperty("events").GetArrayLength();
+
     private static Task<JsonElement> AsksAsync(HttpClient client) => client.GetFromJsonAsync<JsonElement>("/api/me/asks");
 
     /// <summary>Where the Person's only ask is, and who took it.</summary>
@@ -948,13 +1212,14 @@ public sealed class AgentAsksTests : IAsyncDisposable
 
     private static Task<CallToolResult> ReportAsync(McpClient mcp, Dictionary<string, object?> args) => mcp.CallToolAsync("report_ask", args).AsTask();
 
-    private static Task<CallToolResult> AddSectionAsync(McpClient mcp, string journeyId, string conceptId, string askId) =>
+    private static Task<CallToolResult> AddSectionAsync(
+        McpClient mcp, string journeyId, string conceptId, string? askId, string visibility = "public") =>
         mcp.CallToolAsync("add_section", new Dictionary<string, object?>
         {
             ["askId"] = askId,
             ["journeyId"] = journeyId,
             ["conceptId"] = conceptId,
-            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", visibility = "public", passages = Array.Empty<object>() },
+            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", visibility, passages = Array.Empty<object>() },
             ["summary"] = "Glass from a volcano.",
         }).AsTask();
 

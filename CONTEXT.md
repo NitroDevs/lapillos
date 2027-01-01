@@ -153,9 +153,9 @@ only if made to.
 _Avoid_: API key
 
 **Ask**:
-Something a Person leaves to their own Agent by pressing it in the app, such as Explore, instead of to the in-app model.
-It waits for an agent, is taken by one, and ends as done, declined, failed, cancelled or expired. Only an Agent of the
-Person who asked ever hears of it.
+Something a Person leaves to their own Agent by pressing it in the app, instead of to the in-app model: Explore, or
+Find dates. It waits for an agent, is taken by one, and ends as done, declined, failed, cancelled or expired. Only an
+Agent of the Person who asked ever hears of it.
 _Avoid_: Task, job, request
 
 **Visibility**:

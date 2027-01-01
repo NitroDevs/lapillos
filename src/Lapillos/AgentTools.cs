@@ -41,7 +41,7 @@ public static class AgentTools
 {
     private const string Journey = "The journey's id, a GUID.";
     private const string ConceptIdIs = "A Concept's id, such as c12.";
-    private const string ForAsk = "The askId from take_ask or wait_for_ask, when writing for one. Refused once it is cancelled.";
+    internal const string ForAsk = "The askId from take_ask or wait_for_ask, when writing for one. Refused once it is cancelled.";
 
     // Reading.
 
@@ -375,7 +375,7 @@ public static class AgentTools
             return refused;
         }
 
-        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, ct);
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, adds: true, ct);
         if (notYours is not null)
         {
             return notYours;
@@ -431,7 +431,7 @@ public static class AgentTools
             return refused;
         }
 
-        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, ct);
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, adds: true, ct);
         if (notYours is not null)
         {
             return notYours;

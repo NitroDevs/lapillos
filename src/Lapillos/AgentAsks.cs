@@ -14,10 +14,14 @@ public enum AskState { Waiting, Taken, Done, Declined, Failed, Cancelled, Expire
 /// </summary>
 public class Ask
 {
+    /// <summary>The <see cref="Kind"/> that has one Concept's text written.</summary>
     public const string Explore = "explore";
     public const string More = "tellMeMore";
     public const string Topics = "moreTopics";
     public const string Question = "question";
+
+    /// <summary>The <see cref="Kind"/> that has Concepts given their Events, and a journey its Eras (ADR 0044).</summary>
+    public const string Dates = "dates";
     public const int MaxKind = 20;
 
     /// <summary>The longest <see cref="Note"/>.</summary>
@@ -36,7 +40,7 @@ public class Ask
     public Guid JourneyId { get; init; }
 
     /// <summary>
-    /// The Concepts it is about: one for <see cref="Explore"/>. None would mean the whole journey. Not kept as rows that
+    /// The Concepts it is about: one for <see cref="Explore"/>. None means the whole journey. Not kept as rows that
     /// point at Concepts, as whether each is still on the map is looked up when the ask is taken.
     /// </summary>
     public List<int> ConceptIds { get; init; } = [];
@@ -118,6 +122,12 @@ public static class AskCodes
 
     /// <summary>409: the ask was to be finished as done, and its Concept has no text yet.</summary>
     public const string NothingWritten = "nothingWritten";
+
+    /// <summary>409: none of the Concepts to date has text.</summary>
+    public const string NothingToDate = "nothingToDate";
+
+    /// <summary>409: the ask is for dates, and text or a Concept was to be added for it.</summary>
+    public const string AskForDates = "askForDates";
 }
 
 /// <summary>
@@ -394,6 +404,10 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     }
 }
 
+/// <summary>What to find dates for.</summary>
+/// <param name="ConceptIds">The whole journey, when empty or left out.</param>
+public record AskDatesRequest(IReadOnlyList<string?>? ConceptIds = null);
+
 /// <summary>The app's own routes for asks, all 404 while <see cref="McpSettings.Asks"/> is off.</summary>
 public static class AskEndpoints
 {
@@ -436,14 +450,25 @@ public static class AskEndpoints
             return journey?.Concepts.Find(c => c.Id == concept) switch
             {
                 null => Results.NotFound(),
-                { Status: ExplorationStatus.Reading } when kind != Ask.Explore => await AskAsync(asks, me.Id, id, concept, kind, words, documents, ct),
+                { Status: ExplorationStatus.Reading } when kind != Ask.Explore => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
                 _ when kind != Ask.Explore => SignIn.Problem(StatusCodes.Status409Conflict, "notReading", "Explore this topic first."),
                 { } topic when AlreadyThere(journey, topic) is { } existing => SignIn.Problem(
                     StatusCodes.Status409Conflict, BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
                 { Status: not ExplorationStatus.Unexplored } => SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.AlreadyExplored,
                     "This has its text already, or it is being written now."),
-                _ => await AskAsync(asks, me.Id, id, concept, kind, words, documents, ct),
+                _ => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
             };
+        }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
+
+        app.MapPost("/api/journeys/{id:guid}/askDates", async (
+            Guid id, AskDatesRequest? request, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+        {
+            var concepts = (request?.ConceptIds ?? []).Select(c => JourneyEndpoints.IdOf(c ?? "")).Distinct().ToList();
+            var journey = await writer.FindAsync(id, me.Id);
+            return journey is null || concepts.Exists(c => !journey.Concepts.Exists(on => on.Id == c)) ? Results.NotFound()
+                : !ToDate(journey, concepts).Any() ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToDate,
+                    "There is no text to find dates in yet. Explore a topic first.")
+                : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, null, ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
@@ -455,12 +480,12 @@ public static class AskEndpoints
                 : Results.NoContent());
     }
 
-    private static async Task<IResult> AskAsync(AgentAsks asks, Guid personId, Guid journeyId, int concept,
-        string kind, string? words, IReadOnlyList<Guid>? documents, CancellationToken ct)
+    private static async Task<IResult> AskAsync(AgentAsks asks, Guid personId, string kind, Guid journeyId,
+        IReadOnlyCollection<int> concepts, string? words, IReadOnlyList<Guid>? documents, CancellationToken ct)
     {
         try
         {
-            return await asks.AddAsync(personId, kind, journeyId, [concept], ct, words, documents) is { } ask
+            return await asks.AddAsync(personId, kind, journeyId, concepts, ct, words, documents) is { } ask
                 ? Results.Json(AskView.Of(ask), SignIn.Json)
                 : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
                     $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one.");
@@ -471,6 +496,11 @@ public static class AskEndpoints
             return Results.NotFound();
         }
     }
+
+    /// <summary>The Concepts an ask for dates is about that have text to find them in.</summary>
+    /// <param name="asked">Every one on the map, when empty.</param>
+    public static IEnumerable<Concept> ToDate(KnowledgeJourney journey, IReadOnlyCollection<int> asked) =>
+        journey.Concepts.Where(c => c.ExploredAt is not null && (asked.Count == 0 || asked.Contains(c.Id)));
 
     /// <summary>The other Concept that has a topic's name, where the map can't hold both explored.</summary>
     public static Concept? AlreadyThere(KnowledgeJourney journey, Concept topic) =>

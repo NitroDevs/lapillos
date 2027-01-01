@@ -163,7 +163,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
-| `set_timeline` | `journeyId`, `model`, `concepts`, `eras` | Gives Concepts their Events, and the journey its Eras, as [Dating a journey](#dating-a-journey) describes |
+| `set_timeline` | `journeyId`, `model`, `concepts`, `eras`, `askId` | Gives Concepts their Events, and the journey its Eras, as [Dating a journey](#dating-a-journey) describes |
 
 `askId` is only for writing what the Person asked for in the app, with `take_ask` and its companions, as in
 [Exploring with your own agent](explore-with-your-own-agent.md#the-tools).

@@ -43,12 +43,18 @@ public static class AgentTimelineTools
         IReadOnlyList<AgentConceptEvents>? concepts = null,
         [Description("The journey's Eras, whole: at most 8, none overlapping, with gaps if need be. An Event may fall outside them or run across two. They stay as they are when left out.")]
         IReadOnlyList<AgentEraPart>? eras = null,
+        [Description(AgentTools.ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
         var (http, me) = AgentTools.Caller(accessor);
         if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        if ((await AgentAskTools.ForAsync(http, me, askId, journeyId, adds: false, ct)).Refused is { } notYours)
+        {
+            return notYours;
         }
 
         if (string.IsNullOrWhiteSpace(model) || !MapLimits.Fits(model.Trim(), DatedEvent.MaxModel))
