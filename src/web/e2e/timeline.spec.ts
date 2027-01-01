@@ -615,9 +615,11 @@ test("on a phone an Era fits the screen, above the toolbar", async ({
   await timelineButton(page).click();
   await event(page, "A furnace opens").click();
   await view(page)
-    .getByRole("button", { name: "Show on the map", exact: true })
+    .getByRole("button", { name: "Read on the map", exact: true })
     .click();
-  await expect(stone(page, "New kiln")).toBeFocused();
+  await expect(
+    card(page).getByRole("heading", { name: "New kiln" }),
+  ).toBeVisible();
   await expect(eraBar(page)).toHaveCount(0);
 });
 
@@ -935,6 +937,61 @@ test("on a phone the list is under the ribbon", async ({ page }) => {
   await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
     "Second glass",
   );
+});
+
+test("on a phone the list can be put away, and stays so", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await page.getByRole("button", { name: /^Map options/ }).click();
+  await timelineButton(page).click();
+  const list = view(page).getByRole("heading", { name: "5 Events" });
+  const toggle = view(page).getByRole("button", { name: "List of Events" });
+  const ribbon = view(page).locator(".timeline-scroll");
+  await expect(list).toBeVisible();
+  // The toolbar has room for it on a narrow phone.
+  const at = (await toggle.boundingBox())!;
+  expect(at.x + at.width).toBeLessThanOrEqual(360);
+  // It runs along the bottom of the screen, and the list stands on it.
+  const toolbar = view(page).getByRole("navigation", { name: "Timeline" });
+  const bar = (await toolbar.boundingBox())!;
+  expect([bar.x, bar.width, bar.y + bar.height]).toEqual([0, 360, 740]);
+  const side = (await view(page).locator(".timeline-side").boundingBox())!;
+  expect(side.y + side.height).toBeCloseTo(bar.y, 0);
+
+  await toggle.click();
+  await expect(list).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect
+    .poll(async () => (await ribbon.boundingBox())!.height)
+    .toBeCloseTo(bar.y, 0);
+  expect((await toolbar.boundingBox())!).toEqual(bar);
+  // An Event chosen meanwhile is the one the list comes back at.
+  await view(page).locator('.mark[data-tip^="A furnace opens"]').click();
+  await expect(list).toBeHidden();
+  await page.screenshot({ path: test.info().outputPath("list-hidden.png") });
+
+  // It stays away while the reader is at the map, and takes nothing from a wide window.
+  await page.keyboard.press("t");
+  await expect(view(page)).toHaveCount(0);
+  await page.keyboard.press("t");
+  await expect(list).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(list).toBeVisible();
+  await expect(toggle).toBeHidden();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await toggle.click();
+  await expect(event(page, "A furnace opens")).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("list-shown.png") });
+
+  // On its side the list is beside the ribbon, and both stand on the toolbar.
+  await page.setViewportSize({ width: 740, height: 360 });
+  const wide = (await toolbar.boundingBox())!;
+  expect([wide.x, wide.width, wide.y + wide.height]).toEqual([0, 740, 360]);
+  const beside = (await view(page).locator(".timeline-side").boundingBox())!;
+  expect(beside.x).toBeGreaterThan(300);
+  expect(beside.y + beside.height).toBeCloseTo(wide.y, 0);
+  await page.screenshot({ path: test.info().outputPath("on-its-side.png") });
 });
 
 test("500 Events open and stretch without a wait", async ({ page }) => {
