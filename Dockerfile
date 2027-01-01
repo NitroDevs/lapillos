@@ -17,7 +17,7 @@ ARG RELEASE=
 RUN RELEASE="$RELEASE" npm run build
 
 # The server.
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS server
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS server
 WORKDIR /src
 COPY global.json nuget.config .editorconfig Directory.Build.props Directory.Packages.props ./
 COPY src/Lapillos/Lapillos.csproj src/Lapillos/packages.lock.json src/Lapillos/
@@ -32,7 +32,7 @@ RUN RELEASE="$RELEASE" dotnet publish src/Lapillos/Lapillos.csproj --configurati
 # The tunnel program, at a version chosen on purpose rather than whatever is newest.
 FROM cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 AS cloudflared
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:7307feb1b08419ff3d001b9f0280fbc090f5ec31f8de3caddac5b460e9e284a9
 WORKDIR /app
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app ./
