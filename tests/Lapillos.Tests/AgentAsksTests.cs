@@ -399,6 +399,8 @@ public sealed class AgentAsksTests : IAsyncDisposable
         await WriteAsync(mcp, id, root, taken.GetProperty("askId").GetString()!);
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"{path}/sections");
         Assert.Equal("personal", sections[1].GetProperty("visibility").GetString());
+        Assert.Contains(sections[1].GetProperty("sources").EnumerateArray(),
+            s => (s.GetProperty("sourceId").GetString(), s.GetProperty("use").GetString()) == ("documents", "NothingSuitable"));
     }
 
     [Fact]

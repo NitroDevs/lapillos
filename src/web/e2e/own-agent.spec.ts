@@ -253,7 +253,7 @@ test("the reader's agent answers on the open Concept and adds Related Topics", a
   await page.addInitScript(() =>
     localStorage.setItem("lapillos.exploreWithAgent", "true"),
   );
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`/journeys/${journeyId}`);
   const card = page.locator(".card");
   const question = card.getByRole("textbox", {
@@ -268,9 +268,14 @@ test("the reader's agent answers on the open Concept and adds Related Topics", a
   await question.fill("Why is it dark?");
   await question.press("Enter");
   await expect(status).toContainText("Waiting for your agent");
+  const choice = page.getByRole("checkbox", { name: "My agent" });
+  await choice.uncheck();
   await status.getByRole("button", { name: "Cancel" }).click();
-  await expect(status).toContainText("Cancelled");
+  await expect(status).toBeHidden();
   await expect(question).toHaveValue("Why is it dark?");
+  await choice.check();
+  await expect(status).toContainText("Cancelled");
+  await page.setViewportSize({ width: 390, height: 844 });
 
   for (const kind of ["question", "tellMeMore", "moreTopics"]) {
     if (kind === "question") await question.press("Enter");

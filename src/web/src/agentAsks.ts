@@ -177,11 +177,14 @@ export function useAgentAsks(
     async (conceptId: string, kind?: AskView["kind"], details?: Details) => {
       setError(null);
       try {
-        await askAgent(journeyId, conceptId, kind, details);
+        const created = await askAgent(journeyId, conceptId, kind, details);
+        return created.id;
       } catch (e) {
         setError(messageOf(e));
+        return undefined;
+      } finally {
+        await look().catch(console.warn);
       }
-      await look().catch(console.warn);
     },
     [journeyId, look],
   );

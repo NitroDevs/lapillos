@@ -91,7 +91,7 @@ export interface StoneActions {
     id: string,
     kind: Exclude<AskView["kind"], "explore">,
     details?: Details,
-  ) => void;
+  ) => Promise<string | undefined> | void;
   agentReady: boolean;
   withAgent: boolean;
   followUps: AskView[];

@@ -1717,8 +1717,8 @@ function JourneyMap({
       cancelAsk: agent.cancel,
       ask: (id, kind, details) => {
         if (!isKnown) return;
-        if (withAgent) void askOwnAgent(id, kind, details);
-        else void ask(id, kind, details);
+        if (withAgent) return askOwnAgent(id, kind, details);
+        void ask(id, kind, details);
       },
       openAsTopic: (id, section) =>
         void handlers.current.openAsTopic(id, section),

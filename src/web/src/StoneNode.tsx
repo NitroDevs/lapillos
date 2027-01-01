@@ -584,7 +584,7 @@ function CardFace({
   /** Asks for more text, and goes to where it will be. */
   const askHere = (...asked: Parameters<typeof actions.ask>) => {
     showPanel(concept.id, "read");
-    actions.ask(...asked);
+    return actions.ask(...asked);
   };
   /** Goes up as the picture has gone, which moves the text beside it. */
   const [settled, setSettled] = useState(0);
@@ -1035,20 +1035,13 @@ function CardFace({
               </p>
             )}
           <QuestionBox
-            asking={
-              concept.busy === "question" ||
-              !!(waiting && followUp.kind === "question")
-            }
-            failed={
-              actions.withAgent
-                ? followUp?.state !== "done"
-                : concept.error !== null
-            }
+            asking={concept.busy === "question"}
+            failed={concept.error !== null}
             disabled={disabled}
             conceptId={concept.id}
             onAsk={(question, documents) => {
               follow.current = sections.length;
-              askHere(concept.id, "question", {
+              return askHere(concept.id, "question", {
                 question,
                 ...(documents.length > 0 && { documents }),
               });
@@ -1058,14 +1051,14 @@ function CardFace({
             disabled={disabled}
             onClick={() => {
               follow.current = sections.length;
-              askHere(concept.id, "tellMeMore");
+              void askHere(concept.id, "tellMeMore");
             }}
           >
             {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
           </button>
           <button
             disabled={disabled}
-            onClick={() => askHere(concept.id, "moreTopics")}
+            onClick={() => void askHere(concept.id, "moreTopics")}
           >
             {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
           </button>
@@ -1473,7 +1466,10 @@ interface QuestionBoxProps {
   disabled: boolean;
   conceptId: string;
   /** With the PDFs to answer it from, by their Asset ids. */
-  onAsk: (question: string, documents: string[]) => void;
+  onAsk: (
+    question: string,
+    documents: string[],
+  ) => Promise<string | undefined> | void;
 }
 
 /** Keeps the question until it is answered, so that a failure does not lose it. */
@@ -1484,47 +1480,60 @@ function QuestionBox({
   conceptId,
   onAsk,
 }: QuestionBoxProps) {
-  const { journeyId, assets } = useContext(StoneActionsContext);
+  const { journeyId, assets, followUps } = useContext(StoneActionsContext);
   const pdfs = assets.filter((a) => a.kind === "Document");
   const [picked, setDocuments] = useState<string[]>([]);
   // One may have been deleted from the journey since it was chosen.
   const documents = picked.filter((id) => pdfs.some((a) => a.id === id));
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
+  // Only a successful answer to this box's submission clears its draft. The reader
+  // may switch models while waiting, or ask another Question in another tab.
+  const [submitted, setSubmitted] = useState<string>();
+  const result = followUps.find((a) => a.id === submitted);
+  const pending = submitted === "sending" || !!(result && isOpenAsk(result));
   const wasAsking = useRef(false);
   useEffect(() => {
-    if (wasAsking.current && !asking && !failed) {
+    if (result && !isOpenAsk(result)) setSubmitted(undefined);
+    if (result?.state === "done" || (wasAsking.current && !asking && !failed)) {
       setQuestion("");
       setDocuments([]);
     }
     wasAsking.current = asking;
-  }, [asking, failed]);
+  }, [asking, failed, result]);
   return (
     <>
       <form
         className="question"
         onSubmit={(e) => {
           e.preventDefault();
-          if (disabled || !question.trim()) return;
+          if (disabled || pending || !question.trim()) return;
           // Puts a phone's keyboard away, which would cover the answer.
           if (matchMedia("(pointer: coarse)").matches)
             (document.activeElement as HTMLElement).blur();
           setChoosing(false);
-          onAsk(question, documents);
+          const sent = onAsk(question, documents);
+          if (sent) {
+            setSubmitted("sending");
+            void sent.then(setSubmitted);
+          }
         }}
       >
         <input
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          readOnly={asking}
+          readOnly={asking || pending}
           maxLength={LONGEST_QUESTION}
           placeholder="Ask a question"
           aria-label="Ask a question about this"
           autoComplete="off"
           enterKeyHint="send"
         />
-        <button disabled={disabled || !question.trim()} aria-label="Ask">
+        <button
+          disabled={disabled || pending || !question.trim()}
+          aria-label="Ask"
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
           </svg>

@@ -466,6 +466,12 @@ public static class AgentTools
             return Invalid(e);
         }
 
+        // Even an answer without a citation may use the chosen PDFs. Keep it out of later non-PDF requests.
+        if (ask?.Documents is { Count: > 0 } && !checkedSection.DrawsOnDocuments)
+        {
+            checkedSection.Sources.Add(new(SuppliedDocuments.Id, SourceUse.NothingSuitable));
+        }
+
         int concept = JourneyEndpoints.IdOf(conceptId);
         var result = await writer.AddSectionByAgentAsync(
             journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(), ask);
