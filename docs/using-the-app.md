@@ -254,6 +254,7 @@ On the map, **Journey**, beside Menu, holds what acts on the whole journey:
 - **Assets (n)**, while the journey has any, opens them all in the open Concept's card.
 - **Share…**, for the owner, shares it with everyone, turns its public link on or off, and puts it on the Public list. See
   [Sharing journeys](#sharing-journeys).
+- **Rename…** lets the owner rename the Start and the journey together. Choose a name that no other Concept on the map uses, up to 200 characters with no web address. Links stay the same. Existing text may still use the old name.
 - **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all

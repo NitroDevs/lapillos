@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ConceptError, LONGEST_GOAL, setGoal } from "./ai";
+import { ConceptError, LONGEST_GOAL, renameJourney, setGoal } from "./ai";
 
 interface Props {
   journeyId: string;
+  name?: string;
   /** The goal it has now, or null for an organic journey. */
   goal: string | null;
   /** Who else sees it, apart from those the journey is shared with, or null. */
@@ -11,16 +12,17 @@ interface Props {
   onClose: () => void;
 }
 
-/** Sets, changes or clears a journey's goal. Only its owner sees this. */
+/** Renames the Start or changes the goal. Only its owner sees this. */
 export function JourneyGoal({
   journeyId,
+  name,
   goal,
   seenBy,
   onSaved,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [text, setText] = useState(goal ?? "");
+  const [text, setText] = useState(name ?? goal ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +34,8 @@ export function JourneyGoal({
     setSaving(true);
     setError(null);
     try {
-      await setGoal(journeyId, next);
+      if (name !== undefined) await renameJourney(journeyId, next);
+      else await setGoal(journeyId, next);
       onSaved(next.trim() || null);
     } catch (e) {
       setError(e instanceof ConceptError ? e.message : "Something went wrong.");
@@ -56,17 +59,39 @@ export function JourneyGoal({
           if (text.trim()) void save(text);
         }}
       >
-        <h2 id="goal-title">{goal ? "Change goal" : "Set goal"}</h2>
-        <GoalField value={text} onChange={setText} autoFocus />
+        <h2 id="goal-title">
+          {name !== undefined
+            ? "Rename journey"
+            : goal
+              ? "Change goal"
+              : "Set goal"}
+        </h2>
+        {name !== undefined ? (
+          <div className="goal-field">
+            <label htmlFor="journey-name">Journey name</label>
+            <input
+              id="journey-name"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={200}
+              autoComplete="off"
+              autoFocus
+            />
+          </div>
+        ) : (
+          <GoalField value={text} onChange={setText} autoFocus />
+        )}
         <p className="goal-note">
-          This shapes what is written from now on.
+          {name !== undefined
+            ? "This renames the Start. Existing text may still use the old name."
+            : "This shapes what is written from now on."}
           {seenBy && ` ${seenBy} sees it too.`}
         </p>
         {error && <p role="alert">{error}</p>}
         <div>
           <button
             className="button primary"
-            disabled={saving || !text.trim() || text.trim() === goal}
+            disabled={saving || !text.trim() || text.trim() === (name ?? goal)}
           >
             {saving ? "Saving…" : "Save"}
           </button>

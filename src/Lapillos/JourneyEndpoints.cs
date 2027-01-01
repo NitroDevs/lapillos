@@ -58,6 +58,8 @@ public record MergeView(string ConceptId, IReadOnlyList<string> Removed, IReadOn
 public record ArchiveRequest(bool? Archived);
 /// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
 public record GoalRequest(string? Goal);
+
+public record RenameJourneyRequest(string? Name);
 /// <param name="Visibility"><c>public</c> or <c>personal</c>.</param>
 public record VisibilityRequest([property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
@@ -619,6 +621,22 @@ public static class JourneyEndpoints
                 true => Results.NoContent(),
             };
         }).RequireJourney(JourneyAccess.Owner);
+
+        journeys.MapPut("{id:guid}/name", async (Guid id, RenameJourneyRequest request, JourneyWriter writer, CurrentPerson me) =>
+        {
+            if (MapLimits.Line(request.Name, MapLimits.StartName) is not { Length: > 0 } name)
+            {
+                return StartNameInvalid();
+            }
+
+            var result = await writer.RenameJourneyAsync(id, me.Id, name);
+            return result.Change switch
+            {
+                AgentChange.Done => Results.Ok(new { name = result.Concept!.Name }),
+                AgentChange.AlreadyThere => SignIn.Problem(StatusCodes.Status409Conflict, "nameTaken", "Another Concept on this map already has that name."),
+                _ => Results.NotFound(),
+            };
+        }).RequireJourney(JourneyAccess.Owner, heedLock: true);
 
         // Sets or clears what the journey is for. Only its owner may: editors write toward the owner's goal.
         journeys.MapPut("{id:guid}/goal", async (Guid id, GoalRequest request, JourneyWriter writer, CurrentPerson me) =>
