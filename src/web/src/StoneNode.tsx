@@ -254,6 +254,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
   return (
     <button
       className="face topic"
+      data-asked={!!actions.askedOf(concept.id) || undefined}
       data-failed={!!concept.error || undefined}
       data-stone={concept.id}
       tabIndex={folded ? -1 : 0}
