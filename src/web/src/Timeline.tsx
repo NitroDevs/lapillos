@@ -897,7 +897,8 @@ function EventList({
       <p className="hint">
         A dashed mark, a bar or a dot, fell somewhere within its time, or is
         disputed. A soft edge is only about there. An open dot is too short to
-        draw at this scale.
+        draw at this scale. “Claim” beside a date means no Passage the Concept
+        cites gives that date.
       </p>
     </div>
   );
@@ -927,6 +928,12 @@ const EventRow = memo(function EventRow({
       <span>
         {when.text}
         {when.lasted && ` (${when.lasted})`}
+        {event.citation === null && (
+          <>
+            {" "}
+            <strong>(claim)</strong>
+          </>
+        )}
       </span>
     </button>
   );

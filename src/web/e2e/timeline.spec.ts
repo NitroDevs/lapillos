@@ -24,6 +24,7 @@ const UNEXPLORED = "A topic to explore";
 interface Dated {
   name: string;
   date: string;
+  quote?: string;
   visibility?: "public" | "personal";
 }
 
@@ -36,9 +37,14 @@ async function makeJourney(
   parents: Record<string, string> = {},
   /** The two ends of each Cross-link. */
   links: [string, string][] = [],
+  useWikipedia = false,
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  if (useWikipedia) {
+    await page.locator(".source-picker summary").click();
+    await page.getByLabel(/^Use Wikipedia/).check();
+  }
   await page
     .getByLabel("What are you curious about?")
     .fill(`Obsidian x${Date.now().toString(36)}`);
@@ -122,7 +128,7 @@ test("the Timeline shows a journey's Events, and leads to each on the map", asyn
     "The island1290 to 1300",
   ]);
   await expect(event(page, "A ship is lost")).toHaveText(
-    "A ship is lostabout 1250",
+    "A ship is lostabout 1250 (claim)",
   );
   await expect(view(page).locator(".mark")).toHaveCount(5);
 
@@ -701,6 +707,42 @@ test("a press finds the dot under it among many, and the list still leads", asyn
   ).toBeInViewport();
 });
 
+test("only dates without a current citation are marked as claims", async ({
+  page,
+}) => {
+  const quote = "A scripted passage that introduces";
+  const id = await makeJourney(
+    page,
+    {
+      Glassworks: [
+        { name: "Opening", date: "1291", quote },
+        { name: "Expansion", date: "1300" },
+        { name: "Closure", date: "1310", quote: "It closed in 1310." },
+      ],
+    },
+    [],
+    {},
+    [],
+    true,
+  );
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  const opening = event(page, "Opening");
+  await expect(opening).toHaveAccessibleName("Opening 1291");
+  await expect(event(page, "Expansion")).toHaveAccessibleName(/claim/);
+  await expect(event(page, "Closure")).toHaveAccessibleName(/claim/);
+  await opening.click();
+  for (const words of ["", quote]) {
+    await view(page).getByRole("button", { name: "Edit", exact: true }).click();
+    await view(page).getByLabel("Words that say so").fill(words);
+    await view(page).getByRole("button", { name: "Save", exact: true }).click();
+    await expect(opening).toHaveAccessibleName(
+      words ? "Opening 1291" : /claim/,
+    );
+  }
+});
+
 test("a reader corrects an Event, and removes one", async ({ page }) => {
   const id = await makeJourney(page, CONCEPTS, ERAS);
   await page.goto(`/journeys/${id}`);
@@ -750,7 +792,7 @@ test("a reader corrects an Event, and removes one", async ({ page }) => {
   // It has moved to the other Era, still open and with the focus.
   const row = event(page, "A ship is lost");
   await expect(row).toBeFocused();
-  await expect(row).toHaveText("A ship is lostJune 1295");
+  await expect(row).toHaveText("A ship is lostJune 1295 (claim)");
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(view(page).getByText(/Corrected by/)).toBeVisible();
 
@@ -799,7 +841,9 @@ test("a correction isn't saved over a newer one, or over nothing", async ({
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form.getByRole("alert")).toContainText("corrected since");
   await form.getByRole("button", { name: "Cancel" }).click();
-  await expect(event(page, "A ship is lost")).toHaveText("A ship is lost1251");
+  await expect(event(page, "A ship is lost")).toHaveText(
+    "A ship is lost1251 (claim)",
+  );
 
   await edit.click();
   await form.getByLabel("What happened").fill("A ship sinks");
