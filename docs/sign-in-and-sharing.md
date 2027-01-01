@@ -638,6 +638,7 @@ The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read
 | Open the map, read text, Versions, Replay | Yes | Yes | Yes | No | Public text only |
 | Where reading stopped, Visits (their own) | Yes | Yes | Yes | No | No |
 | Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version, tie together after a merge | Yes | Yes | No | No | No |
+| Correct or remove an Event of the Timeline | Yes | Those given for them | No | No | No |
 | Export | Yes, with or without personal text | Without personal text | Without personal text | No | No |
 | Lock it for editing, or unlock their own lock | Yes | Yes | No | No | No |
 | Unlock anyone's lock | Yes | No | No | No | No |

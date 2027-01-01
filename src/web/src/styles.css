@@ -7295,17 +7295,40 @@ i.key-line.tree-cross {
   padding: 0;
   font: 400 var(--text-l) / 1.5 var(--serif);
 }
-.timeline-list .event-more > div {
+.timeline-list .event-more > div:not(:has(.confirm-here), [hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: 10px;
 }
-.timeline-list .event-more .button {
+.timeline-list .event-more .button:not(.primary, .destroy) {
   background: var(--paper);
 }
-.timeline-list .event-more .button:hover {
+.timeline-list .event-more .button:not(.primary, .destroy):hover {
   background: var(--quiet-hover);
+}
+.event-edit {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.event-edit .hint {
+  margin: 6px 0 0;
+  font-size: var(--text-s);
+}
+.event-more .notice {
+  margin: 0;
+}
+.event-edit textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-m);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text-l) / 1.45 var(--sans);
+  resize: vertical;
 }
 .timeline-list details {
   margin: var(--space-5) 10px 0;

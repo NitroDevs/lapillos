@@ -3,7 +3,7 @@
 With `Mcp:Asks` on, a reader can leave **Explore**, **Tell me more**, **More topics** and **Questions** to their own Agent, such as Claude Code, in the chat they have open.
 The click becomes an Ask. The agent hears of it, takes it, writes the topic with the tools [`/mcp`](mcp-server.md) has,
 and says how it went. The model chosen in the app isn't called. Why it works so is in
-[ADR 0042](adr/0042-asks-to-a-persons-own-agent.md).
+[ADR 0043](adr/0043-asks-to-a-persons-own-agent.md).
 
 It is off by default. Bridges and other features still use the in-app model, and the server needs one to start.
 

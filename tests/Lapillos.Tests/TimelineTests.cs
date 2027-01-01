@@ -401,7 +401,192 @@ public sealed class TimelineTests : IAsyncDisposable
         Assert.Equal(("The turning point", null), (Str(timeline.GetProperty("eras")[0], "name"), Str(timeline.GetProperty("eras")[0], "conceptId")));
     }
 
+    [Fact]
+    public async Task A_Person_corrects_an_Event_by_hand_and_agents_leave_it_so()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        await SetAsync(mcp, id, [Of(root, new { name = "Lexington", date = "1775-04-18", visibility = "public", quote = "fought on April 19, 1775" }, new { name = "Taxes bite", date = "176X", visibility = "public" })]);
+        var wrong = (await TimelineAsync(mcp, id)).GetProperty("events")[1];
+        string address = $"/api/journeys/{id}/timeline/events/{wrong.GetProperty("id").GetInt32()}";
+
+        // Saved as it was, it is still the agent's.
+        Assert.Equal((204, null), await PutAsync(app.Client, address, new { name = "Lexington", date = "1775-04-18", visibility = "public", quote = "fought on April 19, 1775" }));
+        Assert.Equal(JsonValueKind.Null, (await TimelineAsync(mcp, id)).GetProperty("events")[1].GetProperty("correctedBy").ValueKind);
+
+        Assert.Equal((204, null), await PutAsync(app.Client, address, new { name = " Battle of  Lexington ", date = "1775-04-19", visibility = "public", quote = "fought on April 19, 1775" }));
+        var right = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/timeline")).GetProperty("events")[1];
+        Assert.Equal(("Battle of Lexington", "1775-04-19", "fought on April 19, 1775"), (Str(right, "name"), Str(right, "date"), Str(right, "quote")));
+        Assert.Equal(wrong.GetProperty("id").GetInt32(), right.GetProperty("id").GetInt32());
+        Assert.Equal("Ada", Str(right.GetProperty("correctedBy"), "name"));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (right.GetProperty("agent").ValueKind, right.GetProperty("model").ValueKind));
+        Assert.Equal(JsonValueKind.Object, right.GetProperty("citation").ValueKind);
+
+        // The agent's list leaves it alone, given as it is now or not at all, and can't bring the wrong date back.
+        await SetAsync(mcp, id, [Of(root, new { name = "Taxes bite", date = "176X~", visibility = "public" })]);
+        Assert.Equal(["Taxes bite", "Battle of Lexington"], Names(await TimelineAsync(mcp, id)));
+        await SetAsync(mcp, id, [Of(root, new { name = "Battle of Lexington", date = "1775-04-19", visibility = "public" })]);
+        Assert.Equal(["Battle of Lexington"], Names(await TimelineAsync(mcp, id)));
+        Assert.Equal("Ada", Str((await TimelineAsync(mcp, id)).GetProperty("events")[0].GetProperty("correctedBy"), "name"));
+        var (path, message) = Assert.Single(Problems(await mcp.CallToolAsync("set_timeline", Args(new
+        {
+            journeyId = id,
+            model = "m",
+            concepts = new[] { Of(root, new { name = "battle of lexington", date = "1775-04-18", visibility = "public" }) },
+        }))));
+        Assert.Equal("$.concepts[0].events[0]", path);
+        Assert.Contains("corrected \"Battle of Lexington\" by hand, to 1775-04-19", message, StringComparison.Ordinal);
+
+        // A public link doesn't say who.
+        var open = (await GetJsonAsync(app.Client, await PublicAsync(app, id))).GetProperty("events")[0];
+        Assert.Equal(JsonValueKind.Null, open.GetProperty("correctedBy").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync(address)).StatusCode);
+        Assert.Empty(Names(await TimelineAsync(mcp, id)));
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.DeleteAsync(address)).StatusCode);
+        Assert.Equal((404, "eventGone"), await PutAsync(app.Client, address, new { name = "Lexington", date = "1775", visibility = "public" }));
+    }
+
+    [Fact]
+    public async Task A_correction_that_cant_be_taken_says_why_and_changes_nothing()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        await SetAsync(mcp, id, [Of(root, Lexington(), new { name = "Concord", date = "1775-04-19", visibility = "public" })]);
+        var before = await TimelineAsync(mcp, id);
+        string address = $"/api/journeys/{id}/timeline/events/{before.GetProperty("events")[0].GetProperty("id").GetInt32()}";
+
+        foreach (object bad in new object[]
+        {
+            new { name = "", date = "1775", visibility = "public" },
+            new { name = new string('x', 61), date = "1775", visibility = "public" },
+            new { name = "Lexington", date = "1775-02-30", visibility = "public" },
+            new { name = "Lexington", date = "19 April 1775", visibility = "public" },
+            new { name = "Lexington", date = "1775" },
+            new { name = "Lexington", date = "1775", visibility = "public", quote = "words that no Passage has" },
+        })
+        {
+            Assert.Equal((400, "eventInvalid"), await PutAsync(app.Client, address, bad));
+        }
+
+        Assert.Equal((409, "eventTwice"), await PutAsync(app.Client, address, new { name = "concord", date = "1775-04-19", visibility = "public" }));
+        Assert.Equal(before.GetRawText(), (await TimelineAsync(mcp, id)).GetRawText());
+
+        // Another journey's Event isn't found through this one.
+        string other = Str(Json(await mcp.CallToolAsync("start_journey", Args(new { name = "French Revolution" }))), "id")!;
+        Assert.Equal((404, "eventGone"), await PutAsync(app.Client, address.Replace(id, other, StringComparison.Ordinal), new { name = "Lexington", date = "1775", visibility = "public" }));
+    }
+
+    [Fact]
+    public async Task Who_may_edit_a_shared_journey_changes_by_hand_only_the_Events_given_for_them()
+    {
+        var (app, owner, id, root) = await RevolutionAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        await SetAsync(owner, id, [Of(root, Lexington())]);
+        string his = Address(await TimelineAsync(owner, id), id, "Lexington");
+        object change = new { name = "Lexington", date = "1775", visibility = "public" };
+        Assert.Equal(HttpStatusCode.NotFound, (await bea.PutAsJsonAsync(his, change)).StatusCode);
+        await ShareAsync(app.Client, id, "read");
+        Assert.Equal((403, "readOnly"), await PutAsync(bea, his, change));
+        Assert.Equal(HttpStatusCode.Forbidden, (await bea.DeleteAsync(his)).StatusCode);
+        await ShareAsync(app.Client, id, "edit");
+        Assert.Equal((403, "ownerOnly"), await PutAsync(bea, his, change));
+        Assert.Equal(HttpStatusCode.Forbidden, (await bea.DeleteAsync(his)).StatusCode);
+
+        // Hers she corrects, but what a public link leaves out is the owner's to show: here as its quote is personal text.
+        var hers = await ConnectAsync(app, await TokenAsync(bea, "write", includesPersonal: true));
+        await SetAsync(hers, id, [Of(root, new { name = "The march home", date = "1776", visibility = "personal", quote = "marched home in the spring of 1776" })]);
+        string march = Address(await TimelineAsync(hers, id), id, "The march home");
+        Assert.Equal((204, null), await PutAsync(bea, march, new { name = "The march home", date = "1776-04~", visibility = "personal", quote = "marched home in the spring of 1776" }));
+        Assert.Equal((403, "ownerOnly"), await PutAsync(bea, march, new { name = "The march home", date = "1776-04~", visibility = "public" }));
+        Assert.Equal("Bea", Str((await TimelineAsync(owner, id)).GetProperty("events")[1].GetProperty("correctedBy"), "name"));
+        // The owner's agent can't undo it, and the owner can.
+        await SetAsync(owner, id, [Of(root)]);
+        Assert.Equal(["The march home"], Names(await TimelineAsync(owner, id)));
+        Assert.Equal((204, null), await PutAsync(app.Client, march, new { name = "The march home", date = "1776-04~", visibility = "public" }));
+        Assert.Equal(["The march home"], Names(await GetJsonAsync(app.Client, await PublicAsync(app, id))));
+
+        // A lock holds for the owner too.
+        (await bea.PutAsync($"/api/journeys/{id}/lock", null)).EnsureSuccessStatusCode();
+        Assert.Equal((423, "locked"), await PutAsync(app.Client, march, change));
+        Assert.Equal(HttpStatusCode.Locked, (await app.Client.DeleteAsync(march)).StatusCode);
+    }
+
+    private static string Address(JsonElement timeline, string id, string name) => $"/api/journeys/{id}/timeline/events/" +
+        timeline.GetProperty("events").EnumerateArray().Single(e => Str(e, "name") == name).GetProperty("id").GetInt32();
+
+    [Fact]
+    public async Task A_correction_an_agents_token_cant_see_stays_and_its_Event_isnt_given_again()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        object secret = new { name = "A secret", date = "1777", visibility = "public" };
+        await SetAsync(plain, id, [Of(root, Lexington(), secret)]);
+
+        // Made personal by hand, the same list again doesn't put it back on the public link, also where its date was corrected.
+        foreach (string date in new[] { "1777", "1778" })
+        {
+            Assert.Equal((204, null), await PutAsync(app.Client, Address(await TimelineAsync(mcp, id), id, "A secret"), new { name = "A secret", date, visibility = "personal" }));
+            await SetAsync(plain, id, [Of(root, Lexington(), secret)]);
+            Assert.Equal(["Lexington", "A secret"], Names(await TimelineAsync(mcp, id)));
+            Assert.Equal(["Lexington"], Names(await GetJsonAsync(app.Client, await PublicAsync(app, id))));
+        }
+
+        // With a quote that nothing cites any more, a plain token can't see it either.
+        string lexington = Address(await TimelineAsync(mcp, id), id, "Lexington");
+        Assert.Equal((204, null), await PutAsync(app.Client, lexington, new { name = "Lexington", date = "1775-04", visibility = "public", quote = "fought on April 19, 1775" }));
+        await WithDbAsync(app, db => db.Set<Passage>().Where(p => p.Number == 1).ExecuteUpdateAsync(set => set.SetProperty(p => p.Text, "Nothing of the kind.")));
+        await SetAsync(plain, id, [Of(root, new { name = "Lexington", date = "1775-04", visibility = "public" })]);
+        var kept = (await TimelineAsync(mcp, id)).GetProperty("events")[0];
+        Assert.Equal(("Lexington", "Ada", "fought on April 19, 1775"), (Str(kept, "name"), Str(kept.GetProperty("correctedBy"), "name"), Str(kept, "quote")));
+        Assert.Equal(2, Names(await TimelineAsync(mcp, id)).Count());
+        // The quote it has is left as it is, though it couldn't be given now.
+        Assert.Equal((204, null), await PutAsync(app.Client, lexington, new { name = "Lexington", date = "1775", visibility = "public", quote = "fought on April 19, 1775" }));
+    }
+
+    [Fact]
+    public async Task Correcting_one_of_two_Events_of_a_name_leaves_the_other_to_its_agent()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        object first = new { name = "Elected", date = "1860-11-05", visibility = "public" }, second = new { name = "Elected", date = "1864-11-08", visibility = "public" };
+        await SetAsync(mcp, id, [Of(root, first, second)]);
+        var before = (await TimelineAsync(mcp, id)).GetProperty("events")[0];
+        string address = $"/api/journeys/{id}/timeline/events/{before.GetProperty("id").GetInt32()}";
+        string seen = Str(before, "writtenAt")!;
+        Assert.Equal((204, null), await PutAsync(app.Client, address, new { name = "Elected", date = "1860-11-06", visibility = "public", writtenAt = seen }));
+
+        await SetAsync(mcp, id, [Of(root, second)]);
+        Assert.Equal(["1860-11-06", "1864-11-08"], (await TimelineAsync(mcp, id)).GetProperty("events").EnumerateArray().Select(e => Str(e, "date")));
+
+        // Whoever still has it open as it was doesn't undo the correction.
+        Assert.Equal((409, "eventChanged"), await PutAsync(app.Client, address, new { name = "Is elected", date = "1860-11-05", visibility = "public", writtenAt = seen }));
+    }
+
+    [Fact]
+    public async Task Merging_keeps_the_Event_a_Person_corrected()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        string kept = await AddConceptAsync(mcp, id, root, "Saratoga"), merged = await AddConceptAsync(mcp, id, root, "Battle of Saratoga");
+        foreach (string concept in new[] { kept, merged })
+        {
+            Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = concept, section = new { text = "A battle.", model = "m", visibility = "public" } })));
+        }
+
+        await SetAsync(mcp, id, [Of(merged, new { name = "Won", date = "1777-10-17", visibility = "public" })]);
+        Assert.Equal((204, null), await PutAsync(app.Client, Address(await TimelineAsync(mcp, id), id, "Won"), new { name = "Won", date = "1777-10-17", visibility = "personal" }));
+        await SetAsync(mcp, id, [Of(kept, new { name = "Won", date = "1777-10-17", visibility = "public" })]);
+
+        (await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{kept}/merge", new { conceptId = merged })).EnsureSuccessStatusCode();
+        var won = Assert.Single((await TimelineAsync(mcp, id)).GetProperty("events").EnumerateArray());
+        Assert.Equal((kept, "personal", "Ada"), (Str(won, "conceptId"), Str(won, "visibility"), Str(won.GetProperty("correctedBy"), "name")));
+    }
+
     // Setting up.
+
+    /// <summary>How a correction was answered, with its code when refused.</summary>
+    private static async Task<(int Status, string? Code)> PutAsync(HttpClient client, string address, object change)
+    {
+        var answer = await client.PutAsJsonAsync(address, change);
+        return ((int)answer.StatusCode, answer.IsSuccessStatusCode ? null : Str(await answer.Content.ReadFromJsonAsync<JsonElement>(), "code"));
+    }
 
     private static object Lexington() => new { name = "Lexington", date = "1775-04-19", visibility = "public", quote = "fought on\n April 19, 1775" };
 

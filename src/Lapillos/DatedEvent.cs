@@ -31,14 +31,15 @@ public class DatedEvent(string name, string date, DateTime writtenAt)
     /// Words of a Passage the Concept's text cites that say so. They are looked for in what it cites each time the Event is
     /// shown, so nothing breaks when the text is written afresh: without them there it is only its writer's claim.
     /// </summary>
-    public string? Quote { get; init; }
+    public string? Quote { get; set; }
     /// <summary>Personal keeps it off a public link.</summary>
-    public Visibility Visibility { get; init; }
-    public string? AgentName { get; init; }
-    public Guid? AgentReaderId { get; init; }
-    public string? AgentReader { get; init; }
+    public Visibility Visibility { get; set; }
+    public string? AgentName { get; private set; }
+    /// <summary>For whom the agent gave it or, with no agent, the Person who corrected it (<see cref="CorrectedBy"/>).</summary>
+    public Guid? AgentReaderId { get; private set; }
+    public string? AgentReader { get; private set; }
     /// <summary>The model the agent said it was.</summary>
-    public string? Model { get; init; }
+    public string? Model { get; set; }
     public DateTime WrittenAt { get; private set; } = writtenAt;
 
     /// <summary>The agent that gave it, if one did.</summary>
@@ -49,9 +50,24 @@ public class DatedEvent(string name, string date, DateTime writtenAt)
         init => (AgentName, AgentReaderId, AgentReader) = (value?.Name, value?.ReaderId, value?.Reader);
     }
 
+    /// <summary>The Person who last corrected it by hand, which makes it theirs: no agent changes it then.</summary>
+    [NotMapped]
+    public EventCorrector? CorrectedBy => AgentName is null && AgentReaderId is { } id ? new(id, AgentReader) : null;
+
+    /// <summary>Makes it say what another does, by a Person's own hand.</summary>
+    public void Correct(DatedEvent to, EventCorrector by)
+    {
+        (Name, Date, Quote, Visibility, WrittenAt) = (to.Name, to.Date, to.Quote, to.Visibility, to.WrittenAt);
+        (AgentName, AgentReaderId, AgentReader, Model) = (null, by.Id, by.Name, null);
+    }
+
     /// <summary>Whether two say the same thing happened at the same time.</summary>
     public bool IsSame(DatedEvent other) => Concept.KeyOf(Name) == Concept.KeyOf(other.Name) && Date == other.Date;
 }
+
+/// <summary>A Person who corrected a <see cref="DatedEvent"/> by hand.</summary>
+/// <param name="Name">What they were called then, if they had a name.</param>
+public record EventCorrector(Guid Id, string? Name);
 
 /// <summary>A named stretch of a journey's time, such as "Founding", which colours its Timeline. No two overlap.</summary>
 /// <param name="date">When it ran, as <see cref="EventDate"/> reads it.</param>

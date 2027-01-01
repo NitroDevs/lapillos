@@ -1946,9 +1946,12 @@ export interface DatedEventView {
     sourceId: string;
   } | null;
   visibility: Visibility;
+  /** Null once a Person has corrected it by hand. */
   agent: AgentWriter | null;
   model: string | null;
   writtenAt: string;
+  /** The Person who corrected it by hand, which no agent changes then. A public link doesn't say. */
+  correctedBy: { id: string; name: string | null } | null;
 }
 
 /** A named stretch of a journey's time. */
@@ -1979,6 +1982,26 @@ export const fetchTimeline = async (
         : `/api/journeys/${encodeURIComponent(id)}/timeline`,
     )
   ).json();
+
+const eventPath = (journeyId: string, eventId: number) =>
+  `/api/journeys/${encodeURIComponent(journeyId)}/timeline/events/${eventId}`;
+
+/** Corrects an Event by hand. Refused, in the server's words, when something given can't be taken. */
+export const correctEvent = async (
+  journeyId: string,
+  eventId: number,
+  /** With `writtenAt` as the Event had it, which is refused if somebody corrected it since. */
+  to: Pick<
+    DatedEventView,
+    "name" | "date" | "quote" | "visibility" | "writtenAt"
+  >,
+) => {
+  await answer(eventPath(journeyId, eventId), { method: "PUT", json: to });
+};
+
+export const removeEvent = async (journeyId: string, eventId: number) => {
+  await answer(eventPath(journeyId, eventId), { method: "DELETE" });
+};
 
 export const fetchHistory = async (id: string): Promise<JourneyHistory> =>
   (await call(`/${id}/history`)).json();
