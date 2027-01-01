@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { AskView } from "./ai";
-import { askLine, isOpenAsk } from "./agentAsks";
+import { askLine, askName, isOpenAsk } from "./agentAsks";
 
 interface AskPanelProps {
   asks: AskView[];
@@ -55,14 +55,19 @@ export function AskPanel({
               its chat, say “Listen to my Lapillos asks.”
             </p>
           ) : (
-            withAgent && <p>Explore goes to your agent.</p>
+            withAgent && (
+              <p>
+                Your agent handles Explore, Tell me more, More topics and
+                Questions.
+              </p>
+            )
           )}
 
           {asks.length > 0 && (
             <ul>
               {asks.toReversed().map((ask) => {
                 const [conceptId] = ask.conceptIds;
-                const name = nameOf(conceptId) ?? "A topic";
+                const name = askName(ask, nameOf(conceptId) ?? "A topic");
                 return (
                   <li key={ask.id}>
                     <span role="status">

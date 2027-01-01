@@ -391,7 +391,7 @@ public static class View
 
 public static class JourneyEndpoints
 {
-    private const int MaxQuestion = 300;
+    internal const int MaxQuestion = 300;
     private const int MaxHighlight = 1_000;
     /// <summary>How many of the Concepts a merge joined are looked at. The writing keeps fewer in mind.</summary>
     private const int MostJoined = 200;
@@ -878,9 +878,6 @@ public static class JourneyEndpoints
         static List<int> JoinedIn(string joined) =>
             [.. joined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MostJoined).Select(IdOf)];
 
-        static string OnOneLine(string? text) =>
-            string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
             SourceAccess access) =>
@@ -888,11 +885,14 @@ public static class JourneyEndpoints
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
     }
 
+    internal static string OnOneLine(string? text) =>
+        string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>
     /// The text of the PDFs a reader chose among the journey's Assets, once each and in order, or why they can't be cited.
     /// The caller checks that the Person may change the journey, which lets them open every Asset it keeps.
     /// </summary>
-    private static async Task<(IReadOnlyList<DocumentText> Chosen, (int Status, string Code, string Message)? Refused)> ChosenAsync(
+    internal static async Task<(IReadOnlyList<DocumentText> Chosen, (int Status, string Code, string Message)? Refused)> ChosenAsync(
         LapillosDb db, DocumentTexts texts, Guid journeyId, IReadOnlyList<Guid> ids, CancellationToken ct)
     {
         var wanted = ids.Distinct().ToList();

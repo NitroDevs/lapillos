@@ -226,3 +226,99 @@ test("a choice of the reader's agent from before does nothing once the server ha
   await expect(page.getByRole("region", { name: "Your agent" })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: "My agent" })).toHaveCount(0);
 });
+
+test("the reader's agent answers on the open Concept and adds Related Topics", async ({
+  page,
+  request,
+}, info) => {
+  test.slow();
+  const { token, id: tokenId } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: { name: "Codex", access: "write", days: 1 },
+    })
+  ).json();
+  const tool = (name: string, args: Record<string, unknown>) =>
+    callTool(request, token, name, args);
+  const { id: journeyId, rootId: conceptId } = await tool("start_journey", {
+    name: `Obsidian ${Date.now()}`,
+  });
+  const write = (text: string, askId?: string) =>
+    tool("add_section", {
+      journeyId,
+      conceptId,
+      askId,
+      section: { text, model: "test", visibility: "public", passages: [] },
+    });
+  await write("Obsidian is volcanic glass.");
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/journeys/${journeyId}`);
+  const card = page.locator(".card");
+  const question = card.getByRole("textbox", {
+    name: "Ask a question about this",
+  });
+  const status = card.locator(".agent-follow-up");
+  const paid: string[] = [];
+  page.on("request", (req) => {
+    if (/\/(question|moreTopics|tellMeMore)$/.test(req.url()))
+      paid.push(req.url());
+  });
+  await question.fill("Why is it dark?");
+  await question.press("Enter");
+  await expect(status).toContainText("Waiting for your agent");
+  const choice = page.getByRole("checkbox", { name: "My agent" });
+  await choice.uncheck();
+  await status.getByRole("button", { name: "Cancel" }).click();
+  await expect(status).toBeHidden();
+  await expect(question).toHaveValue("Why is it dark?");
+  await choice.check();
+  await expect(status).toContainText("Cancelled");
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const kind of ["question", "tellMeMore", "moreTopics"]) {
+    if (kind === "question") await question.press("Enter");
+    else
+      await card
+        .getByRole("button", {
+          name: kind === "tellMeMore" ? "Tell me more" : "More topics",
+        })
+        .click();
+    await expect(status).toContainText("Waiting for your agent");
+    const taken = await tool("take_ask", {});
+    expect(taken.kind).toBe(kind);
+    const askId = taken.askId;
+    if (kind === "moreTopics") {
+      await tool("add_concept", {
+        journeyId,
+        parentId: conceptId,
+        askId,
+        name: "Pumice",
+        why: "Another volcanic glass",
+      });
+    } else {
+      if (kind === "question") expect(taken.question).toBe("Why is it dark?");
+      await write(
+        kind === "question"
+          ? "Iron oxides affect colour."
+          : "### Fracture\n\nIt breaks into sharp edges.",
+        askId,
+      );
+    }
+    await tool("finish_ask", { askId, outcome: "done" });
+    await expect(status).toContainText("Codex wrote it.");
+    if (kind === "question") {
+      await expect(
+        card.getByRole("heading", { name: "Why is it dark?" }),
+      ).toBeVisible();
+      await expect(question).toHaveValue("");
+      await picture(page, info, "answer");
+    } else
+      await expect(card).toContainText(
+        kind === "tellMeMore" ? "sharp edges" : "Pumice",
+      );
+  }
+  expect(paid).toEqual([]);
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
