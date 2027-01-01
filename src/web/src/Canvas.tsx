@@ -410,6 +410,7 @@ function JourneyMap({
     saved.id,
     canEdit && !isPublic,
     () => void followLive().catch(console.warn),
+    lookForDates,
   );
   const { withAgent, isKnown, ask: askOwnAgent, stopAsking } = agent;
   const mapped = useRef(journey.concepts);
@@ -1713,7 +1714,9 @@ function JourneyMap({
       pointAtLink: setPointedLink,
       agentReady: isKnown,
       withAgent,
-      followUps: agent.asks.filter((a) => a.kind !== "explore"),
+      followUps: agent.asks.filter(
+        (a) => a.kind !== "explore" && a.kind !== "dates",
+      ),
       cancelAsk: agent.cancel,
       ask: (id, kind, details) => {
         if (!isKnown) return;
@@ -1880,6 +1883,20 @@ function JourneyMap({
     <ViewSwitch view="map" onTimeline={showTimeline} />
   );
 
+  const dateAsks = agent.asks.filter((a) => a.kind === "dates");
+  const findingDates = dateAsks.find(isOpenAsk);
+  const latestDates = findingDates ?? dateAsks.at(-1);
+  const findDates = agent.isOn && (
+    <button
+      disabled={!!findingDates}
+      onClick={() => {
+        if (card.small && !inTimeline) showWholeMap();
+        void askOwnAgent(null);
+      }}
+    >
+      Find dates
+    </button>
+  );
   /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
   const options = (
     <>
@@ -1945,6 +1962,7 @@ function JourneyMap({
         />
         Age
       </label>
+      {findDates}
       {agent.isOn && (
         <label
           className="agent-choice"
@@ -2478,6 +2496,20 @@ function JourneyMap({
         )}
         {inTimeline && (
           <Timeline
+            dates={
+              agent.isOn && (
+                <div className="find-dates">
+                  {findDates}
+                  {latestDates && <p role="status">{askLine(latestDates)}</p>}
+                  {findingDates && (
+                    <button onClick={() => void agent.cancel(findingDates.id)}>
+                      Cancel
+                    </button>
+                  )}
+                  {agent.error && <p role="alert">{agent.error}</p>}
+                </div>
+              )
+            }
             timeline={timeline}
             concepts={concepts}
             chosenId={eventId}
@@ -2591,7 +2623,10 @@ function JourneyMap({
             />
           )}
         {agent.isOn &&
-          (withAgent || agent.asks.some(isOpenAsk)) &&
+          (withAgent ||
+            agent.asks.some(isOpenAsk) ||
+            latestDates ||
+            agent.error) &&
           !(card.small && isOpen && !agent.error) &&
           !isReplaying &&
           !inTimeline && (

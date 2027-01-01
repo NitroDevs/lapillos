@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   askAgent,
+  askDates,
   cancelAsk,
   ConceptError,
   fetchAsks,
@@ -38,6 +39,8 @@ export const isOpenAsk = (ask: AskView) =>
 
 export function askName(ask: AskView, name: string) {
   switch (ask.kind) {
+    case "dates":
+      return "Find dates";
     case "tellMeMore":
       return `${name} · Tell me more`;
     case "moreTopics":
@@ -52,21 +55,27 @@ export function askName(ask: AskView, name: string) {
 /** What is said of an ask, after the topic's name. */
 export function askLine(ask: AskView): string {
   const agent = ask.by ?? "Your agent";
+  const dates = ask.kind === "dates";
   switch (ask.state) {
     case "waiting":
       return "Waiting for your agent…";
     case "taken":
       return [
-        `${agent} is writing…`,
+        dates ? `${agent} is finding dates…` : `${agent} is writing…`,
         ask.progress && `${ask.progress.done} of ${ask.progress.of}.`,
         ask.note,
       ]
         .filter(Boolean)
         .join(" ");
     case "done":
-      return ask.note ?? `${agent} wrote it.`;
+      return (
+        ask.note ??
+        (dates ? `${agent} finished looking for dates.` : `${agent} wrote it.`)
+      );
     case "declined":
     case "failed":
+      if (dates)
+        return `${agent} couldn’t finish looking for dates. ${ask.note ?? ""}`.trim();
       return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
     case "cancelled":
       return "Cancelled.";
@@ -92,12 +101,14 @@ export function exploreTarget(
 /**
  * The reader's asks to their own agent on this journey, kept up to date.
  * @param canAsk Whether the reader may add to the journey at all.
+ * @param onDates Refresh the Timeline even between progress reports.
  * @param onChanged Told when an ask moved on, as the agent may have written something.
  */
 export function useAgentAsks(
   journeyId: string,
   canAsk: boolean,
   onChanged: () => void,
+  onDates: () => void,
 ) {
   /** Whether the server has it on. Null until it says, which only a reader who chose their agent waits for. */
   const [offered, setOffered] = useState<boolean | null>(null);
@@ -144,13 +155,21 @@ export function useAgentAsks(
     const mine = found.asks.filter((a) => a.journeyId === journeyId);
     setListening(found.listening);
     setIsAtWork(found.asks.some((a) => a.state === "taken"));
+    // set_timeline can add Events between two progress reports.
     const now = JSON.stringify(mine);
+    if (
+      mine.some(
+        (a) =>
+          a.kind === "dates" && (a.state === "taken" || known.current !== now),
+      )
+    )
+      onDates();
     // The same asks again are the same list, so that nothing is drawn again.
     if (known.current === now) return;
     setAsks(mine);
     if (known.current !== null) changed.current();
     known.current = now;
-  }, [journeyId]);
+  }, [journeyId, onDates]);
 
   const isOn = canAsk && offered === true;
   const withAgent = isOn && chosen;
@@ -174,10 +193,17 @@ export function useAgentAsks(
   }, [follows, isAsked, look]);
 
   const ask = useCallback(
-    async (conceptId: string, kind?: AskView["kind"], details?: Details) => {
+    async (
+      conceptId: string | null,
+      kind?: Exclude<AskView["kind"], "dates">,
+      details?: Details,
+    ) => {
       setError(null);
       try {
-        const created = await askAgent(journeyId, conceptId, kind, details);
+        const created =
+          conceptId === null
+            ? await askDates(journeyId)
+            : await askAgent(journeyId, conceptId, kind, details);
         return created.id;
       } catch (e) {
         setError(messageOf(e));

@@ -89,7 +89,7 @@ export interface StoneActions {
   pointAtLink: (id: string | null) => void;
   ask: (
     id: string,
-    kind: Exclude<AskView["kind"], "explore">,
+    kind: Exclude<AskView["kind"], "explore" | "dates">,
     details?: Details,
   ) => Promise<string | undefined> | void;
   agentReady: boolean;

@@ -322,3 +322,66 @@ test("the reader's agent answers on the open Concept and adds Related Topics", a
   expect(paid).toEqual([]);
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("Find dates follows Events between reports and keeps them on cancellation", async ({
+  page,
+  request,
+}) => {
+  const { token, id: tokenId } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: { name: "Calendar", access: "write", days: 1 },
+    })
+  ).json();
+  const tool = (name: string, args: Record<string, unknown>) =>
+    callTool(request, token, name, args);
+  const journey = await tool("start_journey", { name: "Assembly" });
+  const journeyId = journey.id;
+  const conceptId = journey.rootId;
+  await tool("add_section", {
+    journeyId,
+    conceptId,
+    section: {
+      text: "The first assembly met in 1619.",
+      model: "test",
+      visibility: "public",
+      passages: [],
+    },
+    summary: "An assembly",
+  });
+  await page.goto(`/journeys/${journeyId}`);
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  const find = page.getByRole("button", { name: "Find dates" });
+  await find.click();
+  const panel = page.getByRole("region", { name: "Your agent" });
+  await expect(panel).toContainText("Find dates Waiting");
+  const { askId, kind } = await tool("take_ask", {});
+  expect(kind).toBe("dates");
+  await tool("report_ask", { askId, done: 1, of: 2 });
+  await expect(panel).toContainText("Calendar is finding dates… 1 of 2");
+  await tool("set_timeline", {
+    journeyId,
+    askId,
+    model: "test",
+    concepts: [
+      {
+        conceptId,
+        events: [{ name: "First meeting", date: "1619", visibility: "public" }],
+      },
+    ],
+  });
+  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await expect(page.locator(".timeline-list")).toContainText("First meeting");
+  await page.locator(".find-dates").getByText("Cancel").click();
+  await expect(page.locator(".find-dates")).toContainText("Cancelled.");
+  await expect(page.locator(".timeline-list")).toContainText("First meeting");
+  await find.click();
+  const status = page.locator(".find-dates");
+  await expect(status).toContainText("Waiting for your agent");
+  const next = await tool("take_ask", {});
+  const note = "No more dates in [Assembly](/assembly).";
+  await tool("finish_ask", { askId: next.askId, outcome: "done", note });
+  await expect(status).toContainText(note);
+  await expect(status.getByRole("link")).toHaveCount(0);
+  await expect(find).toBeEnabled();
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
