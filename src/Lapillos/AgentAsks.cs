@@ -16,6 +16,9 @@ public class Ask
 {
     /// <summary>The <see cref="Kind"/> that has one Concept's text written.</summary>
     public const string Explore = "explore";
+    public const string More = "tellMeMore";
+    public const string Topics = "moreTopics";
+    public const string Question = "question";
 
     /// <summary>The <see cref="Kind"/> that has Concepts given their Events, and a journey its Eras (ADR 0044).</summary>
     public const string Dates = "dates";
@@ -41,6 +44,11 @@ public class Ask
     /// point at Concepts, as whether each is still on the map is looked up when the ask is taken.
     /// </summary>
     public List<int> ConceptIds { get; init; } = [];
+    /// <summary>The reader's own words and chosen PDFs, only for a Question.</summary>
+    public string? Words { get; init; }
+    public List<Guid>? Documents { get; init; }
+    /// <summary>When the agent first added a Section or Related Topic for this Ask.</summary>
+    public DateTime? WrittenAt { get; set; }
     public AskState State { get; set; }
     public DateTime AskedAt { get; init; }
 
@@ -89,11 +97,11 @@ public record AskProgress(int Done, int Of);
 /// <summary>An ask, as the app shows it.</summary>
 public record AskView(
     Guid Id, string Kind, Guid JourneyId, IReadOnlyList<string> ConceptIds, AskState State, string? By, string? Note,
-    AskProgress? Progress, DateTime AskedAt)
+    AskProgress? Progress, DateTime AskedAt, string? Question)
 {
     public static AskView Of(Ask ask) => new(
         ask.Id, ask.Kind, ask.JourneyId, [.. ask.ConceptIds.Select(View.Id)], ask.State, ask.By, ask.Note,
-        ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt);
+        ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt, ask.Words);
 }
 
 /// <summary>A Person's open asks and those that ended in the last hour, oldest first.</summary>
@@ -155,11 +163,13 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
 
     /// <summary>Asks the Person's own agents for something. While an ask for the same is open, asking again gives that one.</summary>
     /// <returns>Nothing when the Person has <see cref="MostOpen"/> open already.</returns>
-    public Task<Ask?> AddAsync(Guid personId, string kind, Guid journeyId, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default) =>
+    public Task<Ask?> AddAsync(Guid personId, string kind, Guid journeyId, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default,
+        string? words = null, IReadOnlyList<Guid>? documents = null) =>
         WithAsync(personId, (db, mine, now) =>
         {
             var open = mine.Where(a => a.IsOpen).ToList();
-            if (open.Find(a => a.Kind == kind && a.JourneyId == journeyId && a.ConceptIds.ToHashSet().SetEquals(conceptIds)) is { } same)
+            if (open.Find(a => a.Kind == kind && a.JourneyId == journeyId && a.ConceptIds.ToHashSet().SetEquals(conceptIds)
+                && a.Words == words && (a.Documents ?? []).SequenceEqual(documents ?? [])) is { } same)
             {
                 return same;
             }
@@ -177,6 +187,8 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
                 Kind = kind,
                 JourneyId = journeyId,
                 ConceptIds = [.. conceptIds],
+                Words = words,
+                Documents = documents?.ToList(),
                 AskedAt = now,
                 WaitingSince = now,
             };
@@ -399,21 +411,52 @@ public record AskDatesRequest(IReadOnlyList<string?>? ConceptIds = null);
 /// <summary>The app's own routes for asks, all 404 while <see cref="McpSettings.Asks"/> is off.</summary>
 public static class AskEndpoints
 {
+    public record AgentRequest(string Kind, string? Question = null, IReadOnlyList<Guid>? Documents = null);
+
     public static void MapAsks(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/journeys/{id:guid}/concepts/{conceptId}/askAgent", async (
-            Guid id, string conceptId, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+            Guid id, string conceptId, AgentRequest? request, AgentAsks asks, JourneyWriter writer, CurrentPerson me,
+            LapillosDb db, DocumentTexts texts, CancellationToken ct) =>
         {
+            string kind = request is null ? Ask.Explore : request.Kind;
+            string? words = null;
+            List<Guid>? documents = null;
+            if (kind == Ask.Question)
+            {
+                words = JourneyEndpoints.OnOneLine(request?.Question);
+                if (words.Length is 0 or > JourneyEndpoints.MaxQuestion)
+                {
+                    return Results.BadRequest();
+                }
+
+                documents = request?.Documents?.Distinct().ToList();
+                if (documents is { Count: > 0 })
+                {
+                    var (_, refused) = await JourneyEndpoints.ChosenAsync(db, texts, id, documents, ct);
+                    if (refused is { } problem)
+                    {
+                        return SignIn.Problem(problem.Status, problem.Code, problem.Message);
+                    }
+                }
+            }
+            else if (kind is not (Ask.Explore or Ask.More or Ask.Topics) || request?.Question is not null || request?.Documents is not null)
+            {
+                return Results.BadRequest();
+            }
+
             int concept = JourneyEndpoints.IdOf(conceptId);
             var journey = await writer.FindAsync(id, me.Id);
             return journey?.Concepts.Find(c => c.Id == concept) switch
             {
                 null => Results.NotFound(),
+                { Status: ExplorationStatus.Reading } when kind != Ask.Explore => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
+                _ when kind != Ask.Explore => SignIn.Problem(StatusCodes.Status409Conflict, "notReading", "Explore this topic first."),
                 { } topic when AlreadyThere(journey, topic) is { } existing => SignIn.Problem(
                     StatusCodes.Status409Conflict, BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
                 { Status: not ExplorationStatus.Unexplored } => SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.AlreadyExplored,
                     "This has its text already, or it is being written now."),
-                _ => await AskAsync(asks, me.Id, Ask.Explore, id, [concept], ct),
+                _ => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
             };
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
@@ -425,7 +468,7 @@ public static class AskEndpoints
             return journey is null || concepts.Exists(c => !journey.Concepts.Exists(on => on.Id == c)) ? Results.NotFound()
                 : !ToDate(journey, concepts).Any() ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToDate,
                     "There is no text to find dates in yet. Explore a topic first.")
-                : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, ct);
+                : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, null, ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
@@ -437,12 +480,12 @@ public static class AskEndpoints
                 : Results.NoContent());
     }
 
-    private static async Task<IResult> AskAsync(
-        AgentAsks asks, Guid personId, string kind, Guid journeyId, IReadOnlyCollection<int> concepts, CancellationToken ct)
+    private static async Task<IResult> AskAsync(AgentAsks asks, Guid personId, string kind, Guid journeyId,
+        IReadOnlyCollection<int> concepts, string? words, IReadOnlyList<Guid>? documents, CancellationToken ct)
     {
         try
         {
-            return await asks.AddAsync(personId, kind, journeyId, concepts, ct) is { } ask
+            return await asks.AddAsync(personId, kind, journeyId, concepts, ct, words, documents) is { } ask
                 ? Results.Json(AskView.Of(ask), SignIn.Json)
                 : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
                     $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one.");

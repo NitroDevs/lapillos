@@ -24,6 +24,7 @@ public enum AgentChange
     ErasOfOthers,
     /// <summary>Someone else has written the Concept, which the agent was to be the first to do.</summary>
     WrittenByOthers,
+    AskClosed,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -42,14 +43,43 @@ public partial class JourneyWriter
     /// <summary>The most Sections one Concept's text has, as an imported Concept may.</summary>
     public const int MostSections = 500;
 
+    // Record the first answer in the same transaction as the write. A retry after a lost response
+    // must not append the same answer twice. More topics can add several Concepts.
+    private static async Task<bool> RecordAnswerAsync(LapillosDb db, Ask? taken)
+    {
+        if (taken is null or { Kind: Ask.Explore })
+        {
+            return true;
+        }
+
+        var ask = await db.Asks.FindAsync(taken.Id);
+        if (ask is not { State: AskState.Taken } || ask.TokenId != taken.TokenId ||
+            (ask.Kind != Ask.Topics && ask.WrittenAt is not null))
+        {
+            return false;
+        }
+
+        ask.WrittenAt ??= DateTime.UtcNow;
+        return true;
+    }
+
     /// <summary>Adds a Concept under one on the map, unless the map already has one by that name.</summary>
     public async Task<AgentResult> AddConceptByAgentAsync(
-        Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor)
+        Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor, Ask? ask = null)
     {
         AgentResult result = new(AgentChange.NotFound);
-        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = (journey.FindOnMap(name) ?? journey.Named(name)) is { } existing
-                ? new(AgentChange.AlreadyThere, Existing: existing)
-                : new(AgentChange.Done, journey.AddByAgent(parent, name, why, DateTime.UtcNow, reader, personId, anchor)));
+        await ChangeAsync(journeyId, personId, parentId, async (db, journey, parent) =>
+        {
+            if ((journey.FindOnMap(name) ?? journey.Named(name)) is { } existing)
+            {
+                result = new(AgentChange.AlreadyThere, Existing: existing);
+                return;
+            }
+
+            result = await RecordAnswerAsync(db, ask)
+                ? new(AgentChange.Done, journey.AddByAgent(parent, name, why, DateTime.UtcNow, reader, personId, anchor))
+                : new(AgentChange.AskClosed);
+        });
         return result;
     }
 
@@ -59,9 +89,9 @@ public partial class JourneyWriter
     /// <see cref="SetSectionVisibilityAsync"/> would let it make it so.
     /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
-    /// <param name="firstWriter">Not to a text that others began, as the Concept was unexplored when the agent was asked for it.</param>
+    /// <param name="ask">Explore must be first to write. A follow-up appends to existing text.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, bool firstWriter = false)
+        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, Ask? ask = null)
     {
         var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
@@ -74,7 +104,7 @@ public partial class JourneyWriter
             }
 
             // Once a part of its own is there, it was the first, whatever a reader had written after it.
-            if (firstWriter && concept.Sections.Count > 0
+            if (ask is { Kind: Ask.Explore } && ask.ConceptIds.Contains(conceptId) && concept.Sections.Count > 0
                 && !concept.Sections.Concat(concept.EarlierSections).Any(s => s.Agent?.Name == agent.Name && s.Agent.ReaderId == personId))
             {
                 result = new(AgentChange.WrittenByOthers);
@@ -104,6 +134,12 @@ public partial class JourneyWriter
                 && existing != concept)
             {
                 result = new(AgentChange.AlreadyThere, Existing: existing);
+                return;
+            }
+
+            if (!await RecordAnswerAsync(db, ask))
+            {
+                result = new(AgentChange.AskClosed);
                 return;
             }
 

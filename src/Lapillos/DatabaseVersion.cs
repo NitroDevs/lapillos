@@ -55,8 +55,9 @@ public static class DataVersion
     /// Version 44 keeps Wikipedia links for Bridge Hops.
     /// Version 45 keeps Hop assessments and runtime settings.
     /// Version 46 keeps what each Person asks their own agent for (<see cref="Ask"/>, ADR 0043), in the database only.
+    /// Version 47 keeps the reader's Question and PDF choices and when the agent wrote for the Ask.
     /// </summary>
-    public const int Current = 46;
+    public const int Current = 47;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

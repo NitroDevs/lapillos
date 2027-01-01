@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type {
+  AskView,
   Details,
   DiagramOccurrence,
   HighlightView,
@@ -9,7 +10,7 @@ import type {
   VersionView,
   Visibility,
 } from "./ai";
-import type { Asking, MergeWriting } from "./journey";
+import type { MergeWriting } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
 export type CardTab = "read" | "sources" | "assets";
@@ -86,7 +87,15 @@ export interface StoneActions {
   setHover: (id: string | null) => void;
   /** Singles out one of the open Concept's Cross-links. */
   pointAtLink: (id: string | null) => void;
-  ask: (id: string, kind: Asking, details?: Details) => void;
+  ask: (
+    id: string,
+    kind: Exclude<AskView["kind"], "explore">,
+    details?: Details,
+  ) => Promise<string | undefined> | void;
+  agentReady: boolean;
+  withAgent: boolean;
+  followUps: AskView[];
+  cancelAsk: (id: string) => void;
   /** Opens the topic made from one Section, making it the first time. */
   openAsTopic: (id: string, section: number) => void;
   /** Makes a topic of words highlighted in the text, and opens it, or explores it while the reader reads on. False if it failed. */

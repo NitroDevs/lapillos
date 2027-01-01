@@ -1,12 +1,12 @@
 # Exploring with your own agent
 
-With `Mcp:Asks` on, a reader can leave **Explore** to their own Agent, such as Claude Code, in the chat they have open.
+With `Mcp:Asks` on, a reader can leave **Explore**, **Tell me more**, **More topics** and **Questions** to their own Agent, such as Claude Code, in the chat they have open.
 The click becomes an Ask. The agent hears of it, takes it, writes the topic with the tools [`/mcp`](mcp-server.md) has,
 and says how it went. The model chosen in the app isn't called. Why it works so is in
 [ADR 0043](adr/0043-asks-to-a-persons-own-agent.md).
 
-It is off by default, and only Explore and [dates for the Timeline](#finding-dates) can be asked for. "Tell me more",
-questions, Bridges and the rest still go to the in-app model, and the server doesn't start without one.
+It is off by default. The server also takes an Ask for [dates for the Timeline](#finding-dates), which the app has no
+button for yet. Bridges and other features still use the in-app model, and the server needs one to start.
 
 ## Turning it on
 
@@ -20,6 +20,10 @@ $env:Mcp__Asks = 'true'
 1. Make a token that reads and writes, under **You** in the Menu.
 2. Connect the agent, as below, and tell it: "Listen to my Lapillos asks."
 3. On a journey's map, tick **My agent**, and press a topic. The choice is kept in the browser.
+
+On an open Concept, ask a Question or press **Tell me more** or **More topics**. Watch or cancel the Ask above
+the Question box. A cancelled Question stays in the box so you can edit it and try again. If you choose PDFs, the
+agent needs permission to read them and the answer is personal.
 
 Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
 The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
@@ -103,17 +107,24 @@ For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools]
 | `report_ask` | `askId`, `done`, `of`, `note` | Says that the agent is still at work, and how far. Refused with 409 `askNotYours` once it was cancelled or went back to waiting |
 | `finish_ask` | `askId`, `outcome`, `note` | Ends it as `done`, `declined` or `failed`. A note is one line of at most 200 characters, with no web address |
 
-`add_section`, `add_concept` and `set_timeline` take an optional `askId`. It shows that the agent is still at work, and the write is
-refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. A Section for an
-Explore's own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if others wrote it before the agent's first part. Once
+`add_section`, `add_concept` and `set_timeline` take an optional `askId`. It shows that the agent is still at work, and the
+write is refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. For Explore, a Section
+for the Ask's own Concept is refused with 409 `alreadyExplored`, and the Ask closed, if others wrote it before the agent's first part. Once
 that part is there, a reader may go on with the text and so may the agent.
+
+For a follow-up the agent reads the Concept with `read_concept`. A Question arrives as `question` and the chosen
+Asset ids as `documents`, apart from the journey's `material`. Use `search_document` for each chosen PDF.
+For `question` and `tellMeMore`, append one Section with `add_section`. The server adds the Question heading.
+For `moreTopics`, use `add_concept` under the requested Concept. Include the Ask id on each write. The agent
+can finish as done only after a successful write for that Ask.
 
 Two chats with the same token are one agent to Lapillos. Each hears of an Ask, and still only one takes it.
 
 ## The event
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
-clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` `explore` or `dates`. An Ask
+clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` one of `explore`, `tellMeMore`,
+`moreTopics`, `question` and `dates`. An Ask
 that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
 `maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
 `Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
@@ -123,7 +134,10 @@ client in beta may leave it out.
 
 All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp.asks`.
 
-- `POST /api/journeys/{id}/concepts/{conceptId}/askAgent` asks for a Concept to be explored, and answers the Ask: `id`,
+- `POST /api/journeys/{id}/concepts/{conceptId}/askAgent` takes a JSON body with `kind` (an empty body means Explore).
+  Follow-ups require a Concept with text. For a Question, include `question` (1–300 characters) and optionally
+  `documents` (up to three PDF Asset ids). Repeating a Question with the same PDFs in order returns its open Ask.
+  The response includes `id`, `question`,
   `kind`, `journeyId`, `conceptIds`, `state`, `by` (the token's name), `note`, `progress` (`{ done, of }` or null) and
   `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written,
   409 `alreadyOnMap` if another topic of its name is explored, 429

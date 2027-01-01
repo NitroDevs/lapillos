@@ -56,3 +56,14 @@ chat. A click in the app should reach the chat that is open.
   steps change that.
 - Only one server uses the database (ADR 0001), so the queue takes one change at a time in memory, and wakes who listens
   there too.
+
+## Follow-ups on a Concept (version 47)
+
+The same choice covers Tell me more, More topics and Questions. A Question's words and ordered PDF choices
+distinguish it from another on the same Concept. The event still carries only ids and a kind. The agent gets
+the reader's words separately from journey material when it takes the Ask. A selected PDF requires a token that
+can read it, and the answer stays personal just as it does for the in-app model.
+
+An existing Section cannot prove that a follow-up was answered. Record the first successful write with the Ask
+in the same transaction. A retry can add further Related Topics but cannot append a second answer to a Question
+or Tell me more. If the agent goes quiet after writing, the next attempt to take the Ask closes it as done.

@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230231436_Version46";
+    public override string LastMigrationId => "20270101060031_Version47";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -85,6 +85,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.PrimitiveCollection<string>("Documents")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("Done")
                     .HasColumnType("INTEGER");
 
@@ -124,6 +127,12 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("WaitingSince")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Words")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("WrittenAt")
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");

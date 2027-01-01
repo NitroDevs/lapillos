@@ -334,6 +334,76 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Follow_ups_need_text_and_a_write_for_the_right_ask()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string path = $"/api/journeys/{id}/concepts/{root}/askAgent";
+        Task<HttpResponseMessage> Question(string question) =>
+            app.Client.PostAsJsonAsync(path, new { kind = "question", question });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Question("Why?")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Question("  ")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Question(new string('a', 301))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync(path, new { kind = "refresh" })).StatusCode);
+
+        string explore = await AskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+        await WriteAsync(mcp, id, root, explore);
+        await FinishAsync(mcp, explore, "done");
+
+        foreach (string words in new[] { "Why? ", "Why?", "How?" })
+        {
+            (await Question(words)).EnsureSuccessStatusCode();
+        }
+
+        Assert.Equal(3, (await AsksAsync(app.Client)).GetProperty("asks").GetArrayLength());
+        var taken = Json(await mcp.CallToolAsync("take_ask"));
+        Assert.Equal("Why?", taken.GetProperty("question").GetString());
+        Assert.False(taken.GetProperty("material").TryGetProperty("question", out _));
+        string askId = taken.GetProperty("askId").GetString()!;
+        Assert.Contains(AskCodes.NothingWritten, Text(await FinishAsync(mcp, askId, "done")), StringComparison.Ordinal);
+        await WriteAsync(mcp, id, root, askId);
+        Assert.True((await AddSectionAsync(mcp, id, root, askId)).IsError);
+        Assert.Equal("done", Json(await FinishAsync(mcp, askId, "done")).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task A_question_with_a_personal_pdf_requires_access_and_keeps_the_answer_personal()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, includesPersonal: true));
+        string explore = await AskedAsync(app.Client, id, root);
+        await mcp.CallToolAsync("take_ask");
+        await WriteAsync(mcp, id, root, explore);
+        await FinishAsync(mcp, explore, "done");
+
+        string pdf = Json(await mcp.CallToolAsync("add_document", new Dictionary<string, object?>
+        {
+            ["journeyId"] = id,
+            ["title"] = "Cooling",
+            ["data"] = Convert.ToBase64String(Pdfs.Pages([.. Enumerable.Range(1, 10).Select(i => $"Sample {i} of volcanic glass from the lava flow.")])),
+        })).GetProperty("id").GetString()!;
+        string path = $"/api/journeys/{id}/concepts/{root}";
+        async Task AskAboutPdfAsync() => (await app.Client.PostAsJsonAsync($"{path}/askAgent",
+            new { kind = "question", question = "How did it form?", documents = new[] { pdf } })).EnsureSuccessStatusCode();
+
+        await AskAboutPdfAsync();
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client));
+        Assert.True(Json(await plain.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
+        await AskAboutPdfAsync();
+        var taken = Json(await mcp.CallToolAsync("take_ask"));
+        Assert.Equal(pdf, taken.GetProperty("documents")[0].GetString());
+        await WriteAsync(mcp, id, root, taken.GetProperty("askId").GetString()!);
+        var sections = await app.Client.GetFromJsonAsync<JsonElement>($"{path}/sections");
+        Assert.Equal("personal", sections[1].GetProperty("visibility").GetString());
+        Assert.Contains(sections[1].GetProperty("sources").EnumerateArray(),
+            s => (s.GetProperty("sourceId").GetString(), s.GetProperty("use").GetString()) == ("documents", "NothingSuitable"));
+    }
+
+    [Fact]
     public async Task An_agent_without_events_waits_with_a_tool()
     {
         var app = await StartAsync(On);
@@ -845,7 +915,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal("failed", failed.GetProperty("state").GetString());
         Assert.Contains("doesn't include personal text", failed.GetProperty("note").GetString(), StringComparison.Ordinal);
         await DatesAskedAsync(app.Client, id);
-        var reader = await ConnectAsync(app, await TokenAsync(app.Client, personal: true));
+        var reader = await ConnectAsync(app, await TokenAsync(app.Client, includesPersonal: true));
         var all = Json(await reader.CallToolAsync("take_ask"));
         Assert.Equal(root, Assert.Single(all.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
         Assert.DoesNotContain("are left out", all.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
@@ -1049,8 +1119,8 @@ public sealed class AgentAsksTests : IAsyncDisposable
     private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
         (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).EnsureSuccessStatusCode();
 
-    private static async Task<string> TokenAsync(HttpClient client, string access = "write", bool personal = false) =>
-        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal = personal }))
+    private static async Task<string> TokenAsync(HttpClient client, string access = "write", bool includesPersonal = false) =>
+        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal }))
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
 
     /// <summary>A journey whose start isn't explored yet.</summary>
