@@ -130,8 +130,12 @@ If the agent needs access to personal text, create a token that includes it unde
 - **The list** has every Event by Era, beside the ribbon, or under it on a phone. Choose an Event in either, and the other
   shows it. The list then says how the date is known: the words cited for it, or that it is its writer's claim. The other
   Events of the same Concept are marked too.
-- **Read** opens the Event's Concept on the map. **Show on the map** points to it, and opens nothing. **Close up** stretches
-  time until a very short Event has some length.
+- **Read on the map** goes to the Event's Concept on the map and opens it. An Unexplored one has **Show on the map**, which
+  points to it and opens nothing, as opening it would write it. **Close up** stretches time until a very short Event has
+  some length.
+- **On a phone** the toolbar runs along the bottom of the screen, and the list stands on it. **The list button**, at the
+  toolbar's end, hides the list so that the ribbon has the rest of the screen, and brings it back. Pressing an Event on
+  the ribbon still names it, and the list comes back at the Event you chose.
 - **Edit** corrects an Event by hand: what happened, when, the words that say so, and whether a public link leaves it
   out. The app says how it reads the date as you type it, in the forms [Dating a
   journey](mcp-server.md#dating-a-journey) lists. New words must be in a Passage its Concept cites. Agents leave what

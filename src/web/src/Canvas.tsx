@@ -542,7 +542,11 @@ function JourneyMap({
   const [eraId, setEraId] = useState<number | null>(null);
   /** The Era's bar is to have the focus once the map is back, and not a stone. */
   const toEraBar = useRef(false);
-  const timelinePlace = useRef<TimelinePlace>({ stretch: null, year: null });
+  const timelinePlace = useRef<TimelinePlace>({
+    stretch: null,
+    year: null,
+    isListHidden: false,
+  });
   /** The Concept pointed to when the reader last left the Timeline. While it still is, the Timeline is as they left it. */
   const leftTimelineAt = useRef<string | null>(null);
   /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
