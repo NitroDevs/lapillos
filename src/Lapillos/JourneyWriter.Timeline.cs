@@ -2,8 +2,112 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
+/// <summary>What became of a change a Person made to an Event by hand.</summary>
+public enum EventChange
+{
+    /// <summary>Saved, or it already was so.</summary>
+    Done,
+    /// <summary>No such Event in a journey they may edit.</summary>
+    NotFound,
+    /// <summary>It was given for someone else, and they don't own the journey.</summary>
+    NotTheirs,
+    /// <summary>A public link would show what it left out, and they don't own the journey.</summary>
+    OwnerOnly,
+    /// <summary>Its Concept has another of that name and date.</summary>
+    Twice,
+}
+
 public partial class JourneyWriter
 {
+    /// <summary>
+    /// Corrects an Event by a Person's own hand (ADR 0037). It is theirs from then on, and agents leave it as it is. Words
+    /// given for it that it didn't have must be in what its Concept cites now.
+    /// </summary>
+    /// <exception cref="ImportException">What is given can't be taken.</exception>
+    public Task<EventChange> CorrectEventAsync(Guid journeyId, int eventId, Guid personId, EventCorrector by, EventRequest to)
+    {
+        if (to.Visibility is not { } visibility || !Enum.IsDefined(visibility))
+        {
+            throw new ImportException("Say visibility: public or personal.", "$.visibility");
+        }
+
+        string? quote = OneLine(to.Quote) is { Length: > 0 } words ? words : null;
+        var made = JourneyImport.EventFrom(OneLine(to.Name), to.Date?.Trim(), quote, visibility, null, null, DateTime.UtcNow);
+        return ChangeEventAsync(journeyId, eventId, personId, (journey, concept, old) =>
+        {
+            if ((old.Name, old.Date, old.Quote, old.Visibility) == (made.Name, made.Date, made.Quote, made.Visibility))
+            {
+                return EventChange.Done;
+            }
+
+            if (concept.Events.Exists(e => e != old && e.IsSame(made)))
+            {
+                return EventChange.Twice;
+            }
+
+            var text = new Timelines.CitedText(concept.Sections);
+            if (quote is not null && quote != old.Quote && text.Find(quote, Timelines.Reader.OfAll) is null)
+            {
+                throw new ImportException($"These words aren't in any Passage that \"{concept.Name}\" cites now. Copy them from one, or leave them out.", "$.quote");
+            }
+
+            // Taking away a quote of personal text would show the Event too.
+            bool IsPublic(DatedEvent e) => Timelines.Shown([e], text, Timelines.Reader.OfPublic).Count > 0;
+            if (journey.OwnerId != personId && IsPublic(made) && !IsPublic(old))
+            {
+                return EventChange.OwnerOnly;
+            }
+
+            old.Correct(made, by);
+            return EventChange.Done;
+        });
+    }
+
+    /// <summary>Removes an Event, by a Person's own hand. An agent that dates its Concept again may give it again.</summary>
+    public Task<EventChange> RemoveEventAsync(Guid journeyId, int eventId, Guid personId) =>
+        ChangeEventAsync(journeyId, eventId, personId, (_, concept, old) => concept.Events.Remove(old) ? EventChange.Done : EventChange.NotFound);
+
+    /// <param name="change">Changes the Event, or its Concept's list of them, or says why not.</param>
+    private async Task<EventChange> ChangeEventAsync(
+        Guid journeyId, int eventId, Guid personId, Func<KnowledgeJourney, Concept, DatedEvent, EventChange> change)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await db.Journeys.Allowing(personId, JourneyAccess.Edit)
+                .Include(j => j.Concepts.Where(c => c.Events.Any(e => e.Id == eventId))).ThenInclude(c => c.Events)
+                .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Passages)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(j => j.Id == journeyId);
+            if (journey?.Concepts is not [var concept])
+            {
+                return EventChange.NotFound;
+            }
+
+            var dated = concept.Events.Single(e => e.Id == eventId);
+            if (journey.OwnerId != personId && dated.AgentReaderId != personId)
+            {
+                return EventChange.NotTheirs;
+            }
+
+            var result = change(journey, concept, dated);
+            if (result == EventChange.Done && db.ChangeTracker.HasChanges())
+            {
+                journey.Changed(DateTime.UtcNow);
+                await db.SaveChangesAsync();
+            }
+
+            return result;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    private static string? OneLine(string? text) => text is null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     /// <summary>
     /// Gives Concepts their Events, and the journey its Eras, for an agent (ADR 0037). Each list given replaces the whole of
     /// what there was: of a Concept's Events, those agents gave for this Person that its token may see. Everything is saved,
@@ -105,7 +209,8 @@ public partial class JourneyWriter
 
             // What the token can't see isn't the agent's to take away unknowing.
             var seen = Timelines.Shown(concept.Events, text, reader).Select(e => e.Event).ToList();
-            var before = seen.Where(e => IsTheirs(e.AgentReaderId)).ToList();
+            // What a Person corrected by hand stays as they made it.
+            var before = seen.Where(e => e.CorrectedBy is null && IsTheirs(e.AgentReaderId)).ToList();
             // Merging Concepts, or a file, can leave more than are given at once, which must be able to be corrected.
             int most = Math.Max(DatedEvent.MostGiven, before.Count);
             if (given.Count > most)
@@ -120,6 +225,20 @@ public partial class JourneyWriter
             {
                 if (Read($"{path}.events[{i}]", given[i], concept, text) is not { } made)
                 {
+                    continue;
+                }
+
+                var byHand = seen.Where(e => e.CorrectedBy is not null && Concept.KeyOf(e.Name) == Concept.KeyOf(made.Name)).ToList();
+                if (byHand.Exists(made.IsSame))
+                {
+                    continue;
+                }
+
+                // Given as it was before, it would be there twice, once wrong.
+                if (byHand.Count > 0)
+                {
+                    problems.Add(new($"{path}.events[{i}]",
+                        $"A Person corrected \"{byHand[0].Name}\" by hand, to {byHand[0].Date}. It stays so: leave it out, or give something else another name."));
                     continue;
                 }
 
@@ -171,7 +290,7 @@ public partial class JourneyWriter
             }
 
             // A Passage breaks its lines where a quote of it needn't.
-            string? quote = part.Quote is null ? null : string.Join(' ', part.Quote.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            string? quote = OneLine(part.Quote);
             try
             {
                 var made = JourneyImport.EventFrom(part.Name?.Trim(), part.Date?.Trim(), quote, visibility, agent, model, now);

@@ -10,11 +10,17 @@ public record TimelineView(IReadOnlyList<DatedEventView> Events, IReadOnlyList<E
 /// <param name="Date">As <see cref="EventDate"/> reads it.</param>
 /// <param name="Quote">The words its writer gave for it. Null when it gave none.</param>
 /// <param name="Citation">Where the Concept's text cites those words now. Null when it doesn't: the Event is its writer's claim.</param>
-/// <param name="Agent">The agent that gave it, if one did.</param>
+/// <param name="Agent">The agent that gave it, if one did and nobody has corrected it since.</param>
+/// <param name="CorrectedBy">The Person who corrected it by hand, if one did. No agent changes it then.</param>
 public record DatedEventView(
     int Id, string ConceptId, string Name, string Date, string? Quote, EventCitationView? Citation,
     [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
-    AgentWriter? Agent, string? Model, DateTime WrittenAt);
+    AgentWriter? Agent, string? Model, DateTime WrittenAt, EventCorrector? CorrectedBy = null);
+
+/// <summary>What a Person makes of an Event by hand, whole.</summary>
+/// <param name="Quote">Words of a Passage its Concept cites, or those it had. None, when empty.</param>
+public record EventRequest(
+    string? Name, string? Date, string? Quote, [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility);
 
 /// <summary>The Passage an Event's quote was found in: by its Section, and the number that Section's text cites it by.</summary>
 /// <param name="SourceId">The id of the Source it comes from.</param>
@@ -82,6 +88,24 @@ public static class Timelines
                 : Results.NotFound();
         }).RequireJourney(JourneyAccess.Read);
 
+        // Corrects one Event by hand, or removes it. The owner may any, and who else may edit those given for them.
+        app.MapPut("/api/journeys/{id:guid}/timeline/events/{eventId:int}", async (
+            Guid id, int eventId, EventRequest request, JourneyWriter writer, CurrentPerson me) =>
+        {
+            try
+            {
+                return Changed(await writer.CorrectEventAsync(id, eventId, me.Id, new(me.Id, me.ReaderName), request));
+            }
+            catch (ImportException e)
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.EventInvalid, e.Message);
+            }
+        }).RequireJourney(JourneyAccess.Edit);
+
+        app.MapDelete("/api/journeys/{id:guid}/timeline/events/{eventId:int}", async (
+            Guid id, int eventId, JourneyWriter writer, CurrentPerson me) => Changed(await writer.RemoveEventAsync(id, eventId, me.Id)))
+            .RequireJourney(JourneyAccess.Edit);
+
         app.MapGet($"{PublicLinks.Api}/{{token}}/timeline", async (string token, HttpContext http, LapillosDb db, CancellationToken ct) =>
         {
             if (await PublicLinks.MapAsync(db, token, ct) is not { } map
@@ -93,7 +117,7 @@ public static class Timelines
             // Only of the Concepts the public map shows, and not for whom an agent wrote them.
             var shown = map.Concepts.Select(c => c.Id).ToHashSet();
             return PublicLinks.Tagged(http, new TimelineView(
-                [.. timeline.Events.Where(e => shown.Contains(e.ConceptId)).Select(e => e with { Agent = Unnamed(e.Agent) })],
+                [.. timeline.Events.Where(e => shown.Contains(e.ConceptId)).Select(e => e with { Agent = Unnamed(e.Agent), CorrectedBy = null })],
                 [.. timeline.Eras.Select(e => e with
                 {
                     ConceptId = e.ConceptId is { } concept && shown.Contains(concept) ? concept : null,
@@ -102,6 +126,19 @@ public static class Timelines
         }).OpenToAll();
 
         static AgentWriter? Unnamed(AgentWriter? agent) => agent is null ? null : agent with { ReaderId = null, Reader = null };
+
+        static IResult Changed(EventChange change) => change switch
+        {
+            EventChange.Done => Results.NoContent(),
+            EventChange.NotTheirs => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+                "Only the journey's owner may change an Event that came from someone else."),
+            EventChange.OwnerOnly => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+                "That would show the Event on a public link, which only the journey's owner may do."),
+            EventChange.Twice => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.EventTwice,
+                "Its Concept has another Event of that name and date. Remove one of them instead."),
+            _ => SignIn.Problem(StatusCodes.Status404NotFound, JourneyAccessCodes.EventGone,
+                "This Event isn't there any more. It was removed, or dated again."),
+        };
     }
 
     /// <summary>The journey's Timeline, or nothing when there is no such journey.</summary>
@@ -163,5 +200,5 @@ public static class Timelines
     private static DatedEventView ViewOf(Concept concept, ShownEvent shown) => new(
         shown.Event.Id, View.Id(concept), shown.Event.Name, shown.Event.Date, shown.Event.Quote,
         shown is { Section: { } section, Passage: { } passage } ? new(section.Id, passage.Number, passage.Title, passage.SourceId) : null,
-        shown.Event.Visibility, shown.Event.Agent, shown.Event.Model, shown.Event.WrittenAt);
+        shown.Event.Visibility, shown.Event.Agent, shown.Event.Model, shown.Event.WrittenAt, shown.Event.CorrectedBy);
 }

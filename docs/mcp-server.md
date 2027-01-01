@@ -225,6 +225,8 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
+- **What a Person corrected by hand stays.** Such an Event has `correctedBy`, and no agent. No list replaces it or
+  takes it away. Given again as it is, it changes nothing. Given with its name and another date, the call is refused.
 - **All of a call is saved, or none.** It is refused with 400 `journeyInvalid` and every problem's path.
 - **A quote** gives the date, or part of it, copied from one Passage the Concept's text cites now, at least 8 letters and at most 300 characters. Case,
   spaces and punctuation needn't match. One that isn't there, or that the token may not read, is refused: correct it, or leave
@@ -239,6 +241,11 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   Person's agent gave (403 `ownerOnly`). What came in an imported file is the owner's to replace.
 - **Limits:** 20 Events a Concept in one call, or as many as it has when merging or a file left more, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
   next starts on, and there may be gaps between them.
+
+The app corrects one Event with `PUT /api/journeys/{id}/timeline/events/{eventId}` and `{ name, date, quote,
+visibility }`, whole, and removes it with `DELETE`. Both are 204, for the owner, or for who may edit the journey and
+had it given for them. They are refused with 400 `eventInvalid`, 403 `ownerOnly`, also where a public link would begin
+to show it, 404 `eventGone` and 409 `eventTwice`, each with a `message`, and 423 `locked`.
 
 ### Citing pages on the web
 

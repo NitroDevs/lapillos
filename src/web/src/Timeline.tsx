@@ -8,6 +8,12 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import {
+  EditEvent,
+  mayChange,
+  RemoveEvent,
+  type EventEditing,
+} from "./EditEvent";
 import type { Concept } from "./journey";
 import { prefersReducedMotion } from "./motion";
 import {
@@ -45,6 +51,8 @@ interface Props {
   chosenId: number | null;
   onChoose: (event: DatedEvent | null) => void;
   place: RefObject<TimelinePlace>;
+  /** For changing Events by hand. Null where the journey is only read. */
+  editing: EventEditing | null;
   onMap: () => void;
   /** What the way back is called on a small screen, which has no room for the switch. */
   wayBack: string | null;
@@ -223,6 +231,7 @@ export function Timeline({
   chosenId,
   onChoose,
   place,
+  editing,
   onMap,
   wayBack,
   onRead,
@@ -367,6 +376,29 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosenId, drawing === null]);
 
+  /** An Event's row, to have the focus once the list is as it is after a change. */
+  const [toFocus, setToFocus] = useState<{ id: number } | null>(null);
+  useEffect(() => {
+    if (!toFocus) return;
+    const item = list.current?.querySelector<HTMLElement>(
+      `[data-event="${toFocus.id}"]`,
+    );
+    item?.focus({ preventScroll: true });
+    item?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [toFocus]);
+  const afterRemoving = async (event: DatedEvent) => {
+    // Without an Event there is no Timeline.
+    if (events.length === 1) {
+      onMap();
+      return editing?.onChanged();
+    }
+    const i = events.indexOf(event);
+    const next = events[i + 1] ?? events[i - 1];
+    await editing?.onChanged();
+    onChoose(null);
+    setToFocus({ id: next.id });
+  };
+
   const chooseOnRibbon = (event: DatedEvent) => {
     // Chosen already, nothing changes and nothing follows: the next choice may be the list's.
     if (event.id !== chosenId) from.current = "ribbon";
@@ -424,6 +456,9 @@ export function Timeline({
             onRead={onRead}
             onShow={onShow}
             onShowEra={onShowEra}
+            editing={editing}
+            onSaved={(event) => setToFocus({ id: event.id })}
+            onRemoved={afterRemoving}
             onCloseUp={
               chosen && closeUp > perYear * 1.05
                 ? () =>
@@ -732,11 +767,22 @@ function EventList({
   onRead,
   onShow,
   onShowEra,
+  editing,
+  onSaved,
+  onRemoved,
   onCloseUp,
 }: Pick<
   Props,
-  "timeline" | "concepts" | "onChoose" | "onRead" | "onShow" | "onShowEra"
+  | "timeline"
+  | "concepts"
+  | "onChoose"
+  | "onRead"
+  | "onShow"
+  | "onShowEra"
+  | "editing"
 > & {
+  onSaved: (event: DatedEvent) => void;
+  onRemoved: (event: DatedEvent) => Promise<void>;
   chosen: DatedEvent | null;
   /** Stretches time until a very short Event has some length, where it has none. */
   onCloseUp: (() => void) | null;
@@ -818,6 +864,11 @@ function EventList({
                     concept={concepts[event.conceptId]}
                     onRead={onRead}
                     onShow={onShow}
+                    editing={
+                      editing && mayChange(editing, event) ? editing : null
+                    }
+                    onSaved={() => onSaved(event)}
+                    onRemoved={() => onRemoved(event)}
                     onCloseUp={onCloseUp}
                   />
                 )}
@@ -884,14 +935,49 @@ function EventMore({
   concept,
   onRead,
   onShow,
+  editing,
+  onSaved,
+  onRemoved,
   onCloseUp,
 }: {
   event: DatedEvent;
   concept: Concept;
+  /** Null where the reader may not change it. */
+  editing: EventEditing | null;
+  onSaved: () => void;
+  onRemoved: () => Promise<void>;
   onRead: (conceptId: string) => void;
   onShow: (conceptId: string) => void;
   onCloseUp: (() => void) | null;
 }) {
+  const [changing, setChanging] = useState<"edit" | "remove" | null>(null);
+  const edit = useRef<HTMLButtonElement>(null);
+  /** The form was put away, and its button is to have the focus back. */
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (!wasEditing.current) return;
+    wasEditing.current = false;
+    edit.current?.focus();
+  }, [changing]);
+  const by = event.correctedBy;
+  const now = editing && changing;
+  if (editing && now === "edit")
+    return (
+      <div className="event-more">
+        <EditEvent
+          event={event}
+          editing={editing}
+          onSaved={() => {
+            setChanging(null);
+            onSaved();
+          }}
+          onCancel={() => {
+            setChanging(null);
+            wasEditing.current = true;
+          }}
+        />
+      </div>
+    );
   return (
     <div className="event-more">
       {event.quote && <blockquote>{event.quote}</blockquote>}
@@ -902,6 +988,7 @@ function EventMore({
             ? "No Passage cited now has these words, so this is its writer’s claim."
             : "No cited Passage gives this date. It is its writer’s claim."}
         {event.agent && ` Dated by ${event.agent.name}, an agent.`}
+        {by && (by.name ? ` Corrected by ${by.name}.` : " Corrected by hand.")}
       </p>
       {event.visibility === "personal" && (
         <p>Personal: a public link leaves it out.</p>
@@ -909,7 +996,7 @@ function EventMore({
       <p>
         In <strong>{concept.name}</strong>
       </p>
-      <div>
+      <div hidden={!!now}>
         {/* An unexplored one would be written by opening it, which nobody asked for here. */}
         {concept.status !== "Unexplored" && (
           <button className="button small" onClick={() => onRead(concept.id)}>
@@ -924,7 +1011,32 @@ function EventMore({
             Close up
           </button>
         )}
+        {editing && (
+          <>
+            <button
+              ref={edit}
+              className="button small"
+              onClick={() => setChanging("edit")}
+            >
+              Edit
+            </button>
+            <button
+              className="button danger small"
+              onClick={() => setChanging("remove")}
+            >
+              Remove…
+            </button>
+          </>
+        )}
       </div>
+      {editing && now === "remove" && (
+        <RemoveEvent
+          event={event}
+          editing={editing}
+          onRemoved={onRemoved}
+          onKeep={() => setChanging(null)}
+        />
+      )}
     </div>
   );
 }

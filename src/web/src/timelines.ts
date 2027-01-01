@@ -43,9 +43,9 @@ export function useTimeline(journeyId: string, publicToken?: string) {
   const [timeline, setTimeline] = useState(NOTHING);
   const latest = useRef(0);
   const last = useRef("");
-  const look = useCallback(() => {
+  const look = useCallback((): Promise<void> => {
     const asked = ++latest.current;
-    fetchTimeline(journeyId, publicToken).then(
+    return fetchTimeline(journeyId, publicToken).then(
       (view: TimelineView) => {
         if (asked !== latest.current) return;
         // The same as before is not drawn again.
@@ -59,7 +59,7 @@ export function useTimeline(journeyId: string, publicToken?: string) {
     );
   }, [journeyId, publicToken]);
   useEffect(() => {
-    look();
+    void look();
     // An answer that comes after leaving is dropped.
     const asked = latest;
     return () => {
