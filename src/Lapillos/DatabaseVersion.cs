@@ -54,7 +54,7 @@ public static class DataVersion
     /// Version 43 lets a Concept be tied to a film, show, person or the like in Films and TV, in both, in the tables of 42.
     /// Version 44 keeps Wikipedia links for Bridge Hops.
     /// Version 45 keeps Hop assessments and runtime settings.
-    /// Version 46 keeps what each Person asks their own agent for (<see cref="Ask"/>, ADR 0042), in the database only.
+    /// Version 46 keeps what each Person asks their own agent for (<see cref="Ask"/>, ADR 0043), in the database only.
     /// </summary>
     public const int Current = 46;
 }
