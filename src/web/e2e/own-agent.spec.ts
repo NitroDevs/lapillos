@@ -90,6 +90,20 @@ for (const phone of [false, true]) {
     await expect(topic).toContainText("Waiting for your agent…");
     await expect(page.locator(".card")).toHaveCount(0);
     await picture(page, info, "waiting");
+    const list = panel.getByRole("group", { name: "Agent asks" });
+    await list.focus();
+    await expect(
+      list.evaluate((el) =>
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "ArrowDown",
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+    await expect(list).toBeFocused();
     await panel.locator("summary").click();
     await expect(
       panel.getByRole("button", { name: "Cancel Sea urchin" }),
@@ -99,6 +113,13 @@ for (const phone of [false, true]) {
     await panel.getByRole("button", { name: "Cancel Sea urchin" }).click();
     await expect(panel).toContainText("Sea urchin Cancelled.");
     await expect(topic).toContainText("What eats kelp");
+
+    // A failed Ask must still be visible with the list folded away.
+    await panel.locator("summary").click();
+    await page.route("**/askAgent", (route) => route.abort(), { times: 1 });
+    await topic.click();
+    await expect(panel.getByRole("alert")).toBeVisible();
+    await panel.locator("summary").click();
 
     // Asked again, the agent takes it and writes it.
     await topic.click();

@@ -43,7 +43,12 @@ export function AskPanel({
                 : "No agent is listening."}
           </span>
         </summary>
-        <div className="agent-body">
+        <div
+          className="agent-body"
+          tabIndex={0}
+          role="group"
+          aria-label="Agent asks"
+        >
           {!listening && !isAtWork ? (
             <p>
               Connect your agent with a read and write token from Menu → You. In
@@ -52,7 +57,7 @@ export function AskPanel({
           ) : (
             withAgent && <p>Explore goes to your agent.</p>
           )}
-          {error && <p role="alert">{error}</p>}
+
           {asks.length > 0 && (
             <ul>
               {asks.toReversed().map((ask) => {
@@ -99,6 +104,7 @@ export function AskPanel({
           )}
         </div>
       </details>
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

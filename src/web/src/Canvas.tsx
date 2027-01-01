@@ -1505,6 +1505,8 @@ function JourneyMap({
       ArrowDown: [0, 1],
     }[e.key];
     if (arrow) {
+      // Leave the arrows to the scrollable list of Asks.
+      if ((e.target as HTMLElement).closest?.(".agent-asks")) return;
       // Extends a selection.
       if (e.shiftKey && inText) return;
       if (arrow[1] && cursorId === openId) {
@@ -2566,7 +2568,7 @@ function JourneyMap({
           )}
         {agent.isOn &&
           (withAgent || agent.asks.some(isOpenAsk)) &&
-          !(card.small && isOpen) &&
+          !(card.small && isOpen && !agent.error) &&
           !isReplaying &&
           !inTimeline && (
             <AskPanel

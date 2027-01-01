@@ -3670,6 +3670,10 @@ figure.picture img {
   padding: 0;
   list-style: none;
 }
+.agent-asks [role="alert"] {
+  padding: 0 16px 12px;
+  color: var(--danger);
+}
 .agent-asks li {
   margin-top: 10px;
   border-top: 1px solid var(--rule);
