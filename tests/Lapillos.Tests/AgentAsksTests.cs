@@ -807,6 +807,59 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_topic_merged_while_its_ask_waits_is_dated_where_its_text_went()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
+        string perlite = await AddConceptAsync(mcp, id, root, "Perlite"), tektite = await AddConceptAsync(mcp, id, root, "Tektite");
+        await ExploreAsync(app.Client, id, perlite);
+        await ExploreAsync(app.Client, id, tektite);
+        string one = await DatesAskedAsync(app.Client, id, perlite), both = await DatesAskedAsync(app.Client, id, perlite, tektite);
+
+        (await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{tektite}/merge", new { conceptId = perlite })).EnsureSuccessStatusCode();
+
+        foreach (string askId in new[] { one, both })
+        {
+            var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
+            Assert.Equal([tektite], taken.GetProperty("conceptIds").EnumerateArray().Select(c => c.GetString()));
+            Assert.Equal($$"""[{"conceptId":"{{tektite}}","name":"Tektite"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
+        }
+    }
+
+    [Fact]
+    public async Task What_the_token_cant_read_is_not_given_as_without_dates()
+    {
+        var app = await StartAsync(On);
+        var (id, root) = await JourneyAsync(app.Client);
+        string bearer = await TokenAsync(app.Client);
+        var mcp = await ConnectAsync(app, bearer);
+        string perlite = await AddConceptAsync(mcp, id, root, "Perlite");
+        Json(await AddSectionAsync(mcp, id, root, null, "personal"));
+
+        // All there is to date is personal: this token's agent isn't given it, and one that may read it is.
+        await DatesAskedAsync(app.Client, id);
+        Assert.True(Json(await mcp.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
+        var failed = Assert.Single((await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray());
+        Assert.Equal("failed", failed.GetProperty("state").GetString());
+        Assert.Contains("doesn't include personal text", failed.GetProperty("note").GetString(), StringComparison.Ordinal);
+        await DatesAskedAsync(app.Client, id);
+        var reader = await ConnectAsync(app, await TokenAsync(app.Client, personal: true));
+        var all = Json(await reader.CallToolAsync("take_ask"));
+        Assert.Equal(root, Assert.Single(all.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
+        Assert.DoesNotContain("are left out", all.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+        Json(await FinishAsync(reader, all.GetProperty("askId").GetString()!, "done"));
+
+        // With some of it public, that is given, and the agent told that there is more.
+        Json(await AddSectionAsync(mcp, id, perlite, null));
+        await DatesAskedAsync(app.Client, id);
+        var some = Json(await mcp.CallToolAsync("take_ask"));
+        Assert.Equal(perlite, Assert.Single(some.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
+        Assert.Contains("Some Concepts are left out", some.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Dates_are_asked_for_only_by_who_may_edit_and_while_it_is_on()
     {
         var app = await StartSignedInAsync();
@@ -996,8 +1049,8 @@ public sealed class AgentAsksTests : IAsyncDisposable
     private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
         (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).EnsureSuccessStatusCode();
 
-    private static async Task<string> TokenAsync(HttpClient client, string access = "write") =>
-        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal = false }))
+    private static async Task<string> TokenAsync(HttpClient client, string access = "write", bool personal = false) =>
+        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal = personal }))
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
 
     /// <summary>A journey whose start isn't explored yet.</summary>
@@ -1089,13 +1142,14 @@ public sealed class AgentAsksTests : IAsyncDisposable
 
     private static Task<CallToolResult> ReportAsync(McpClient mcp, Dictionary<string, object?> args) => mcp.CallToolAsync("report_ask", args).AsTask();
 
-    private static Task<CallToolResult> AddSectionAsync(McpClient mcp, string journeyId, string conceptId, string askId) =>
+    private static Task<CallToolResult> AddSectionAsync(
+        McpClient mcp, string journeyId, string conceptId, string? askId, string visibility = "public") =>
         mcp.CallToolAsync("add_section", new Dictionary<string, object?>
         {
             ["askId"] = askId,
             ["journeyId"] = journeyId,
             ["conceptId"] = conceptId,
-            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", visibility = "public", passages = Array.Empty<object>() },
+            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", visibility, passages = Array.Empty<object>() },
             ["summary"] = "Glass from a volcano.",
         }).AsTask();
 

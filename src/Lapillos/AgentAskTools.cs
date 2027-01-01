@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 
+using Microsoft.EntityFrameworkCore;
+
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -53,12 +55,20 @@ public static class AgentAskTools
     private const string Dates =
         "The Person pressed Find dates in the app, and is waiting for the Concepts in material.concepts to have their Events on the " +
         "journey's Timeline. See with get_timeline what is dated already, and keep what is right. Then take a few Concepts at a time: " +
-        "read each with read_concept, and give their Events with set_timeline and this askId. Leave out one that has no dates. After " +
+        "read each with read_concept, and give their Events with set_timeline and this askId. Leave out one that has no dates. What " +
+        "a personal Section or Passage says is given as a personal Event, with or without a quote. After " +
         "each few, and at least every five minutes, call report_ask with how many of the Concepts you have been through as done, and " +
         "how many there are as of. It also says if they cancelled. ";
 
-    private const string DatesOfAll = "Once you have been through all of them, give the journey Eras too, but only if it has none. ";
-    private const string DatesOfSome = "Date only these Concepts, and leave the journey's Eras as they are. ";
+    private const string DatesOfAll =
+        "Once you have been through all of them, give the journey Eras too, with set_timeline and this askId, but only if it has Events " +
+        "and no Eras yet. Eras show on a public link, so keep what personal text says out of them. ";
+
+    private const string DatesOfSome =
+        "Give Events to these Concepts only, leaving out what another Concept tells more about, and leave the journey's Eras as they are. ";
+
+    private const string DatesKeptBack =
+        "Some Concepts are left out, as all their text is personal and your token doesn't include personal text: say so in the note. ";
 
     private const string DatesEnd =
         "Add no text and no Concepts for this. Then call finish_ask, as done also when there was nothing to date, with a note that says " +
@@ -257,16 +267,7 @@ public static class AgentAskTools
         var journey = refused is null ? await writer.FindAsync(ask.JourneyId, me.Person.Id) : null;
         if (journey is not null && ask.Kind == Ask.Dates)
         {
-            var toDate = AskEndpoints.ToDate(journey, ask.ConceptIds).Select(c => new AskedConcept(View.Id(c), c.Name)).ToList();
-            if (toDate.Count == 0)
-            {
-                await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, "There is no text left to find dates in.", ct);
-                return null;
-            }
-
-            return new(ask.Id, ask.Kind, ask.JourneyId, [.. ask.ConceptIds.Select(View.Id)],
-                Dates + (ask.ConceptIds.Count == 0 ? DatesOfAll : DatesOfSome) + DatesEnd,
-                new(About, journey.Root.Name, journey.Goal, toDate));
+            return await DescribeDatesAsync(http, me, asks, writer, ask, journey, ct);
         }
 
         if (journey?.Concepts.Find(c => c.Id == ask.ConceptIds[0]) is not { } concept)
@@ -295,5 +296,33 @@ public static class AgentAskTools
 
         return new(ask.Id, ask.Kind, ask.JourneyId, [View.Id(concept)], Explore,
             new(About, journey.Root.Name, journey.Goal, [new(View.Id(concept), concept.Name, concept.Why, path)]));
+    }
+
+    /// <summary>What a taken ask for dates is about: the Concepts that have text now, and text this token may read.</summary>
+    private static async Task<TakenAskView?> DescribeDatesAsync(
+        HttpContext http, AgentCaller me, AgentAsks asks, JourneyWriter writer, Ask ask, KnowledgeJourney journey, CancellationToken ct)
+    {
+        // The text of one merged since is with the Concept it was merged into.
+        var asked = ask.ConceptIds.Select(id => writer.MergedInto(id) ?? id).Distinct().ToList();
+        var toDate = AskEndpoints.ToDate(journey, asked).ToList();
+        int found = toDate.Count;
+        if (!me.IncludesPersonal)
+        {
+            // read_concept gives such a token no text of these, which would look like Concepts without dates.
+            var readable = await AgentTools.Db(http).Journeys.Where(j => j.Id == journey.Id).SelectMany(j => j.Concepts)
+                .Where(c => c.Sections.Any(s => s.Visibility == Visibility.Public)).Select(c => c.Id).ToHashSetAsync(ct);
+            toDate.RemoveAll(c => !readable.Contains(c.Id));
+        }
+
+        if (toDate.Count == 0)
+        {
+            await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed,
+                found == 0 ? "There is no text left to find dates in." : "Its text is personal, and this agent's token doesn't include personal text.", ct);
+            return null;
+        }
+
+        return new(ask.Id, ask.Kind, ask.JourneyId, [.. asked.Select(View.Id)],
+            Dates + (asked.Count == 0 ? DatesOfAll : DatesOfSome) + (toDate.Count < found ? DatesKeptBack : "") + DatesEnd,
+            new(About, journey.Root.Name, journey.Goal, [.. toDate.Select(c => new AskedConcept(View.Id(c), c.Name))]));
     }
 }

@@ -79,8 +79,12 @@ An Ask of the kind `dates` has the agent read Concepts that have text and give t
 The server takes such Asks. The app has no button for them yet.
 
 - It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
-  by id and name, so a topic explored while it waited is in, and one deleted is out.
-- For the whole journey the agent gives Eras too, if there are none. For some Concepts it leaves the Eras alone.
+  by id and name, so a topic explored while it waited is in, one deleted is out, and one merged is the topic
+  it was merged into.
+- For a token without personal text, it leaves out a topic whose text is all personal, and has the agent say so in its
+  note. If that leaves none, the Ask ends as `failed` and says why.
+- For the whole journey the agent gives Eras too, if it has Events and no Eras. For some Concepts it gives only those
+  Events, and leaves the Eras alone.
 - It sees what is dated already, and keeps what is right, so an Ask put back half done goes on from there.
 - `report_ask` says how many of the Concepts it has been through. A call to `set_timeline` with the `askId` shows that it is
   still at work, and doesn't change that count.

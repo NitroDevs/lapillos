@@ -13,19 +13,23 @@ for Explore. The queue of Asks left room for a second kind.
   journey.
 - **Which Concepts there are to date is worked out when the agent takes it,** from those that have text then. A list made
   at the click would miss what was explored while it waited. None with text is refused at the click, as the agent would
-  spend a turn on nothing.
+  spend a turn on nothing. One merged into another since is that other.
 - **The agent is given ids and names only.** It reads each Concept anyway, and a journey can have hundreds.
 - **It looks at what is dated first, and goes on from there.** That also serves an Ask whose first agent went quiet half
   way, and a journey dated before some of its Concepts were explored. How a date is written stays in `set_timeline`'s own
   description, in one place.
 - **Eras only for the whole journey, and only if it has none.** `set_timeline` replaces all of them at once, and some of
   the Concepts say too little of the whole to divide it. Eras made from them would also keep later, better ones out.
+- **The agent is told to keep personal what personal text dates.** An Event without a quote is its writer's claim, so the
+  server can't tell where it came from.
 - **Done with nothing dated is done.** Explore's check, that there is text, has no like here: a journey on mathematics may
   have no dates, and the server can't tell that from an agent that didn't look. The note tells the reader.
 - **Text and Concepts named as for this Ask are refused.** The reader pressed for dates, and wouldn't look for new text.
-  The `askId` is still no limit on the token: without it those tools work as ever.
-- **Which Concepts an Ask's dates are for isn't checked.** An Event goes to the Concept that tells most about it, which may
-  be one that wasn't named, and `set_timeline` already keeps what others gave.
+  Without the `askId` those tools work as ever.
+- **For some Concepts, only those get Events.** What another Concept tells more about is left out, as it belongs there and
+  the agent hasn't read that one. The agent is told so, and it isn't checked: the `askId` is no limit on the token.
+- **What the agent's token can't read isn't counted as having no dates.** A Concept whose text is all personal is left out
+  for a token without personal text, and the agent says so in its note. With nothing else to date, the Ask fails, saying why.
 
 ## Considered
 
