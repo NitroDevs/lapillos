@@ -872,7 +872,7 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: "explore" | "tellMeMore" | "moreTopics" | "question";
+  kind: "explore" | "tellMeMore" | "moreTopics" | "question" | "dates";
   question: string | null;
   journeyId: string;
   /** One for Explore. */
@@ -893,11 +893,19 @@ export interface AskView {
   progress: { done: number; of: number } | null;
 }
 
+export const askDates = async (journeyId: string): Promise<AskView> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(journeyId)}/askDates`, {
+      method: "POST",
+      json: { conceptIds: [] },
+    })
+  ).json();
+
 /** Leaves a topic or a follow-up to the reader's own agent. */
 export const askAgent = async (
   journeyId: string,
   conceptId: string,
-  kind: AskView["kind"] = "explore",
+  kind: Exclude<AskView["kind"], "dates"> = "explore",
   details?: Details,
 ): Promise<AskView> =>
   (

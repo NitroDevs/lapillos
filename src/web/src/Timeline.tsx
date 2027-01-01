@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type RefObject,
+  type ReactNode,
 } from "react";
 import {
   EditEvent,
@@ -47,6 +48,7 @@ export interface TimelinePlace {
 }
 
 interface Props {
+  dates: ReactNode;
   timeline: JourneyTimeline;
   concepts: Record<string, Concept>;
   chosenId: number | null;
@@ -235,6 +237,7 @@ export function Timeline({
   editing,
   onMap,
   wayBack,
+  dates,
   onRead,
   onShow,
   onShowEra,
@@ -447,6 +450,7 @@ export function Timeline({
 
       <div className="timeline-side">
         <div className="timeline-list" ref={list}>
+          {dates}
           <EventList
             timeline={timeline}
             concepts={concepts}

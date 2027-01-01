@@ -7220,6 +7220,19 @@ i.key-line.tree-cross {
   overscroll-behavior: contain;
   scroll-padding: 76px 0 20px;
 }
+.find-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.find-dates p {
+  margin: 0;
+}
+.find-dates button {
+  text-decoration: underline;
+}
 .timeline-list h2 {
   margin: 0 10px var(--space-2);
   font: 500 var(--title-m) / 1.2 var(--serif);

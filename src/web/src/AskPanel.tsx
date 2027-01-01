@@ -66,8 +66,12 @@ export function AskPanel({
           {asks.length > 0 && (
             <ul>
               {asks.toReversed().map((ask) => {
-                const [conceptId] = ask.conceptIds;
-                const name = askName(ask, nameOf(conceptId) ?? "A topic");
+                const conceptId =
+                  ask.kind === "dates" ? undefined : ask.conceptIds[0];
+                const name = askName(
+                  ask,
+                  (conceptId && nameOf(conceptId)) ?? "A topic",
+                );
                 return (
                   <li key={ask.id}>
                     <span role="status">
@@ -93,6 +97,7 @@ export function AskPanel({
                       </button>
                     ) : (
                       ask.state === "done" &&
+                      conceptId &&
                       nameOf(conceptId) && (
                         <button
                           aria-label={`Open ${name}`}

@@ -5,8 +5,7 @@ The click becomes an Ask. The agent hears of it, takes it, writes the topic with
 and says how it went. The model chosen in the app isn't called. Why it works so is in
 [ADR 0043](adr/0043-asks-to-a-persons-own-agent.md).
 
-It is off by default. The server also takes an Ask for [dates for the Timeline](#finding-dates), which the app has no
-button for yet. Bridges and other features still use the in-app model, and the server needs one to start.
+It is off by default. With it on, readers can also ask their agent to [find dates for the Timeline](#finding-dates). Bridges and other features still use the in-app model, and the server needs one to start.
 
 ## Turning it on
 
@@ -80,7 +79,8 @@ while it waits, and each empty wait is another turn.
 
 An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
 [`set_timeline`](mcp-server.md#dating-a-journey). Why it is as it is, is in [ADR 0044](adr/0044-asks-to-find-dates.md).
-The server takes such Asks. The app has no button for them yet.
+Anyone who can edit the journey can choose **Find dates** in the map toolbar or its options, or on the Timeline.
+The button asks about the whole journey, even with **My agent** unchecked. The Timeline fills as the agent works.
 
 - It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
   by id and name, so a topic explored while it waited is in, one deleted is out, and one merged is the topic
