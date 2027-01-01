@@ -13,10 +13,11 @@ they are tried.
 | `Mcp:Enabled` | `true` turns on `/mcp` and the token routes. Off, both answer 404 and the Menu shows no tokens |
 | `Mcp:Write` | `true` adds the write tools for write tokens. It does nothing while `Mcp:Enabled` is off |
 | `Mcp:Sources` | `true` adds the tools that search the Sources the app holds, for any token. It does nothing while `Mcp:Enabled` is off |
+| `Mcp:Asks` | `true` lets a reader leave Explore to [their own agent](explore-with-your-own-agent.md), and adds the tools it answers with, for write tokens. It does nothing while `Mcp:Write` is off |
 | `Mcp:PerToken:PerMinute` | The calls a token makes in a minute, 120 if not set, from 1 to 10,000 |
 | `Sources:{id}:Mcp:PerMinute` | The agent searches a minute the whole app makes of one Source, from 1 to 10,000. Zotero has 20 if not set; the others none |
 
-`/api/me` says which are on, as `mcp: { enabled, write, sources }`, so the web app knows what to show.
+`/api/me` says which are on, as `mcp: { enabled, write, sources, asks }`, so the web app knows what to show.
 
 ## Agent tokens
 
@@ -150,8 +151,8 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | --- | --- | --- |
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
-| `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section`, `summary` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
+| `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor`, `askId` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
+| `add_section` | `journeyId`, `conceptId`, `section`, `summary`, `askId` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
@@ -163,6 +164,9 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
 | `set_timeline` | `journeyId`, `model`, `concepts`, `eras` | Gives Concepts their Events, and the journey its Eras, as [Dating a journey](#dating-a-journey) describes |
+
+`askId` is only for writing what the Person asked for in the app, with `take_ask` and its companions, as in
+[Exploring with your own agent](explore-with-your-own-agent.md#the-tools).
 
 When writing a journey, give `add_section` a `summary` alongside `section` on the first call for each Concept,
 including the start. Write one public sentence for the stone, at most 160 characters without a web address.

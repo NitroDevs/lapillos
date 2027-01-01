@@ -130,7 +130,10 @@ can make public what is personal only for the journey's owner, through a token t
 send a whole file, or a whole journey either way, take turns, two at a time for all tokens, as each holds it several
 times over in memory. With `Mcp:Sources`, agents also search the Sources the app holds, as their Person may in the app:
 personal ones only with a token that includes personal text, never with a Source's key, token, path or address, and
-within each Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
+within each Source's agent searches a minute. With `Mcp:Asks`, a Person's click can start their own agent's work: only
+theirs, through a write token, with at most 10 asks open, and with nothing of a journey's text in the event that wakes it
+([Exploring with your own agent](explore-with-your-own-agent.md#security)). See
+[Lapillos as an MCP server](mcp-server.md).
 
 ## Content security policy
 

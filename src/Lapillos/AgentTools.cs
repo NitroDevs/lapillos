@@ -41,6 +41,7 @@ public static class AgentTools
 {
     private const string Journey = "The journey's id, a GUID.";
     private const string ConceptIdIs = "A Concept's id, such as c12.";
+    private const string ForAsk = "The askId from take_ask or wait_for_ask, when writing for one. Refused once it is cancelled.";
 
     // Reading.
 
@@ -365,12 +366,18 @@ public static class AgentTools
         [Description("Its name: one line of at most 60 characters.")] string name,
         [Description("Why it is worth a look from its parent: one line of at most 80 characters.")] string why,
         [Description("The item of an explorable Source it is about, such as a project in a repository.")] ConceptAnchor? anchor = null,
+        [Description(ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
         if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        if ((await AgentAskTools.ForAsync(http, me, askId, journeyId, ct)).Refused is { } notYours)
+        {
+            return notYours;
         }
 
         // A call can give null for either.
@@ -409,12 +416,19 @@ public static class AgentTools
         [Description(ConceptIdIs)] string conceptId,
         [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
         [Description("For the first public Section, supply a public one-sentence description for the stone, including the starting Concept. At most 160 characters. Ignored on later Sections or when already set.")] string? summary = null,
+        [Description(ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
         if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, ct);
+        if (notYours is not null)
+        {
+            return notYours;
         }
 
         if (Lines(("summary", summary, MapLimits.Summary, summary is not null)) is { } invalid)
@@ -432,9 +446,13 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer, summary?.Trim()),
-            linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
+        int concept = JourneyEndpoints.IdOf(conceptId);
+        var result = await writer.AddSectionByAgentAsync(
+            journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(),
+            firstWriter: ask?.ConceptIds.Contains(concept) == true);
+        return result.Change == AgentChange.WrittenByOthers
+            ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
+            : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]
@@ -612,7 +630,7 @@ public static class AgentTools
         };
 
     /// <summary>Lines that show on the map: one line each, within its limit, with no web address.</summary>
-    private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
+    internal static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
     {
         var problems = lines
             .Where(l => l.Value is null

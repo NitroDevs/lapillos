@@ -29,7 +29,7 @@ async function openLongRun(page: Page) {
   // Nothing to stack yet.
   await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
   const options = page.locator(".toolbar label");
-  await expect(options.filter({ hasText: "Age" })).toHaveCount(1);
+  await expect(options.filter({ hasText: /^Age/ })).toHaveCount(1);
   await expect(options.filter({ hasText: "Compact" })).toHaveCount(0);
 
   const file = await (
