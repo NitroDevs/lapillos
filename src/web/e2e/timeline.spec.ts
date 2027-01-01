@@ -701,6 +701,131 @@ test("a press finds the dot under it among many, and the list still leads", asyn
   ).toBeInViewport();
 });
 
+test("a reader corrects an Event, and removes one", async ({ page }) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await event(page, "A ship is lost").click();
+  const edit = view(page).getByRole("button", { name: "Edit", exact: true });
+  await edit.click();
+  const form = view(page).getByRole("form", { name: "Edit A ship is lost" });
+  const when = form.getByLabel("When");
+  const save = form.getByRole("button", { name: "Save" });
+  await expect(form.getByLabel("What happened")).toBeFocused();
+  // Its keys are its own: none leaves the Timeline, or chooses another Event.
+  await page.keyboard.press("End");
+  await page.keyboard.type(" at sea");
+  await expect(form.getByLabel("What happened")).toHaveValue(
+    "A ship is lost at sea",
+  );
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(edit).toBeFocused();
+
+  // The date is read as it is typed, and what can't be read isn't saved.
+  await edit.click();
+  await expect(when).toHaveValue("1250~");
+  await expect(form.getByText("Reads as about 1250.")).toBeVisible();
+  await when.fill("1295-02-30");
+  await expect(save).toBeDisabled();
+  await when.fill("1295-06");
+  await expect(form.getByText("Reads as June 1295.")).toBeVisible();
+  // The server says why when it refuses, and nothing typed is lost.
+  await form.getByLabel("Words that say so").fill("words that no Passage has");
+  await save.press("Enter");
+  await expect(form.getByRole("alert")).toContainText("aren't in any Passage");
+  await expect(save).toBeFocused();
+  await form.getByLabel("Words that say so").fill("");
+  const expectAccessible = async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .include(".event-more")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+  };
+  await expectAccessible();
+  await save.click();
+  await expect(form).toHaveCount(0);
+  // It has moved to the other Era, still open and with the focus.
+  const row = event(page, "A ship is lost");
+  await expect(row).toBeFocused();
+  await expect(row).toHaveText("A ship is lostJune 1295");
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(view(page).getByText(/Corrected by/)).toBeVisible();
+
+  // Removing asks first.
+  const remove = view(page).getByRole("button", { name: "Remove…" });
+  await remove.click();
+  await expect(
+    view(page).getByRole("button", { name: "Keep", exact: true }),
+  ).toBeFocused();
+  await expectAccessible();
+  await page.keyboard.press("Escape");
+  await expect(remove).toBeFocused();
+  await remove.click();
+  await view(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await expect(
+    view(page).getByRole("heading", { name: "4 Events" }),
+  ).toBeVisible();
+  await expect(event(page, "A private recipe")).toBeFocused();
+});
+
+test("a correction isn't saved over a newer one, or over nothing", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await event(page, "A ship is lost").click();
+  const edit = view(page).getByRole("button", { name: "Edit", exact: true });
+  const form = view(page).getByRole("form");
+  await edit.click();
+  await form.getByLabel("What happened").fill("A ship sinks");
+
+  // Somebody else corrects its date meanwhile.
+  const timeline = `/api/journeys/${id}/timeline`;
+  const { events } = await (await page.request.get(timeline)).json();
+  const ship = events.find((e: any) => e.name === "A ship is lost");
+  const address = `${timeline}/events/${ship.id}`;
+  const headers = { "X-Requested-With": "XMLHttpRequest" };
+  const put = await page.request.put(address, {
+    headers,
+    data: { name: ship.name, date: "1251", visibility: "public" },
+  });
+  expect(put.ok(), await put.text()).toBe(true);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toContainText("corrected since");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(event(page, "A ship is lost")).toHaveText("A ship is lost1251");
+
+  await edit.click();
+  await form.getByLabel("What happened").fill("A ship sinks");
+  expect((await page.request.delete(address, { headers })).ok()).toBe(true);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toContainText("isn't there any more");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(event(page, "A ship is lost")).toHaveCount(0);
+  await expect(event(page, "A furnace opens")).toBeFocused();
+});
+
+test("removing the only Event goes back to the map", async ({ page }) => {
+  const id = await makeJourney(page, {
+    "First glass": [{ name: "Glass is traded", date: "1201" }],
+  });
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await event(page, "Glass is traded").click();
+  await view(page).getByRole("button", { name: "Remove…" }).click();
+  await view(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(stone(page, "First glass")).toBeFocused();
+  await expect(timelineButton(page)).toHaveCount(0);
+});
+
 test("a journey without dates has no Timeline", async ({ page }) => {
   const id = await makeJourney(page, { "Without a date": [] });
   const asked = page.waitForResponse(`**/api/journeys/${id}/timeline`);
@@ -730,6 +855,7 @@ test("a public link shows the public Events alone", async ({ page }) => {
   ).toBeVisible();
   await expect(event(page, "A private recipe")).toHaveCount(0);
   await event(page, "A furnace opens").click();
+  await expect(view(page).getByRole("button", { name: "Edit" })).toHaveCount(0);
   await view(page).getByRole("button", { name: "Read" }).click();
   await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
     "Second glass",

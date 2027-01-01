@@ -90,6 +90,18 @@ public static class JourneyAccessCodes
 
     /// <summary>409: the Passage comes from a personal Source, so it can't be made public.</summary>
     public const string PersonalSource = "personalSource";
+
+    /// <summary>400: an Event's name, date, quote or visibility can't be taken.</summary>
+    public const string EventInvalid = "eventInvalid";
+
+    /// <summary>409: the Concept has another Event of that name and date.</summary>
+    public const string EventTwice = "eventTwice";
+
+    /// <summary>409: the Event was corrected since the Person looked at it.</summary>
+    public const string EventChanged = "eventChanged";
+
+    /// <summary>404: the Event was removed, or an agent gave the Concept others in its place.</summary>
+    public const string EventGone = "eventGone";
 }
 
 /// <summary>

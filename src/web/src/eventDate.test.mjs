@@ -81,6 +81,25 @@ test("each end says for itself whether it is about", () => {
   assert.ok(whenOf("1617/1650?", NOW).isDisputed);
 });
 
+test("what the server refuses isn't read either", () => {
+  // As in EventDateTests.cs, and as somebody may type it.
+  for (const date of [
+    "1841-13",
+    "1841-00",
+    "1841-03-00",
+    "1841-04-31",
+    "1841-02-29",
+    "2100-02-29",
+    "184X-03",
+    "1801/1789",
+    "1801-06/1801-05",
+    "-0000",
+  ])
+    assert.equal(whenOf(date, NOW), null, date);
+  for (const date of ["1700-02-29", "2000-02-29", "1801-06/1801", "-01XX/0014"])
+    assert.ok(whenOf(date, NOW), date);
+});
+
 test("what can't be read is left out, not guessed", () => {
   for (const date of [
     "",

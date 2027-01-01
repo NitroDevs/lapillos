@@ -69,11 +69,16 @@ function sideOf(side: string): Side | null {
     /^(-?)(\d{2}XX|\d{3}X|\d{4})(?:-(\d{2}))?(?:-(\d{2}))?([~?]?)$/.exec(side);
   if (!match) return null;
   const [, sign, digits, month, day, mark] = match;
+  // As the server has it: a decade has no month, and there is no year -0.
+  if ((month && digits.includes("X")) || (sign && digits === "0000"))
+    return null;
   let first = Number(digits.replaceAll("X", "0"));
   let last = Number(digits.replaceAll("X", "9"));
   if (sign) [first, last] = [-last, -first];
   const m = Number(month);
   const d = Number(day);
+  const days = DAYS[m - 1] + (m === 2 && isLeap(first) ? 1 : 0);
+  if ((month && !DAYS[m - 1]) || (day && (d < 1 || d > days))) return null;
 
   const words = (name: string) =>
     mark === "~" ? `about ${name}` : mark === "?" ? `${name} (disputed)` : name;
@@ -159,7 +164,8 @@ export function whenOf(date: string, now = yearNow()): When | null {
       lasted: null,
     };
   const to = sideOf(second);
-  if (!to) return null;
+  // It ends no earlier than it starts, as far as the two say.
+  if (!to || to.end <= from.start) return null;
   return {
     start: from.start,
     // Its last day ends it. A last month or year is part of it.

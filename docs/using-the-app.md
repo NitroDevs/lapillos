@@ -110,8 +110,9 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 
 ### The Timeline
 
-A journey seen by when things happened, for one whose Concepts have dated Events. Only an agent can give it those for now:
-see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too, with the public Events alone.
+A journey seen by when things happened, for one whose Concepts have dated Events. Only an agent can give it those for
+now, and you can correct them: see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too, with
+the public Events alone.
 
 ![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
 
@@ -127,6 +128,12 @@ see [Dating a journey](mcp-server.md#dating-a-journey). A public link has it too
   Events of the same Concept are marked too.
 - **Read** opens the Event's Concept on the map. **Show on the map** points to it, and opens nothing. **Close up** stretches
   time until a very short Event has some length.
+- **Edit** corrects an Event by hand: what happened, when, the words that say so, and whether a public link leaves it
+  out. The app says how it reads the date as you type it, in the forms [Dating a
+  journey](mcp-server.md#dating-a-journey) lists. New words must be in a Passage its Concept cites. Agents leave what
+  you corrected as it is. **Remove** takes an Event away for good, though an agent that dates its Concept again may
+  give it again. In a journey shared to edit, the owner may change every Event, and anyone else those their own agent
+  gave. Only the owner may put one on a public link.
 - **Show on the map**, under an Era's name in the list, rings every Concept with an Event during that Era in the Era's
   colour, even one that was under way as it began, and dims the rest. An Event in a year that two Eras share is only the
   later one's. A bar names the Era and leads to the one before or after it. The Era stays as you open and close
