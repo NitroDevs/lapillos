@@ -95,10 +95,11 @@ public sealed class BridgeTests : IAsyncDisposable
             var lines = await BridgeAsync(client, id, loose, new { reach = "middling", from = root });
             var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
             Assert.True(stones[0].GetProperty("wikipediaLinked").GetBoolean());
-            Assert.Equal(enabled ? 2 : 1, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge) - before);
+            Assert.Equal(enabled ? 4 : 1, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge) - before);
             if (enabled)
             {
                 Assert.Equal("wikipedia", stones[0].GetProperty("hopEvidence").GetProperty("sourceId").GetString());
+                Assert.Equal("leads to", stones[1].GetProperty("hopLabel").GetString());
                 Assert.Equal(JsonValueKind.Null, stones[1].GetProperty("hopEvidence").GetProperty("quote").ValueKind);
                 string file = await client.GetStringAsync($"/api/journeys/{id}/export");
                 Assert.Contains("A scripted passage", file);
@@ -123,6 +124,23 @@ public sealed class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_replacement_needs_a_quote_and_keeps_the_supported_Hop()
+    {
+        var app = await StartWithAdminAsync();
+        await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
+        var started = await GetJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useWikipedia = true });
+        string id = started.GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, started.GetProperty("rootId").GetString()!);
+        string loose = await AddLooseAsync(app.Client, id, "Basalt");
+        var lines = await BridgeAsync(app.Client, id, loose, new { reach = "middling" });
+        var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
+        Assert.Equal("leads to", stones[0].GetProperty("hopLabel").GetString());
+        Assert.Equal("is connected through evidence to", stones[1].GetProperty("hopLabel").GetString());
+        Assert.All(stones.EnumerateArray(), c => Assert.NotNull(c.GetProperty("hopEvidence").GetProperty("quote").GetString()));
+        Assert.Equal(4, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+    }
+
+    [Fact]
     public async Task Personal_Hop_evidence_stays_out_of_files_without_personal_text()
     {
         var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
@@ -134,6 +152,7 @@ public sealed class BridgeTests : IAsyncDisposable
         var lines = await BridgeAsync(app.Client, id, loose, new { });
         var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
         Assert.All(stones.EnumerateArray(), c => Assert.True(c.GetProperty("hopEvidence").GetProperty("personal").GetBoolean()));
+        Assert.Equal(2, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
         Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
         Assert.DoesNotContain("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?personalText=false"));
     }

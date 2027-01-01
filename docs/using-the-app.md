@@ -1067,6 +1067,12 @@ Admins can open **Menu → Settings → Bridges** to choose who can **Check Hops
 **Save changes** applies the choice to the next request, without a restart. The page shows who last saved it
 and when. Disabling checks leaves previously saved evidence in place.
 
+When a check finds no support, the AI gets one chance per Bridge try to repair just those stretches before
+the Bridge joins the map. Only Hops with public Passages are eligible. The repair prompt omits personal Passages. Each stretch keeps its endpoints and the whole Bridge
+must fit the chosen reach. Every replacement Hop needs a supporting quote from a fresh check. If any are
+missing, or time or spending limits prevent another check, the original Bridge keeps its marks.
+A missing Wikipedia link or an unavailable check alone never starts a repair.
+
 A quotation mark means a Source supplied a supporting quote. Select it to read the words and see where they
 came from. A question mark means the model examined Passages but found no supporting quote. Neither result
 settles whether the Hop is true. If the check cannot run or finishes without a usable answer, the Wikipedia
