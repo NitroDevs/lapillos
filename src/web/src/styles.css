@@ -1879,8 +1879,8 @@ span.mark.filled {
   animation: appear 120ms;
 }
 
-/* The card takes the window’s height, and what would lie under it goes. */
-.canvas[data-full] :is(.toolbar, .keys) {
+/* The card reaches the top of the window, where the keys would lie over it. */
+.canvas[data-full] .keys {
   display: none;
 }
 
@@ -3198,7 +3198,7 @@ figure.picture img {
   position: absolute;
   z-index: 6;
   right: 12px;
-  bottom: 12px;
+  bottom: 62px;
   display: grid;
   gap: 12px;
   max-width: min(560px, calc(100vw - 24px));
@@ -3315,10 +3315,8 @@ figure.picture img {
   color: var(--ink-soft);
   font-size: 13.5px;
 }
-/* The Era whose Concepts are lit up, in the place of the Bridge's bar. Always above the toolbar, which a journey with
-   dates has made longer. */
+/* The Era whose Concepts are lit up, in the place of the Bridge's bar. */
 .era-bar {
-  bottom: 72px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3362,18 +3360,6 @@ figure.picture img {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-/* Where the toolbar takes the bottom of a narrow window, the bar sits above it. */
-@media (max-width: 1000px) {
-  .bridge-bar {
-    bottom: 72px;
-  }
-}
-/* So too when a panel beside the map leaves it that little room. */
-@media (max-width: 1400px) {
-  .canvas[data-chatting] .bridge-bar {
-    bottom: 72px;
-  }
 }
 
 /* ---- Around the edges ------------------------------------------------------------------------ */
@@ -3610,16 +3596,15 @@ figure.picture img {
   justify-content: flex-end;
 }
 
+/* Along the bottom of the window. Canvas.tsx has its height too, as TOOLBAR. */
 .toolbar {
   position: absolute;
   z-index: 5;
-  bottom: 12px;
-  left: 16px;
+  inset: auto 0 0;
   display: flex;
   align-items: center;
   height: 50px;
   padding: 0 7px;
-  border-radius: 27px 24px 28px 25px;
   background: var(--basalt);
   color: #f1f3ee;
   font-size: 15px;
@@ -3658,7 +3643,7 @@ figure.picture img {
 .agent-asks {
   position: absolute;
   z-index: 5;
-  bottom: 72px;
+  bottom: 62px;
   left: 16px;
   max-width: calc(100% - 32px);
   border-radius: var(--round-m);
@@ -3725,7 +3710,10 @@ figure.picture img {
 .agent-asks button:hover {
   background: var(--quiet-hover);
 }
-/* A small screen's: a button at the toolbar's end, and the rest above it. */
+/* Where there isn't room for them all: a button at the toolbar's end, and the rest above it. */
+.map-options {
+  margin-left: auto;
+}
 .map-options svg {
   width: 20px;
   fill: none;
@@ -3750,7 +3738,7 @@ figure.picture img {
 .map-options > div {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 0;
+  right: 8px;
   display: grid;
   overflow-y: auto;
   /* A phone on its side is lower than all of them. */
@@ -3894,7 +3882,7 @@ figure.picture img {
 }
 
 .react-flow__minimap {
-  margin: 0 18px 26px 0 !important;
+  margin: 0 18px 68px 0 !important;
   border-radius: 18px 22px 16px 20px;
   overflow: hidden;
   background: #dfe3db !important;
@@ -4030,15 +4018,6 @@ figure.picture img {
   .masthead :is(button, a) {
     padding: 12px 0;
   }
-  .toolbar {
-    inset: auto 8px 10px;
-    width: fit-content;
-    max-width: calc(100% - 16px);
-    flex-wrap: wrap;
-    justify-content: center;
-    height: auto;
-    padding-block: 3px;
-  }
   .toolbar :is(button, label) {
     flex: none;
     height: 44px;
@@ -4051,9 +4030,6 @@ figure.picture img {
   &[data-reading] .toolbar button:first-child {
     flex-shrink: 1;
     min-width: 0;
-  }
-  &[data-reading] .toolbar {
-    flex-wrap: nowrap;
   }
   .keys {
     display: none;
@@ -7058,7 +7034,12 @@ i.key-line.tree-cross {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 350px;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 350px;
+}
+/* The ribbon and the list stand on it. */
+.timeline .toolbar {
+  position: static;
+  grid-column: 1 / -1;
 }
 .timeline-scroll {
   position: relative;
@@ -7419,25 +7400,12 @@ i.key-line.tree-cross {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* A phone has the toolbar along the bottom, and the list standing on it, under the ribbon. On its side there is room for
-   the list beside the ribbon. */
-[data-small] .timeline {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-[data-small] .timeline .toolbar {
-  position: static;
-  grid-column: 1 / -1;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  width: auto;
-  max-width: none;
-  border-radius: 0;
-}
 [data-small] .timeline .toolbar button:first-child {
   flex-shrink: 1;
   min-width: 0;
   margin-right: auto;
 }
+/* A phone has the list under the ribbon. On its side there is room for it beside. */
 @media (max-width: 719px) {
   .timeline:not([data-list-hidden]) {
     grid-template: minmax(0, 1fr) 44% auto / minmax(0, 1fr);

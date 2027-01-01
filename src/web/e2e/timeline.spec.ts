@@ -280,6 +280,57 @@ test("the Timeline has its toolbar beside a card of full height", async ({
   await expect(page.locator(".canvas")).toHaveAttribute("data-full", "true");
 });
 
+test("the toolbar stays along the bottom at any zoom, beside a card of full height", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/journeys/${id}`);
+  const toolbar = page.getByRole("navigation", { name: "Map", exact: true });
+  const keys = page.getByRole("complementary", { name: "Keys" });
+  const back = page.getByRole("button", { name: "Return to the text" });
+  await expect(keys).toBeVisible();
+  await card(page).getByRole("button", { name: "Full height" }).click();
+  // The card stands on the toolbar, and the keys would lie over it.
+  const bar = (await toolbar.boundingBox())!;
+  expect([bar.x, bar.width, bar.y + bar.height]).toEqual([0, 1440, 900]);
+  await expect(async () => {
+    const text = (await card(page).boundingBox())!;
+    expect(text.y + text.height).toBeLessThanOrEqual(bar.y);
+  }).toPass();
+  await expect(keys).toBeHidden();
+
+  // Over the ground, as the wheel scrolls the text.
+  const zoom = () =>
+    page
+      .locator(".canvas")
+      .evaluate((c) => Number(c.style.getPropertyValue("--zoom")));
+  await page.mouse.move(200, 620);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(zoom).toBeLessThan(0.95);
+  expect(await zoom()).toBeGreaterThan(0.75);
+  await expect(keys).toBeVisible();
+  await expect(toolbar).toBeVisible();
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
+  await expect.poll(zoom).toBeGreaterThan(1.5);
+  await expect(keys).toBeVisible();
+  await expect(toolbar).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("zoomed-in.png") });
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(keys).toBeHidden();
+  expect(await zoom()).toBe(1);
+  await page.screenshot({ path: test.info().outputPath("full.png") });
+
+  // The Timeline's is in the same place, and so is the switch between them.
+  const at = (await timelineButton(page).boundingBox())!;
+  await timelineButton(page).click();
+  const its = view(page).getByRole("navigation", { name: "Timeline" });
+  expect(await its.boundingBox()).toEqual(bar);
+  expect(await timelineButton(page).boundingBox()).toEqual(at);
+  await page.screenshot({ path: test.info().outputPath("timeline.png") });
+});
+
 test("looking at the Timeline and back leaves the map alone", async ({
   page,
 }) => {

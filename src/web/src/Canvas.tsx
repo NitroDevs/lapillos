@@ -193,14 +193,16 @@ const keepCompact = (compact: boolean) => {
     // Storage can be disabled. It then lasts until the page is left.
   }
 };
+/** How high the toolbar is, along the bottom of the window. */
+const TOOLBAR = 50;
 /** Space left above and below the card, so that the topics beside the open one stay in sight. */
 const margins = () =>
   isSmall()
-    ? { top: 48, bottom: 70 }
+    ? { top: 48, bottom: TOOLBAR + 8 }
     : full
       ? {
           top: (mapWidth() - cardWidth().w) / 2 < MASTHEAD_ROOM ? 62 : 14,
-          bottom: 14,
+          bottom: TOOLBAR + 6,
         }
       : { top: 62, bottom: 70 };
 /** At full height the card still leaves the masthead in sight, unless it is clear of it on both sides. */
@@ -522,7 +524,10 @@ function JourneyMap({
     to: "card" as "card" | "map" | "era",
     count: 0,
   });
+  /** The reader moved the map away from the open text, and the toolbar has the way back to it. */
   const [strayed, setStrayed] = useState(false);
+  /** The open card is where the camera puts it, or close to it. */
+  const [isInPlace, setIsInPlace] = useState(true);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The reader's own Chat about the open Concept, beside the map. Never on a public link. */
   const [chatting, setChatting] = useState(false);
@@ -747,6 +752,7 @@ function JourneyMap({
       void flow.setViewport(view, { duration: still ? 0 : 850, ease: glide });
     }
     setStrayed(false);
+    setIsInPlace(true);
     // Runs once per request, with the layout that request produced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraMove]);
@@ -2006,9 +2012,8 @@ function JourneyMap({
         data-small={card.small || undefined}
         data-timeline={inTimeline || undefined}
         data-narrow={card.narrow || undefined}
-        // Away from the text, the toolbar has the way back to it. The Timeline needs its own.
         data-full={
-          (fullHeight && !card.small && !strayed && !inTimeline) || undefined
+          (fullHeight && !card.small && isInPlace && !inTimeline) || undefined
         }
         style={
           {
@@ -2039,12 +2044,19 @@ function JourneyMap({
             onMoveEnd={(_, view) => {
               const s = stones.get(activeId);
               if (!s || !isOpen) return setStrayed(false);
+              const home = viewportOn(s);
+              setIsInPlace(
+                Math.abs(view.zoom - home.zoom) < 0.05 &&
+                  Math.abs(view.x - home.x) < 40 &&
+                  Math.abs(view.y - home.y) < 40,
+              );
               const [cx, cy] = [
                 s.x * view.zoom + view.x,
                 s.y * view.zoom + view.y,
               ];
               setStrayed(
                 view.zoom < 0.75 ||
+                  view.zoom > 1.25 ||
                   cx < 0 ||
                   cx > mapWidth() ||
                   cy < 0 ||
