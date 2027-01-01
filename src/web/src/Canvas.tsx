@@ -1505,6 +1505,8 @@ function JourneyMap({
       ArrowDown: [0, 1],
     }[e.key];
     if (arrow) {
+      // Leave the arrows to the scrollable list of Asks.
+      if ((e.target as HTMLElement).closest?.(".agent-asks")) return;
       // Extends a selection.
       if (e.shiftKey && inText) return;
       if (arrow[1] && cursorId === openId) {
@@ -1930,7 +1932,10 @@ function JourneyMap({
         Age
       </label>
       {agent.isOn && (
-        <label data-tip="Leave Explore to your own agent, such as Claude Code">
+        <label
+          className="agent-choice"
+          data-tip="Leave Explore to your own agent, such as Claude Code"
+        >
           <input
             type="checkbox"
             checked={withAgent}
@@ -2573,6 +2578,7 @@ function JourneyMap({
           )}
         {agent.isOn &&
           (withAgent || agent.asks.some(isOpenAsk)) &&
+          !(card.small && isOpen && !agent.error) &&
           !isReplaying &&
           !inTimeline && (
             <AskPanel
@@ -2627,9 +2633,11 @@ function JourneyMap({
           {card.small ||
           mapWidth() <= NARROW_MAP + (hasTimeline ? SWITCH_ROOM : 0) ? (
             <MapOptions
-              on={[showAge && "Age", compact && canCompact && "Compact"].filter(
-                (o) => o !== false,
-              )}
+              on={[
+                showAge && "Age",
+                compact && canCompact && "Compact",
+                withAgent && "My agent",
+              ].filter((o) => o !== false)}
               onSwitch={() => isOpen && showWholeMap()}
             >
               {options}
