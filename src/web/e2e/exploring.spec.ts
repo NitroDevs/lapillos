@@ -26,6 +26,25 @@ async function choose(page: Page, item: string) {
   await menu(page).getByText(item, { exact: true }).click();
 }
 
+test("the owner renames the Start without changing the journey link", async ({
+  page,
+}) => {
+  await startJourney(page, `Lava ${unique()}`);
+  const url = page.url();
+  const name = `Molten rock ${unique()}`;
+  await choose(page, "Rename…");
+  const dialog = page.getByRole("dialog", { name: "Rename journey" });
+  await dialog.getByLabel("Journey name").fill(name);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveTitle(`${name} · Lapillos`);
+  await expect(page).toHaveURL(url);
+  await page.reload();
+  await expect(page).toHaveTitle(`${name} · Lapillos`);
+  await expect(
+    card(page).getByText(name, { exact: true }).first(),
+  ).toBeVisible();
+});
+
 test("a goal given at the start shows on the map, and its owner changes or clears it", async ({
   page,
 }) => {

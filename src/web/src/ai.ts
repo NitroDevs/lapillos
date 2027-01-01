@@ -2217,6 +2217,13 @@ export const setGoal = async (id: string, goal: string) => {
   });
 };
 
+export const renameJourney = async (id: string, name: string) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/name`, {
+    method: "PUT",
+    json: { name },
+  });
+};
+
 /** What deleting a Concept took off the map. */
 export interface ConceptDeletion {
   /** Every Concept that went, the one asked for first. */

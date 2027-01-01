@@ -32,7 +32,7 @@ public sealed class McpServerTests : IAsyncDisposable
     private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema", "list_assets", "get_asset", "list_diagrams", "search_document", "get_timeline"];
 
     private static readonly string[] WriteTools =
-        ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility",
+        ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "rename_journey", "set_visibility",
         "add_image", "add_document", "add_map", "link_asset", "unlink_asset", "extract_diagrams", "set_timeline"];
 
     private readonly LogRecorder logs = new();
@@ -696,7 +696,9 @@ public sealed class McpServerTests : IAsyncDisposable
             section = new { text = "Something else.", model = "claude-opus", visibility = "public" },
         }))));
         Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("set_visibility", Args(new { journeyId = id, sectionId = appSection, visibility = "personal" }))));
-        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = root, name = "Magma" }))));
+        Assert.Equal((400, "cannotReviseStart"), Refusal(await mcp.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = root, name = "Magma" }))));
+        var renamed = Json(await mcp.CallToolAsync("rename_journey", Args(new { journeyId = id, name = "Magma" })));
+        Assert.Equal("Magma", renamed.GetProperty("concept").GetProperty("name").GetString());
     }
 
     [Fact]
