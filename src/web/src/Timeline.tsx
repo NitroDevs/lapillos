@@ -11,6 +11,7 @@ import {
 import {
   EditEvent,
   mayChange,
+  NOT_SHOWN,
   RemoveEvent,
   type EventEditing,
 } from "./EditEvent";
@@ -387,14 +388,12 @@ export function Timeline({
     item?.parentElement?.scrollIntoView({ block: "nearest" });
   }, [toFocus]);
   const afterRemoving = async (event: DatedEvent) => {
-    // Without an Event there is no Timeline.
-    if (events.length === 1) {
-      onMap();
-      return editing?.onChanged();
-    }
     const i = events.indexOf(event);
     const next = events[i + 1] ?? events[i - 1];
-    await editing?.onChanged();
+    // Without an Event there is no Timeline.
+    if (!next) onMap();
+    if (!(await editing?.onChanged())) throw new Error(NOT_SHOWN);
+    if (!next) return;
     onChoose(null);
     setToFocus({ id: next.id });
   };
@@ -975,6 +974,7 @@ function EventMore({
             setChanging(null);
             wasEditing.current = true;
           }}
+          onGone={onRemoved}
         />
       </div>
     );

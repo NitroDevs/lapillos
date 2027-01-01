@@ -230,7 +230,9 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
 - **What a Person corrected by hand stays.** Such an Event has `correctedBy`, and no agent. No list replaces it or
-  takes it away. Given again as it is, it changes nothing. Given with its name and another date, the call is refused.
+  takes it away. Given again as it is, it changes nothing. Given with its name and another date, the call is refused,
+  unless the agent gave that one too. Where the token can't see the corrected Event, as when the Person made it
+  personal, the one given is left out, and the answer doesn't have it.
 - **All of a call is saved, or none.** It is refused with 400 `journeyInvalid` and every problem's path.
 - **A quote** gives the date, or part of it, copied from one Passage the Concept's text cites now, at least 8 letters and at most 300 characters. Case,
   spaces and punctuation needn't match. One that isn't there, or that the token may not read, is refused: correct it, or leave
@@ -247,9 +249,10 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   next starts on, and there may be gaps between them.
 
 The app corrects one Event with `PUT /api/journeys/{id}/timeline/events/{eventId}` and `{ name, date, quote,
-visibility }`, whole, and removes it with `DELETE`. Both are 204, for the owner, or for who may edit the journey and
-had it given for them. They are refused with 400 `eventInvalid`, 403 `ownerOnly`, also where a public link would begin
-to show it, 404 `eventGone` and 409 `eventTwice`, each with a `message`, and 423 `locked`.
+visibility }`, whole, and removes it with `DELETE`. With `writtenAt` as the Event had it, a correction made since
+isn't written over: 409 `eventChanged`. Both are 204, for the owner, or for who may edit the journey and had it given
+for them. They are refused with 400 `eventInvalid`, 403 `ownerOnly`, also where a public link would begin to show it,
+404 `eventGone` and 409 `eventTwice`, each with a `message`, and 423 `locked`.
 
 ### Citing pages on the web
 

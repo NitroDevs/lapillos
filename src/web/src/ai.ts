@@ -1987,7 +1987,11 @@ const eventPath = (journeyId: string, eventId: number) =>
 export const correctEvent = async (
   journeyId: string,
   eventId: number,
-  to: Pick<DatedEventView, "name" | "date" | "quote" | "visibility">,
+  /** With `writtenAt` as the Event had it, which is refused if somebody corrected it since. */
+  to: Pick<
+    DatedEventView,
+    "name" | "date" | "quote" | "visibility" | "writtenAt"
+  >,
 ) => {
   await answer(eventPath(journeyId, eventId), { method: "PUT", json: to });
 };

@@ -43,19 +43,24 @@ export function useTimeline(journeyId: string, publicToken?: string) {
   const [timeline, setTimeline] = useState(NOTHING);
   const latest = useRef(0);
   const last = useRef("");
-  const look = useCallback((): Promise<void> => {
+  /** Answers whether it could be looked up. */
+  const look = useCallback((): Promise<boolean> => {
     const asked = ++latest.current;
     return fetchTimeline(journeyId, publicToken).then(
       (view: TimelineView) => {
-        if (asked !== latest.current) return;
+        if (asked !== latest.current) return true;
         // The same as before is not drawn again.
         const text = JSON.stringify(view);
-        if (text === last.current) return;
+        if (text === last.current) return true;
         last.current = text;
         setTimeline(readTimeline(view));
+        return true;
       },
       // The map is whole without it. It is looked for again the next time.
-      console.warn,
+      (error: unknown) => {
+        console.warn(error);
+        return false;
+      },
     );
   }, [journeyId, publicToken]);
   useEffect(() => {

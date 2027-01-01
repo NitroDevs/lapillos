@@ -19,8 +19,10 @@ public record DatedEventView(
 
 /// <summary>What a Person makes of an Event by hand, whole.</summary>
 /// <param name="Quote">Words of a Passage its Concept cites, or those it had. None, when empty.</param>
+/// <param name="WrittenAt">The Event's own, as the Person saw it, to be refused if it was corrected since. Not looked at, when left out.</param>
 public record EventRequest(
-    string? Name, string? Date, string? Quote, [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility);
+    string? Name, string? Date, string? Quote, [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
+    DateTime? WrittenAt = null);
 
 /// <summary>The Passage an Event's quote was found in: by its Section, and the number that Section's text cites it by.</summary>
 /// <param name="SourceId">The id of the Source it comes from.</param>
@@ -136,6 +138,8 @@ public static class Timelines
                 "That would show the Event on a public link, which only the journey's owner may do."),
             EventChange.Twice => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.EventTwice,
                 "Its Concept has another Event of that name and date. Remove one of them instead."),
+            EventChange.Stale => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.EventChanged,
+                "This Event was corrected since you opened it. Cancel to see it as it is now."),
             _ => SignIn.Problem(StatusCodes.Status404NotFound, JourneyAccessCodes.EventGone,
                 "This Event isn't there any more. It was removed, or dated again."),
         };

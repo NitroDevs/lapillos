@@ -44,8 +44,10 @@ export function ConfirmHere({
         <button
           type="button"
           className="button destroy small"
-          disabled={busy}
+          // Not disabled, which would lose the focus if it fails.
+          aria-disabled={busy}
           onClick={() => {
+            if (busy) return;
             setBusy(true);
             void onConfirm().finally(() => setBusy(false));
           }}

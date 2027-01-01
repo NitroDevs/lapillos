@@ -15,6 +15,8 @@ public enum EventChange
     OwnerOnly,
     /// <summary>Its Concept has another of that name and date.</summary>
     Twice,
+    /// <summary>It was corrected since they looked at it.</summary>
+    Stale,
 }
 
 public partial class JourneyWriter
@@ -35,7 +37,14 @@ public partial class JourneyWriter
         var made = JourneyImport.EventFrom(OneLine(to.Name), to.Date?.Trim(), quote, visibility, null, null, DateTime.UtcNow);
         return ChangeEventAsync(journeyId, eventId, personId, (journey, concept, old) =>
         {
-            if ((old.Name, old.Date, old.Quote, old.Visibility) == (made.Name, made.Date, made.Quote, made.Visibility))
+            if (to.WrittenAt is { } seen && seen.ToUniversalTime().Ticks != old.WrittenAt.Ticks)
+            {
+                return EventChange.Stale;
+            }
+
+            // A file may have brought one with spaces that are tidied here.
+            string? was = OneLine(old.Quote);
+            if ((old.Name, old.Date, was, old.Visibility) == (made.Name, made.Date, made.Quote, made.Visibility))
             {
                 return EventChange.Done;
             }
@@ -46,7 +55,7 @@ public partial class JourneyWriter
             }
 
             var text = new Timelines.CitedText(concept.Sections);
-            if (quote is not null && quote != old.Quote && text.Find(quote, Timelines.Reader.OfAll) is null)
+            if (quote is not null && quote != was && text.Find(quote, Timelines.Reader.OfAll) is null)
             {
                 throw new ImportException($"These words aren't in any Passage that \"{concept.Name}\" cites now. Copy them from one, or leave them out.", "$.quote");
             }
@@ -221,6 +230,7 @@ public partial class JourneyWriter
 
             var after = concept.Events.Except(before).ToList();
             var taken = seen.Except(before).ToList();
+            var byHand = concept.Events.Where(e => e.CorrectedBy is not null).ToList();
             for (int i = 0; i < given.Count; i++)
             {
                 if (Read($"{path}.events[{i}]", given[i], concept, text) is not { } made)
@@ -228,17 +238,21 @@ public partial class JourneyWriter
                     continue;
                 }
 
-                var byHand = seen.Where(e => e.CorrectedBy is not null && Concept.KeyOf(e.Name) == Concept.KeyOf(made.Name)).ToList();
                 if (byHand.Exists(made.IsSame))
                 {
                     continue;
                 }
 
-                // Given as it was before, it would be there twice, once wrong.
-                if (byHand.Count > 0)
+                // Given as it was before, it would be there twice, once wrong. Another of that name the agent gave already is its own.
+                if (!before.Exists(made.IsSame) && byHand.Find(e => Concept.KeyOf(e.Name) == Concept.KeyOf(made.Name)) is { } corrected)
                 {
-                    problems.Add(new($"{path}.events[{i}]",
-                        $"A Person corrected \"{byHand[0].Name}\" by hand, to {byHand[0].Date}. It stays so: leave it out, or give something else another name."));
+                    // One the token can't see is not told of. It may be hidden because the Person made it personal.
+                    if (seen.Contains(corrected))
+                    {
+                        problems.Add(new($"{path}.events[{i}]",
+                            $"A Person corrected \"{corrected.Name}\" by hand, to {corrected.Date}. It stays so: leave it out, or give something else another name."));
+                    }
+
                     continue;
                 }
 

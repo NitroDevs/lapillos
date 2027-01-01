@@ -727,14 +727,15 @@ test("a reader corrects an Event, and removes one", async ({ page }) => {
   await edit.click();
   await expect(when).toHaveValue("1250~");
   await expect(form.getByText("Reads as about 1250.")).toBeVisible();
-  await when.fill("in 1295");
+  await when.fill("1295-02-30");
   await expect(save).toBeDisabled();
   await when.fill("1295-06");
   await expect(form.getByText("Reads as June 1295.")).toBeVisible();
   // The server says why when it refuses, and nothing typed is lost.
   await form.getByLabel("Words that say so").fill("words that no Passage has");
-  await save.click();
+  await save.press("Enter");
   await expect(form.getByRole("alert")).toContainText("aren't in any Passage");
+  await expect(save).toBeFocused();
   await form.getByLabel("Words that say so").fill("");
   const expectAccessible = async () => {
     const { violations } = await new AxeBuilder({ page })
@@ -769,6 +770,45 @@ test("a reader corrects an Event, and removes one", async ({ page }) => {
     view(page).getByRole("heading", { name: "4 Events" }),
   ).toBeVisible();
   await expect(event(page, "A private recipe")).toBeFocused();
+});
+
+test("a correction isn't saved over a newer one, or over nothing", async ({
+  page,
+}) => {
+  const id = await makeJourney(page, CONCEPTS, ERAS);
+  await page.goto(`/journeys/${id}`);
+  await expect(card(page)).toBeVisible();
+  await timelineButton(page).click();
+  await event(page, "A ship is lost").click();
+  const edit = view(page).getByRole("button", { name: "Edit", exact: true });
+  const form = view(page).getByRole("form");
+  await edit.click();
+  await form.getByLabel("What happened").fill("A ship sinks");
+
+  // Somebody else corrects its date meanwhile.
+  const timeline = `/api/journeys/${id}/timeline`;
+  const { events } = await (await page.request.get(timeline)).json();
+  const ship = events.find((e: any) => e.name === "A ship is lost");
+  const address = `${timeline}/events/${ship.id}`;
+  const headers = { "X-Requested-With": "XMLHttpRequest" };
+  const put = await page.request.put(address, {
+    headers,
+    data: { name: ship.name, date: "1251", visibility: "public" },
+  });
+  expect(put.ok(), await put.text()).toBe(true);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toContainText("corrected since");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(event(page, "A ship is lost")).toHaveText("A ship is lost1251");
+
+  await edit.click();
+  await form.getByLabel("What happened").fill("A ship sinks");
+  expect((await page.request.delete(address, { headers })).ok()).toBe(true);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toContainText("isn't there any more");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(event(page, "A ship is lost")).toHaveCount(0);
+  await expect(event(page, "A furnace opens")).toBeFocused();
 });
 
 test("removing the only Event goes back to the map", async ({ page }) => {
