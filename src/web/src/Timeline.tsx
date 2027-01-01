@@ -40,11 +40,14 @@ import {
   type JourneyTimeline,
 } from "./timelines";
 
-/** How far time is stretched, and the year in the middle, kept while the reader is at the map. */
+/** How the reader has the Timeline, kept while they are at the map. */
 export interface TimelinePlace {
   /** Pixels a year, or null while all of it fits. */
   stretch: number | null;
+  /** The one in the middle. */
   year: number | null;
+  /** Whether the list is put away, on a small screen, to leave the ribbon all of it. */
+  isListHidden: boolean;
 }
 
 interface Props {
@@ -61,15 +64,14 @@ interface Props {
   wayBack: string | null;
   /** Goes to the map with the Concept's card open. */
   onRead: (conceptId: string) => void;
-  /** Goes to the map with the Concept pointed to, and nothing opened. */
+  /** Goes to the map with the Concept pointed to, and nothing opened: for one that opening would write. */
   onShow: (conceptId: string) => void;
   /** Goes to the map with an Era's Concepts lit up. */
   onShowEra: (era: Era) => void;
 }
 
-/** What the masthead covers above the ribbon, and the toolbar below it. */
+/** What the masthead covers above the ribbon. */
 const ABOVE = 50;
-const BELOW = 72;
 /** How much further each press stretches time. */
 const STEP = 1.6;
 /** How wide a very short Event is, close up. */
@@ -243,6 +245,8 @@ export function Timeline({
   onShowEra,
 }: Props) {
   const { events, eras } = timeline;
+  /** What the toolbar covers below the ribbon. On a small screen it stands under it, and covers nothing. */
+  const below = wayBack === null ? 72 : 16;
   const scroller = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [stretch, setStretch] = useState(place.current.stretch);
@@ -255,6 +259,18 @@ export function Timeline({
   /** Where the last choice was made: the other side follows. */
   const from = useRef<"list" | "ribbon">("list");
   const list = useRef<HTMLDivElement>(null);
+  const [isListHidden, setIsListHidden] = useState(place.current.isListHidden);
+  const toggleList = () => {
+    place.current.isListHidden = !isListHidden;
+    setIsListHidden(!isListHidden);
+  };
+  // The chosen Event may have changed on the ribbon while its row was out of sight.
+  useLayoutEffect(() => {
+    if (!isListHidden)
+      list.current
+        ?.querySelector('[data-event][aria-expanded="true"]')
+        ?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [isListHidden]);
 
   // Labels are sized by their words, which another font would get wrong.
   const [fontsReady, setFontsReady] = useState(false);
@@ -277,7 +293,7 @@ export function Timeline({
     return last - first;
   }, [events, eras]);
   const fit = size.w
-    ? longestFitting(size.w, size.h - ABOVE - BELOW) / years
+    ? longestFitting(size.w, size.h - ABOVE - below) / years
     : 0;
   const most = mostPerYear(years, fit);
   const perYear =
@@ -290,11 +306,11 @@ export function Timeline({
             eras,
             perYear,
             size.w,
-            pitchFor(size.w, size.h - ABOVE - BELOW),
+            pitchFor(size.w, size.h - ABOVE - below),
             measure,
           )
         : null,
-    [events, eras, perYear, size, fontsReady],
+    [events, eras, perYear, size, fontsReady, below],
   );
   const chosen = events.find((e) => e.id === chosenId) ?? null;
   const mark = drawing?.marks.find((m) => m.event === chosen);
@@ -305,7 +321,7 @@ export function Timeline({
     return drawing.yearAt(
       nearestTo(drawing.ribbon, {
         x: box.clientWidth / 2,
-        y: box.scrollTop + (box.clientHeight - ABOVE - BELOW) / 2,
+        y: box.scrollTop + (box.clientHeight - ABOVE - below) / 2,
       }),
     );
   };
@@ -334,7 +350,7 @@ export function Timeline({
   const isInView = (m: Mark<DatedEvent>) => {
     const box = scroller.current!;
     const y = spotAt(drawing!.ribbon, m.middle).y + ABOVE - box.scrollTop;
-    return y > ABOVE + 30 && y < box.clientHeight - BELOW - 30;
+    return y > ABOVE + 30 && y < box.clientHeight - below - 30;
   };
   const stretchTo = (next: number, year?: number) => {
     const held = mark && isInView(mark) ? drawing!.yearAt(mark.middle) : null;
@@ -346,10 +362,10 @@ export function Timeline({
     const box = scroller.current;
     if (!box || !drawing || wanted.current === null) return;
     const spot = spotAt(drawing.ribbon, drawing.placeOf(wanted.current));
-    box.scrollTop = spot.y - (box.clientHeight - ABOVE - BELOW) / 2;
+    box.scrollTop = spot.y - (box.clientHeight - ABOVE - below) / 2;
     wanted.current = null;
     place.current.year = middleNow.current();
-  }, [drawing, place]);
+  }, [drawing, place, below]);
 
   // Choosing on one side brings it into view on the other.
   useEffect(() => {
@@ -373,7 +389,7 @@ export function Timeline({
       box.scrollTo({
         top:
           spotAt(drawing.ribbon, at.middle).y -
-          (box.clientHeight - ABOVE - BELOW) / 2,
+          (box.clientHeight - ABOVE - below) / 2,
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     // Only for a new choice: stretching time keeps its own place.
@@ -412,7 +428,11 @@ export function Timeline({
       : 0;
 
   return (
-    <section className="timeline" aria-label="Timeline">
+    <section
+      className="timeline"
+      aria-label="Timeline"
+      data-list-hidden={isListHidden || undefined}
+    >
       <div
         ref={scroller}
         className="timeline-scroll"
@@ -433,7 +453,7 @@ export function Timeline({
             aria-hidden="true"
             style={{
               width: drawing.ribbon.width,
-              height: drawing.ribbon.height + BELOW,
+              height: drawing.ribbon.height + below,
               marginTop: ABOVE,
             }}
           >
@@ -448,7 +468,7 @@ export function Timeline({
         )}
       </div>
 
-      <div className="timeline-side">
+      <div className="timeline-side" id="timeline-list">
         <div className="timeline-list" ref={list}>
           {dates}
           <EventList
@@ -506,6 +526,19 @@ export function Timeline({
           data-tip="Stretch time, to see it closer"
         >
           +
+        </button>
+        {/* Only where the screen is small: elsewhere the list leaves the ribbon room enough. */}
+        <button
+          className="list-toggle"
+          onClick={toggleList}
+          aria-expanded={!isListHidden}
+          aria-controls="timeline-list"
+          aria-label="List of Events"
+          data-tip={isListHidden ? "Show the list" : "Hide the list"}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01M6 4h7.5M6 8h7.5M6 12h7.5" />
+          </svg>
         </button>
       </nav>
     </section>
@@ -1002,14 +1035,15 @@ function EventMore({
       </p>
       <div hidden={!!now}>
         {/* An unexplored one would be written by opening it, which nobody asked for here. */}
-        {concept.status !== "Unexplored" && (
+        {concept.status === "Unexplored" ? (
+          <button className="button small" onClick={() => onShow(concept.id)}>
+            Show on the map
+          </button>
+        ) : (
           <button className="button small" onClick={() => onRead(concept.id)}>
-            Read
+            Read on the map
           </button>
         )}
-        <button className="button small" onClick={() => onShow(concept.id)}>
-          Show on the map
-        </button>
         {onCloseUp && (
           <button className="button small" onClick={onCloseUp}>
             Close up

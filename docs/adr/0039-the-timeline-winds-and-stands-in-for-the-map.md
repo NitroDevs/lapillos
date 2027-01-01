@@ -13,7 +13,9 @@ A journey's Dated Events need a view of their own, for as few as one and as many
 - **It stands in for the map, which stays loaded underneath**, so its place, zoom and hidden branches are kept. Only one
   of the two can be reached by the keyboard or a screen reader.
 - **Choosing an Event opens no Concept**, as opening an unexplored one asks the model to write. On the way back,
-  the map points to the Concept of the last one chosen, and unfolds only its branch. **Read** opens it.
+  the map points to the Concept of the last one chosen, and unfolds only its branch. **Read on the map** opens it. At
+  first **Show on the map** stood beside it and only pointed, which was taken for the way to read it, so now only an
+  unexplored Concept has that one.
 - **The list beside the ribbon is the whole of it**: every Event, by Era. The ribbon is hidden from screen readers, as it
   has nothing that the list doesn't.
 - **Which Events have labels never depends on which is chosen**, so choosing moves nothing. The longest come first.
