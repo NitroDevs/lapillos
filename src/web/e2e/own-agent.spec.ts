@@ -358,19 +358,23 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   expect(kind).toBe("dates");
   await tool("report_ask", { askId, done: 1, of: 2 });
   await expect(panel).toContainText("Calendar is finding dates… 1 of 2");
-  await tool("set_timeline", {
-    journeyId,
-    askId,
-    model: "test",
-    concepts: [
-      {
-        conceptId,
-        events: [{ name: "First meeting", date: "1619", visibility: "public" }],
-      },
-    ],
-  });
+  const first = { name: "First meeting", date: "1619", visibility: "public" };
+  const date = (events: (typeof first)[]) =>
+    tool("set_timeline", {
+      journeyId,
+      askId,
+      model: "test",
+      concepts: [{ conceptId, events }],
+    });
+  await date([first]);
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   await expect(page.locator(".timeline-list")).toContainText("First meeting");
+  // Let the opening refresh finish. No new progress report or view switch triggers the next one.
+  await page.waitForResponse(`**/journeys/${journeyId}/timeline`, {
+    timeout: 5000,
+  });
+  await date([first, { ...first, name: "Second meeting", date: "1620" }]);
+  await expect(page.locator(".timeline-list")).toContainText("Second meeting");
   await page.locator(".find-dates").getByText("Cancel").click();
   await expect(page.locator(".find-dates")).toContainText("Cancelled.");
   await expect(page.locator(".timeline-list")).toContainText("First meeting");
@@ -383,5 +387,7 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   await expect(status).toContainText(note);
   await expect(status.getByRole("link")).toHaveCount(0);
   await expect(find).toBeEnabled();
+  // With My agent unchecked the finished Ask still has a live presence indicator.
+  await page.waitForResponse("**/api/me/asks", { timeout: 13000 });
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });

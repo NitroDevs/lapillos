@@ -178,7 +178,13 @@ export function useAgentAsks(
   useEffect(() => {
     if (isOn) void look().catch(console.warn);
   }, [isOn, chosen, look]);
-  const follows = isOn && (chosen || isAsked);
+  // The panel still shows live agent availability alongside a finished date Ask or an error.
+  const follows =
+    isOn &&
+    (chosen ||
+      isAsked ||
+      asks.some((a) => a.kind === "dates") ||
+      error !== null);
   useEffect(() => {
     if (!follows) return;
     const again = () => {
@@ -248,6 +254,7 @@ export function useAgentAsks(
 
   return {
     isOn,
+    follows,
     withAgent,
     /** False while it isn't known yet whether Explore goes to the agent. */
     isKnown: !canAsk || !chosen || offered !== null,

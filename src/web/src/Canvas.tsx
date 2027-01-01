@@ -2622,11 +2622,7 @@ function JourneyMap({
               }}
             />
           )}
-        {agent.isOn &&
-          (withAgent ||
-            agent.asks.some(isOpenAsk) ||
-            latestDates ||
-            agent.error) &&
+        {agent.follows &&
           !(card.small && isOpen && !agent.error) &&
           !isReplaying &&
           !inTimeline && (
