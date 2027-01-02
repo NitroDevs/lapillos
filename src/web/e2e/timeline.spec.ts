@@ -274,7 +274,7 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
   );
   await expect(timelineButton(page)).toBeFocused();
 
-  // One chosen on the card wins over where the Timeline was left, and over where the map points.
+  // One chosen on the card wins over where the Timeline was left.
   await page.keyboard.press("t");
   await expect(text(page)).toBeFocused();
   await cardEvent(page, "Glass is found").focus();
@@ -1167,6 +1167,16 @@ test.describe("by touch", () => {
     await page.getByRole("button", { name: "Back to the text" }).tap();
     await expect(text(page)).toBeFocused();
     await expect(long).toBeInViewport();
+
+    // A list put away comes back with the Event chosen.
+    await long.tap();
+    const toggle = view(page).getByRole("button", { name: "List of Events" });
+    await toggle.tap();
+    await expect(event(page, "A long argument")).toBeHidden();
+    await page.getByRole("button", { name: "Back to the text" }).tap();
+    await cardEvent(page, "Glass is found").tap();
+    await expect(event(page, "Glass is found")).toBeFocused();
+    await expect(event(page, "Glass is found")).toBeInViewport();
   });
 });
 

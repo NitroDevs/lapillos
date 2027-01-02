@@ -1340,6 +1340,8 @@ function JourneyMap({
     timelinePlace.current.focusOn = event?.id ?? null;
     if (event) {
       timelinePlace.current.year = null;
+      // What was asked for is in the list, so it comes back if it was put away.
+      timelinePlace.current.isListHidden = false;
       setEventId(event.id);
       // The way back leads to its card, wherever the reader had pointed to beside it.
       setCursor(event.conceptId);
