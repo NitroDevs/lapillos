@@ -57,7 +57,6 @@ public sealed partial class PublicLinkTests : IAsyncDisposable
         string link = on.GetProperty("link").GetString()!;
         Assert.StartsWith("http://127.0.0.1/p/", link);
         Assert.Equal(43, Token(link).Length);
-        Assert.False(on.GetProperty("personalText").GetBoolean());
         Assert.Equal(link, (await PutJsonAsync(app.Client, $"/api/journeys/{id}/public")).GetProperty("link").GetString());
         Assert.Equal(link, (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("publicLink").GetProperty("link").GetString());
 
@@ -192,7 +191,7 @@ public sealed partial class PublicLinkTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Passages_from_the_owners_own_Sources_show_their_titles_but_not_their_text()
+    public async Task Passages_from_the_owners_own_Sources_show_their_text_too()
     {
         var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
         var started = await GetJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useWikipedia = false, useZotero = true });
@@ -200,18 +199,15 @@ public sealed partial class PublicLinkTests : IAsyncDisposable
         await ExploreAsync(app.Client, id, root);
 
         var on = await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
-        Assert.True(on.GetProperty("personalText").GetBoolean());
         var shown = Assert.Single((await GetJsonAsync(Anyone(app), $"/api/public/{Token(on.GetProperty("link").GetString()!)}/concepts/{root}/sections"))
             .EnumerateArray().SelectMany(s => s.GetProperty("passages").EnumerateArray()));
-        Assert.Equal(("Zotero", "Scripted, 2026", ""), (shown.GetProperty("source").GetString(), shown.GetProperty("reference").GetString(),
-            shown.GetProperty("text").GetString()));
-        Assert.True(shown.GetProperty("textKeptBack").GetBoolean());
+        Assert.Equal(("Zotero", "Scripted, 2026", false), (shown.GetProperty("source").GetString(), shown.GetProperty("reference").GetString(),
+            shown.GetProperty("textKeptBack").GetBoolean()));
 
-        // The owner still reads their own text.
         var own = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections")).EnumerateArray()
             .SelectMany(s => s.GetProperty("passages").EnumerateArray()));
         Assert.NotEmpty(own.GetProperty("text").GetString()!);
-        Assert.False(own.GetProperty("textKeptBack").GetBoolean());
+        Assert.Equal(own.GetProperty("text").GetString(), shown.GetProperty("text").GetString());
     }
 
     [Fact]
@@ -223,7 +219,6 @@ public sealed partial class PublicLinkTests : IAsyncDisposable
         await ExploreAsync(app.Client, id, root);
 
         var on = await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
-        Assert.False(on.GetProperty("personalText").GetBoolean());
         var passages = (await GetJsonAsync(Anyone(app), $"/api/public/{Token(on.GetProperty("link").GetString()!)}/concepts/{root}/sections"))
             .EnumerateArray().SelectMany(s => s.GetProperty("passages").EnumerateArray()).ToList();
 

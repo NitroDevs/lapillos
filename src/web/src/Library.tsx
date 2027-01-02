@@ -84,11 +84,12 @@ export function Library({
   const [importing, setImporting] = useState(false);
 
   const [importError, setImportError] = useState<string | null>(null);
-  /** A journey imported without some of its files, and their titles, to say so before it is opened. */
+  /** A journey imported without some of its files, or with parts once marked personal, to say so before it is opened. */
   const [leftOut, setLeftOut] = useState<{
     id: string;
     name: string;
     files: string[];
+    personal: number;
   } | null>(null);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
@@ -96,10 +97,16 @@ export function Library({
     setImportError(null);
     setLeftOut(null);
     try {
-      const { id, rootId, concepts, assetsLeftOut } = await importJourney(file);
+      const { id, rootId, concepts, assetsLeftOut, partsOncePersonal } =
+        await importJourney(file);
       const name = concepts.find((c) => c.id === rootId)?.name ?? "it";
-      if (assetsLeftOut?.length) {
-        setLeftOut({ id, name, files: assetsLeftOut });
+      if (assetsLeftOut?.length || partsOncePersonal) {
+        setLeftOut({
+          id,
+          name,
+          files: assetsLeftOut ?? [],
+          personal: partsOncePersonal ?? 0,
+        });
         setImported((n) => n + 1);
       } else onOpen(id);
     } catch (error) {
@@ -294,9 +301,12 @@ export function Library({
         {problem && <p role="alert">{problem}</p>}
         {leftOut && (
           <p className="left-out" role="status">
-            Imported “{leftOut.name}” without{" "}
-            {filesNamed(leftOut.files, leftOut.files.length)}, already missing
-            where it was exported.{" "}
+            Imported “{leftOut.name}”
+            {leftOut.files.length > 0 &&
+              ` without ${filesNamed(leftOut.files, leftOut.files.length)}, already missing where it was exported`}
+            .{" "}
+            {leftOut.personal > 0 &&
+              `${leftOut.personal === 1 ? "1 part was" : `${leftOut.personal} parts were`} marked personal where it was exported. Everyone you share it with sees all of it. `}
             <button className="link" onClick={() => onOpen(leftOut.id)}>
               Open the journey
             </button>

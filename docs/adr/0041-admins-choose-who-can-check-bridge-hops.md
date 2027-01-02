@@ -1,5 +1,8 @@
 # 0041. Admins choose who can check Bridge Hops against Sources
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 A Wikipedia link can have little to do with the label on a Hop (ADR 0040). To judge the relationship itself,
 ask the model for one supporting quote from Passages about the Hop. The person running Lapillos needs to try
 the additional expense and delay on their own Bridges before offering it to readers.

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Lapillos;
@@ -11,11 +12,6 @@ namespace Lapillos;
 /// <param name="Source">The id of its Source, such as <c>git</c> for code or <c>wikipedia</c>. Required without a ref.</param>
 /// <param name="Title">Required without a ref.</param>
 /// <param name="Text">Required without a ref.</param>
-/// <param name="Visibility">
-/// <c>public</c> or <c>personal</c>, which keeps its text off a public link. Required without a ref: an agent says which,
-/// rather than leak or hide by surprise. With one, what the search gave unless it says. A Passage of a personal Source is
-/// kept back whatever it says.
-/// </param>
 /// <param name="ItemKey">
 /// What its Source knows the item by. For code, <c>owner/repo@commit:path</c>, as an export has it. For a page on the public
 /// web, whose Source is <c>pages</c>, its https address.
@@ -23,28 +19,34 @@ namespace Lapillos;
 /// <param name="Locator">Which part or version was read. For code, the lines, such as <c>L10-L24</c>.</param>
 /// <param name="RetrievedAt">When it was read. Now, when left out.</param>
 /// <param name="Ref">
-/// A Passage <c>search_sources</c> gave this token within the hour, cited by its ref with only a number and, if wanted, a
-/// visibility. Nothing else may be given with it.
+/// A Passage <c>search_sources</c> gave this token within the hour, cited by its ref with only a number. Nothing else may be
+/// given with it.
 /// </param>
 /// <param name="Paraphrased">
 /// True when <paramref name="Text"/> is the agent's own words for what the item says. False for an excerpt, word for word.
 /// </param>
 public record AgentPassagePart(
     int Number, string? Source = null, string? Title = null, string? Text = null,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
     string? Heading = null, string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
     Presentation Presentation = Presentation.Prose, DateTime? RetrievedAt = null, string? Ref = null,
-    bool Paraphrased = false);
+    bool Paraphrased = false)
+{
+    /// <summary>Members it doesn't have, such as the visibility it once had (<see cref="FormerMarks"/>).</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
+}
 
 /// <summary>A Section an agent writes, or writes again, through the MCP server.</summary>
 /// <param name="Text">Markdown, citing its Passages as [1], with no links, images or raw HTML. At most 20,000 characters.</param>
 /// <param name="Model">The model the agent says it is, as its client reports it.</param>
-/// <param name="Visibility"><c>public</c> or <c>personal</c>, which keeps it off a public link with its Passages. Required.</param>
 /// <param name="Provider">The provider of that model, when the agent knows it.</param>
 public record AgentSectionPart(
-    string Text, string Model,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
-    IReadOnlyList<AgentPassagePart>? Passages = null, string? Provider = null);
+    string Text, string Model, IReadOnlyList<AgentPassagePart>? Passages = null, string? Provider = null)
+{
+    /// <summary>Members it doesn't have, such as the visibility it once had (<see cref="FormerMarks"/>).</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
+}
 
 public static partial class JourneyImport
 {
@@ -61,9 +63,9 @@ public static partial class JourneyImport
     {
         var problems = new List<ProblemAt>();
         string about = $"A Section of \"{conceptName}\"";
-        if (part.Visibility is null)
+        if (FormerMarks.Refusal(part.Others) is { } refusal)
         {
-            problems.Add(new("$.visibility", $"{about} says nothing of its visibility. Give public or personal."));
+            problems.Add(new($"$.{FormerMarks.Member}", refusal));
         }
 
         if (part.Text is { Length: > MaxAgentText })
@@ -80,9 +82,9 @@ public static partial class JourneyImport
                 continue;
             }
 
-            if (passages[i].Visibility is null)
+            if (FormerMarks.Refusal(passages[i].Others) is { } refused)
             {
-                problems.Add(new($"$.passages[{i}].visibility", $"A Passage {about} cites says nothing of its visibility. Give public or personal."));
+                problems.Add(new($"$.passages[{i}].{FormerMarks.Member}", refused));
             }
 
             foreach (var (name, value) in new[] { ("source", passages[i].Source), ("title", passages[i].Title), ("text", passages[i].Text) })
@@ -100,8 +102,8 @@ public static partial class JourneyImport
             0, part.Text ?? "", part.Model ?? "", now, SourceUse.Off, null, [],
             [.. passages.Select(p => new JourneyExport.PassagePart(
                 p.Number, p.Source ?? "", p.Title ?? "", p.Heading, p.Text ?? "", p.RetrievedAt ?? now, p.Locator, KeyOf(p), p.Byline,
-                p.Handle, p.Presentation, Visibility: p.Visibility ?? Visibility.Personal, Paraphrased: p.Paraphrased))],
-            null, SourceUse.Off, part.Provider, sources, Visibility: part.Visibility ?? Visibility.Personal);
+                p.Handle, p.Presentation, Paraphrased: p.Paraphrased))],
+            null, SourceUse.Off, part.Provider, sources);
         Section? section = null;
         if (problems.Count == 0)
         {
@@ -162,6 +164,32 @@ public static partial class JourneyImport
             top[key] = value;
         }
 
+        WithoutMarks(top);
         return top;
+
+        // What only a file before version 48 has isn't offered to whoever writes a new one.
+        static void WithoutMarks(System.Text.Json.Nodes.JsonNode? node)
+        {
+            if (node is System.Text.Json.Nodes.JsonArray items)
+            {
+                foreach (var item in items)
+                {
+                    WithoutMarks(item);
+                }
+            }
+            else if (node is System.Text.Json.Nodes.JsonObject part)
+            {
+                if (part["properties"] is System.Text.Json.Nodes.JsonObject properties)
+                {
+                    properties.Remove(FormerMarks.Member);
+                    properties.Remove("personal");
+                }
+
+                foreach (var (_, value) in part)
+                {
+                    WithoutMarks(value);
+                }
+            }
+        }
     }
 }

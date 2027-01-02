@@ -3,7 +3,7 @@ name: The Timeline
 parent: The map
 why: See a journey by when it all happened
 summary: Dated events on a winding ribbon of time, each leading back to its topic on the map.
-written: 2026-12-30
+written: 2027-01-01
 model: claude-opus-5-6
 also: Eras, Dated events
 picture: timeline.webp | The Timeline of a journey about Magna Carta
@@ -21,4 +21,4 @@ The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, sh
 
 **An era on the map.** **Show on the map**, under an era's name, rings the topics with something happening in that era and dims the rest. Step from one era to the next to watch the story move across the map.
 
-Someone who opens a public link sees the Timeline too, without the events marked personal.
+Someone who opens a public link sees the Timeline too.

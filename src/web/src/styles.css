@@ -5785,44 +5785,6 @@ figure.picture img {
   align-items: center;
   gap: 5px;
 }
-.personal-mark {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: var(--round-mark);
-  background: var(--quiet);
-  color: var(--ink);
-}
-
-.note-visibility {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid rgb(241 243 238 / 0.18);
-  font-size: 13.5px;
-}
-/* The note is dark: its own light colours, as its links have. */
-.note .note-visibility small {
-  color: #c9d0ca;
-  font-size: 13.5px;
-}
-.note .note-visibility button {
-  color: #bcd3f2;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.note .note-visibility p {
-  flex-basis: 100%;
-  margin: 0;
-  color: #f4c7b8;
-  font-weight: 600;
-}
-
 /* Starting a journey from a topic, from its card. Shaped like the goal dialog. */
 .topic-journey {
   width: min(520px, 92vw);
@@ -6591,6 +6553,11 @@ i.key-line.tree-cross {
   float: right;
   margin-bottom: var(--space-2);
   font: 400 var(--text-s) / 1.4 var(--sans);
+}
+.save-diagram small {
+  display: block;
+  max-width: 16rem;
+  color: var(--ink-soft);
 }
 .save-diagram.saved {
   clear: right;

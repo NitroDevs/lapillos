@@ -1,5 +1,8 @@
 # Read a journey's PDF when a reader asks a question of it
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Accepted, 25 December 2026, for [issue 60](https://github.com/NitroDevs/lapillos/issues/60). See
 [ADR 0003](0003-fetch-sources-before-writing.md), [ADR 0024](0024-diagrams-and-journey-assets.md) and
 [Citing a PDF](../using-the-app.md#citing-a-pdf).

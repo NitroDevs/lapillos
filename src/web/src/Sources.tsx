@@ -1,12 +1,6 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { StoneActionsContext } from "./actions";
-import type { PassageView, Visibility } from "./ai";
+import type { PassageView } from "./ai";
 import {
   closestPart,
   isFromPdf,
@@ -33,14 +27,9 @@ export interface Noted {
   button: HTMLElement;
 }
 
-/** In place of the text of a Passage from the owner's own Sources, which a public link leaves out. */
+/** In place of the text of a Passage that came without it, as files of earlier releases left some out. */
 const KEPT_BACK =
-  "Its text is kept back, as it comes from the owner's own library.";
-
-const keptBack = (passage: PassageView) =>
-  isFromPdf(passage)
-    ? "Its text is kept back, as it comes from a PDF kept with this journey."
-    : KEPT_BACK;
+  "Its words aren’t here: the file this journey came from left them out.";
 
 const CloseIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -95,8 +84,6 @@ interface NoteProps {
   passage: PassageView;
   onClose: () => void;
   onReadWhole: (number: number) => void;
-  /** Marks the Passage personal or public, for the journey's owner. Answers what went wrong, or null. */
-  onVisibility?: (visibility: Visibility) => Promise<string | null>;
 }
 
 /** A short look at what a sentence rests on, right below it, so that the sentence stays in view. */
@@ -107,17 +94,11 @@ export function CitationNote({
   passage,
   onClose,
   onReadWhole,
-  onVisibility,
 }: NoteProps) {
-  const { journeyId } = useContext(StoneActionsContext);
+  const { journeyId, publicToken } = useContext(StoneActionsContext);
   const note = useRef<HTMLElement>(null);
-  const [marking, setMarking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const personal = passage.visibility === "personal";
-  // A Passage from the owner's own library is personal whatever it is marked.
-  const ownLibrary = isFromZotero(passage);
   const excerpt = closestPart(passage.text, noted.citing);
-  const link = linkOf(passage, journeyId);
+  const link = linkOf(passage, journeyId, publicToken);
 
   useLayoutEffect(() => {
     const body = note.current!.closest<HTMLElement>(".text")!;
@@ -166,7 +147,7 @@ export function CitationNote({
           : `${passage.reference ? `, ${passage.reference}` : ""}, ${partOf(passage)}`}
       </div>
       {passage.textKeptBack ? (
-        <p className="kept-back">{keptBack(passage)}</p>
+        <p className="kept-back">{KEPT_BACK}</p>
       ) : isRecord(passage) ? (
         <RecordBody text={passage.text} />
       ) : passage.paraphrased ? (
@@ -197,44 +178,6 @@ export function CitationNote({
           </a>
         )}
       </div>
-      {onVisibility && (
-        <div className="note-visibility">
-          {ownLibrary ? (
-            <small>
-              From your own library: a public link shows its title, not its
-              text.
-            </small>
-          ) : isFromPdf(passage) ? (
-            <small>
-              From a PDF: a public link shows neither its title nor its words.
-            </small>
-          ) : (
-            <>
-              <small>
-                {personal
-                  ? "Personal: a public link shows its title, not its text."
-                  : "A public link shows its text."}
-              </small>
-              <button
-                disabled={marking}
-                onClick={() => {
-                  setMarking(true);
-                  setProblem(null);
-                  void onVisibility(personal ? "public" : "personal").then(
-                    (said) => {
-                      setMarking(false);
-                      setProblem(said);
-                    },
-                  );
-                }}
-              >
-                {personal ? "Make public" : "Make personal"}
-              </button>
-            </>
-          )}
-          {problem && <p role="alert">{problem}</p>}
-        </div>
-      )}
       <button className="close" onClick={onClose} aria-label="Close the note">
         <CloseIcon />
       </button>
@@ -251,7 +194,7 @@ export function SourceList({
   /** Goes back to the first sentence that cites a Passage. */
   onShowInText: (number: number) => void;
 }) {
-  const { journeyId } = useContext(StoneActionsContext);
+  const { journeyId, publicToken } = useContext(StoneActionsContext);
   const licence = articles.find((a) => a.source === "Wikipedia")?.passages[0]
     .passage.licence;
   const fromZotero = articles.some((a) => a.source === "Zotero");
@@ -323,14 +266,14 @@ export function SourceList({
                   {partOf(passage)}{" "}
                   <span>
                     {passage.textKeptBack
-                      ? keptBack(passage)
+                      ? KEPT_BACK
                       : isRecord(passage)
                         ? passage.text.replaceAll("\n", " · ")
                         : passage.text}
                   </span>
                 </summary>
                 {passage.textKeptBack ? (
-                  <p className="kept-back">{keptBack(passage)}</p>
+                  <p className="kept-back">{KEPT_BACK}</p>
                 ) : isRecord(passage) ? (
                   <RecordBody text={passage.text} />
                 ) : (
@@ -354,15 +297,16 @@ export function SourceList({
                       Open the article as it was read
                     </a>
                   )}
-                  {isFromPdf(passage) && linkOf(passage, journeyId) && (
-                    <a
-                      href={linkOf(passage, journeyId)!}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {openLabel("documents")}
-                    </a>
-                  )}
+                  {isFromPdf(passage) &&
+                    linkOf(passage, journeyId, publicToken) && (
+                      <a
+                        href={linkOf(passage, journeyId, publicToken)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {openLabel("documents")}
+                      </a>
+                    )}
                   {isRecord(passage) && safeLink(passage.articleUrl) && (
                     <a
                       href={safeLink(passage.articleUrl)!}
@@ -380,17 +324,16 @@ export function SourceList({
       </ul>
       <small>
         {licence && `Text from Wikipedia, ${licence}. `}
-        {fromZotero && "Quoted from your Zotero library for your own reading. "}
+        {fromZotero && "Quoted from a Zotero library. "}
         {from("kentico-docs") &&
           "Text from Kentico's documentation for Xperience by Kentico. "}
         {from("git", true) &&
           "Code and documentation from public GitHub repositories. "}
-        {/* A folder on the server's disk has no page on the web, and its text is the reader's own. */}
-        {from("git", false) &&
-          "Quoted from folders on this computer for your own reading. "}
+        {/* A folder on the server's disk has no page on the web. */}
+        {from("git", false) && "Quoted from folders on this server. "}
         {from("websites") && "Quoted from websites this server trusts. "}
         {from("mcp") && "Quoted from MCP servers this server trusts. "}
-        {from("plex") && "Quoted from your Plex library for your own reading. "}
+        {from("plex") && "Quoted from a Plex library. "}
         {from("documents") && "Quoted from PDFs kept with this journey. "}
         {from("films-tv") &&
           "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0). "}

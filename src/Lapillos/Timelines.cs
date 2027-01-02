@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.EntityFrameworkCore;
@@ -14,15 +15,18 @@ public record TimelineView(IReadOnlyList<DatedEventView> Events, IReadOnlyList<E
 /// <param name="CorrectedBy">The Person who corrected it by hand, if one did. No agent changes it then.</param>
 public record DatedEventView(
     int Id, string ConceptId, string Name, string Date, string? Quote, EventCitationView? Citation,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
     AgentWriter? Agent, string? Model, DateTime WrittenAt, EventCorrector? CorrectedBy = null);
 
 /// <summary>What a Person makes of an Event by hand, whole.</summary>
 /// <param name="Quote">Words of a Passage its Concept cites, or those it had. None, when empty.</param>
 /// <param name="WrittenAt">The Event's own, as the Person saw it, to be refused if it was corrected since. Not looked at, when left out.</param>
 public record EventRequest(
-    string? Name, string? Date, string? Quote, [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
-    DateTime? WrittenAt = null);
+    string? Name, string? Date, string? Quote, DateTime? WrittenAt = null)
+{
+    /// <summary>What else was sent, such as the mark a page of an earlier release still gives (<see cref="FormerMarks"/>).</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
+}
 
 /// <summary>The Passage an Event's quote was found in: by its Section, and the number that Section's text cites it by.</summary>
 /// <param name="SourceId">The id of the Source it comes from.</param>
@@ -34,25 +38,8 @@ public record EraView(int Id, string Name, string Date, string? ConceptId, Agent
 /// <summary>Reads a journey's <see cref="DatedEvent"/>s and <see cref="Era"/>s, each as whoever asks may see it (ADR 0037).</summary>
 public static class Timelines
 {
-    /// <summary>An Event that may be shown, with where its quote was found, if anywhere.</summary>
+    /// <summary>An Event, with where its quote was found, if anywhere.</summary>
     internal readonly record struct ShownEvent(DatedEvent Event, Section? Section = null, Passage? Passage = null);
-
-    /// <summary>Whoever asks what a journey dates, by what they may read of it.</summary>
-    /// <param name="Personal">Whether they may read personal text.</param>
-    /// <param name="MayRead">Of the Passages kept back as personal, which they may read. All, when null.</param>
-    /// <param name="MayReadUncited">Of the Events whose quote nothing cites, which they may read. All, when null.</param>
-    internal readonly record struct Reader(bool Personal, Func<Passage, bool>? MayRead = null, Func<DatedEvent, bool>? MayReadUncited = null)
-    {
-        public static Reader OfAll { get; } = new(true);
-        public static Reader OfPublic { get; } = new(false);
-
-        /// <summary>
-        /// An agent, for one Person. The words of a quote no longer cited could be from a Source that Person may not use, so
-        /// they are only for the journey's owner and whomever the Event was given for.
-        /// </summary>
-        public static Reader Agent(bool personal, Func<Passage, bool> mayRead, Guid personId, KnowledgeJourney journey) =>
-            new(personal, mayRead, e => journey.OwnerId == personId || e.AgentReaderId == personId);
-    }
 
     /// <summary>What a Concept's text cites now, to look quotes up in. Each Passage is made ready once, however many quotes there are.</summary>
     internal sealed class CitedText(IEnumerable<Section> sections)
@@ -61,15 +48,13 @@ public static class Timelines
             [.. sections.OrderBy(s => s.Position).SelectMany(s => s.Passages.OrderBy(p => p.Number)
                 .Select(p => (s, p, new Lazy<string>(() => CitationCheck.Words(p.Text)))))];
 
-        /// <summary>The first Passage that has the quote in it and may be read, if there is one.</summary>
-        public (Section Section, Passage Passage)? Find(string quote, Reader reader)
+        /// <summary>The first Passage that has the quote in it, if there is one.</summary>
+        public (Section Section, Passage Passage)? Find(string quote)
         {
             string words = CitationCheck.Words(quote);
             foreach (var (section, passage, all) in cited)
             {
-                bool open = section.Visibility == Visibility.Public && !passage.KeptBack();
-                if ((open || (reader.Personal && (!passage.KeptBack() || reader.MayRead?.Invoke(passage) != false)))
-                    && CitationCheck.AreIn(words, all.Value))
+                if (CitationCheck.AreIn(words, all.Value))
                 {
                     return (section, passage);
                 }
@@ -84,8 +69,7 @@ public static class Timelines
         app.MapGet("/api/journeys/{id:guid}/timeline", async (Guid id, HttpContext http, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-cache";
-            // In the app whoever may read a journey reads all its text, personal too.
-            return await FindAsync(db, db.Journeys.ReadableBy(me.Id).Where(j => j.Id == id), _ => Reader.OfAll, ct) is { } timeline
+            return await FindAsync(db, db.Journeys.ReadableBy(me.Id).Where(j => j.Id == id), ct) is { } timeline
                 ? PublicLinks.Tagged(http, timeline)
                 : Results.NotFound();
         }).RequireJourney(JourneyAccess.Read);
@@ -94,6 +78,12 @@ public static class Timelines
         app.MapPut("/api/journeys/{id:guid}/timeline/events/{eventId:int}", async (
             Guid id, int eventId, EventRequest request, JourneyWriter writer, CurrentPerson me) =>
         {
+            if (FormerMarks.Refusal(request.Others) is not null)
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.EventInvalid,
+                    "An Event can't be personal any more: it shows wherever its journey does. Reload the page, then correct it again.");
+            }
+
             try
             {
                 return Changed(await writer.CorrectEventAsync(id, eventId, me.Id, new(me.Id, me.ReaderName), request));
@@ -120,8 +110,6 @@ public static class Timelines
             EventChange.Done => Results.NoContent(),
             EventChange.NotTheirs => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
                 "Only the journey's owner may change an Event that came from someone else."),
-            EventChange.OwnerOnly => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
-                "That would show the Event on a public link, which only the journey's owner may do."),
             EventChange.Twice => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.EventTwice,
                 "Its Concept has another Event of that name and date. Remove one of them instead."),
             EventChange.Stale => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.EventChanged,
@@ -133,12 +121,11 @@ public static class Timelines
 
     /// <summary>The journey's Timeline, or nothing when there is no such journey.</summary>
     /// <param name="one">Finds the journey, or none.</param>
-    /// <param name="reader">Whoever asks, of that journey.</param>
     /// <param name="only">Only the Events of these Concepts. Every Concept's, when left out.</param>
     internal static async Task<TimelineView?> FindAsync(
-        LapillosDb db, IQueryable<KnowledgeJourney> one, Func<KnowledgeJourney, Reader> reader, CancellationToken ct,
+        LapillosDb db, IQueryable<KnowledgeJourney> one, CancellationToken ct,
         IReadOnlyCollection<int>? only = null) =>
-        await db.ReadTogetherAsync(() => LoadAsync(one, ct, only), ct) is { } journey ? Of(journey, reader(journey), ct) : null;
+        await db.ReadTogetherAsync(() => LoadAsync(one, ct, only), ct) is { } journey ? Of(journey, ct) : null;
 
     /// <summary>The journey with what its Timeline is made from: its Concepts' text, with the Passages it cites, its Events and Eras.</summary>
     internal static Task<KnowledgeJourney?> LoadAsync(
@@ -151,9 +138,9 @@ public static class Timelines
             .AsNoTracking()
             .SingleOrDefaultAsync(ct);
 
-    /// <summary>The Timeline of a journey <see cref="LoadAsync"/> loaded, as its reader may see it.</summary>
-    internal static TimelineView Of(KnowledgeJourney journey, Reader reader, CancellationToken ct = default) => new(
-        [.. journey.Concepts.SelectMany(c => Shown(c.Events, new(c.Sections), reader, ct).Select(e => (Concept: c, Shown: e)))
+    /// <summary>The Timeline of a journey <see cref="LoadAsync"/> loaded, the same for everyone who may read it.</summary>
+    internal static TimelineView Of(KnowledgeJourney journey, CancellationToken ct = default) => new(
+        [.. journey.Concepts.SelectMany(c => Shown(c.Events, new(c.Sections), ct).Select(e => (Concept: c, Shown: e)))
             .OrderBy(e => OrderOf(e.Shown.Event.Date)).ThenBy(e => e.Shown.Event.Id)
             .Select(e => ViewOf(e.Concept, e.Shown))],
         [.. InOrder(journey.Eras).Select(e => new EraView(
@@ -165,7 +152,7 @@ public static class Timelines
     /// </summary>
     internal static TimelineView PublicOf(KnowledgeJourney journey, PublicJourneyView map, CancellationToken ct)
     {
-        var timeline = Of(journey, Reader.OfPublic, ct);
+        var timeline = Of(journey, ct);
         var shown = map.Concepts.Select(c => c.Id).ToHashSet();
         return new(
             [.. timeline.Events.Where(e => shown.Contains(e.ConceptId)).Select(e => e with { Agent = Unnamed(e.Agent), CorrectedBy = null })],
@@ -179,28 +166,16 @@ public static class Timelines
     }
 
     /// <summary>
-    /// The Events of one Concept that may be shown, in the order of time. Each quote is looked for in the Passages the
-    /// Concept's text cites now. One found only in text that is kept back takes its Event with it, as the Event says what
-    /// that text does. So does one found nowhere, which may have been in such text before it was written again.
+    /// The Events of one Concept, in the order of time. Each quote is looked for in the Passages the Concept's text cites now.
+    /// One found nowhere, as when the text was written again since, leaves its Event without a citation.
     /// </summary>
-    internal static List<ShownEvent> Shown(IEnumerable<DatedEvent> events, CitedText text, Reader reader, CancellationToken ct = default)
+    internal static List<ShownEvent> Shown(IEnumerable<DatedEvent> events, CitedText text, CancellationToken ct = default)
     {
         var shown = new List<ShownEvent>();
-        foreach (var dated in events.Where(e => reader.Personal || e.Visibility == Visibility.Public).OrderBy(e => OrderOf(e.Date)).ThenBy(e => e.Id))
+        foreach (var dated in events.OrderBy(e => OrderOf(e.Date)).ThenBy(e => e.Id))
         {
             ct.ThrowIfCancellationRequested();
-            if (dated.Quote is null)
-            {
-                shown.Add(new(dated));
-            }
-            else if (text.Find(dated.Quote, reader) is { } cited)
-            {
-                shown.Add(new(dated, cited.Section, cited.Passage));
-            }
-            else if (reader.Personal && reader.MayReadUncited?.Invoke(dated) != false && text.Find(dated.Quote, Reader.OfAll) is null)
-            {
-                shown.Add(new(dated));
-            }
+            shown.Add(dated.Quote is { } quote && text.Find(quote) is { } cited ? new(dated, cited.Section, cited.Passage) : new(dated));
         }
 
         return shown;
@@ -213,5 +188,5 @@ public static class Timelines
     private static DatedEventView ViewOf(Concept concept, ShownEvent shown) => new(
         shown.Event.Id, View.Id(concept), shown.Event.Name, shown.Event.Date, shown.Event.Quote,
         shown is { Section: { } section, Passage: { } passage } ? new(section.Id, passage.Number, passage.Title, passage.SourceId) : null,
-        shown.Event.Visibility, shown.Event.Agent, shown.Event.Model, shown.Event.WrittenAt, shown.Event.CorrectedBy);
+        shown.Event.Agent, shown.Event.Model, shown.Event.WrittenAt, shown.Event.CorrectedBy);
 }

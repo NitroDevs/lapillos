@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Security.Cryptography;
-using System.Text.Json.Serialization;
 
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -10,7 +9,7 @@ namespace Lapillos;
 
 /// <summary>A Source an agent may search, as <c>list_sources</c> gives it: what it is, and nothing of its setup.</summary>
 /// <param name="About">What it holds, as the model that writes is told.</param>
-/// <param name="Personal">Its text is the Person's own, kept back on a public link.</param>
+/// <param name="Personal">It is the Person's own, such as their Zotero library: not everyone who reads the journey has it.</param>
 /// <param name="Explorable">Its items can be browsed with <c>browse_source</c>, and searched within with <c>within</c>.</param>
 /// <param name="Includes">What it holds on this server, such as the names of the trusted MCP servers. Empty for most.</param>
 /// <param name="PerMinute">How many agent searches a minute the whole app makes of it. Null for no limit.</param>
@@ -23,11 +22,9 @@ public record AgentSourceView(
 /// from its ids and a <c>ref</c> to cite it by.
 /// </summary>
 /// <param name="Ref">Cites it in <c>add_section</c> or <c>revise_section</c> as <c>{ ref, number }</c>, for an hour, with this token only.</param>
-/// <param name="Visibility">Personal for a Passage of a personal Source or item, which a public link keeps back.</param>
 public record FoundPassage(
     string Ref, string Source, string Title, string? Heading, string Text, string? Locator, string? ItemKey, string? Byline,
     string? Handle, Presentation Presentation,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
     string? Link, DateTime RetrievedAt);
 
 /// <summary>What one Source gave a search: its Passages, best first, or why it gave none.</summary>
@@ -40,7 +37,7 @@ public record SourceSearchView(IReadOnlyList<SourceSearchResult> Sources);
 /// <summary>
 /// Which Sources and items an agent reaches through <c>/mcp</c>'s search tools (ADR 0019): only those the app holds, as
 /// each manifest's <see cref="SourceManifest.Agents"/> says, within its Person's grant, and the personal ones only through
-/// a token that includes personal text.
+/// a token that may search them.
 /// </summary>
 public static class AgentReachRules
 {
@@ -52,14 +49,14 @@ public static class AgentReachRules
 
     /// <summary>Whether the agent may list, browse and search the Source at all.</summary>
     public static bool Reaches(AgentCaller me, SourceGrant grant, SourceManifest m) =>
-        m.Agents is not null && grant.MayUse(m.Id) && (!IsPersonal(m) || me.IncludesPersonal)
+        m.Agents is not null && grant.MayUse(m.Id) && (!IsPersonal(m) || me.OwnSources)
         // A Source agents reach only part of reaches only its personal items, which are admins' unless opened to everyone.
         && (m.Agents.Items is null || grant.All || grant.Everyone.Contains(m.Id));
 
     /// <summary>Whether the agent may reach one item of the Source, or a Passage with that item key.</summary>
     public static bool ReachesItem(AgentCaller me, SourceGrant grant, SourceManifest m, string? itemKey) =>
         Reaches(me, grant, m) && m.Agents!.Reaches(itemKey) && grant.MayUseItem(m.Id, itemKey)
-        && (me.IncludesPersonal || !m.IsPersonal(itemKey));
+        && (me.OwnSources || !m.IsPersonal(itemKey));
 
     /// <summary>The Sources switched on here that the agent may reach, in the catalog's order.</summary>
     public static IReadOnlyList<ISource> Reachable(SourceRegistry sources, AgentCaller me, SourceGrant grant) =>
@@ -206,7 +203,7 @@ public sealed class AgentPassageRefs(TimeProvider time)
 
     /// <summary>
     /// The Section with every Passage cited by ref filled in from what the Source gave, keeping the number the agent gave
-    /// it and its visibility, if it gave one. A ref that is unknown, has run out, or belongs to another token is a
+    /// it. A ref that is unknown, has run out, or belongs to another token is a
     /// problem, as is a Passage that gives a ref and its own text, title or Source too.
     /// </summary>
     public AgentSectionPart Fill(AgentSectionPart section, Guid tokenId, List<ProblemAt> problems)
@@ -230,7 +227,7 @@ public sealed class AgentPassageRefs(TimeProvider time)
             if (p.Source is not null || p.Title is not null || p.Text is not null || p.ItemKey is not null || p.Locator is not null
                 || p.Heading is not null || p.Byline is not null || p.Handle is not null || p.RetrievedAt is not null || p.Paraphrased)
             {
-                problems.Add(new($"$.passages[{i}]", "A Passage cited by ref gives only its ref, its number and, if it likes, its visibility."));
+                problems.Add(new($"$.passages[{i}]", "A Passage cited by ref gives only its ref and its number."));
                 continue;
             }
 
@@ -240,7 +237,7 @@ public sealed class AgentPassageRefs(TimeProvider time)
                 continue;
             }
 
-            filled.Add(found.Passage with { Number = p.Number, Visibility = p.Visibility ?? found.Passage.Visibility, Ref = null });
+            filled.Add(found.Passage with { Number = p.Number, Others = p.Others, Ref = null });
         }
 
         return section with { Passages = filled };
@@ -282,7 +279,7 @@ public static class AgentSourceTools
     [Description(
         "The Sources this app holds that this token may search: a Zotero library, Plex, folders on the server's disk and " +
         "trusted MCP servers, as set up here. Public Sources such as Wikipedia aren't listed: reach them yourself. " +
-        "Personal Sources only with a token that includes personal text.")]
+        "The Person's own, such as their Zotero library, only with a token that may search them.")]
     public static CallToolResult ListSources(IHttpContextAccessor accessor, SourceRegistry sources, SourceAccess access, AgentSourceLimits limits)
     {
         var (_, me) = AgentTools.Caller(accessor);
@@ -499,12 +496,11 @@ public static class AgentSourceTools
     /// <summary>A Passage as an agent gets it, kept for its ref.</summary>
     internal static FoundPassage Found(AgentPassageRefs refs, Guid tokenId, Passage p)
     {
-        var visibility = SourceCatalog.IsPersonal(p.SourceId, p.ItemKey) ? Visibility.Personal : Visibility.Public;
         string reference = refs.Keep(tokenId, new AgentPassagePart(
-            0, p.SourceId, p.Title, p.Text, visibility, p.Heading, p.Locator, p.ItemKey, p.Byline, p.Handle, p.Presentation,
+            0, p.SourceId, p.Title, p.Text, p.Heading, p.Locator, p.ItemKey, p.Byline, p.Handle, p.Presentation,
             p.RetrievedAt));
         return new(reference, p.SourceId, p.Title, p.Heading, p.Text, p.Locator, p.ItemKey, p.Byline, p.Handle, p.Presentation,
-            visibility, SourceCatalog.LinkOf(p), p.RetrievedAt);
+            SourceCatalog.LinkOf(p), p.RetrievedAt);
     }
 
     private static CallToolResult Unknown(string source) =>

@@ -33,8 +33,8 @@ public record ToolRefusal(int Status, string Code, string Message, IReadOnlyList
 /// <summary>
 /// The tools agents call through <c>/mcp</c> (ADR 0017). Every call is the token's Person, with the same rules as in the
 /// app: their own journeys and those shared with everyone, 404 for anything else, 403 on a journey shared to read, 423
-/// under someone else's lock and 409 on a Concept being written. What an agent reads keeps personal text back, as a public
-/// link does, unless its token was made to include it.
+/// under someone else's lock and 409 on a Concept being written. An agent reads all of a journey its Person may read, as they
+/// do in the app. Its token says only whether it may search their own Sources too.
 /// </summary>
 [McpServerToolType]
 public static class AgentTools
@@ -69,8 +69,7 @@ public static class AgentTools
 
     [McpServerTool(Name = "search", ReadOnly = true, Idempotent = true)]
     [Description(
-        "Finds Concepts by words in their names, summaries and text, across the journeys the Person may read. A Concept with " +
-        "a personal Section is found by its text only through a token that includes personal text.")]
+        "Finds Concepts by words in their names, summaries and text, across the journeys the Person may read.")]
     public static async Task<CallToolResult> Search(
         IHttpContextAccessor accessor,
         [Description("The words to look for: at most 500 characters.")] string query,
@@ -85,13 +84,14 @@ public static class AgentTools
         }
 
         return Answer(await ConceptSearch.FindAsync(
-            Db(http), me.Person.Id, query, subject, null, ct, withPersonalText: me.IncludesPersonal), JourneyEndpoints.Json);
+            Db(http), me.Person.Id, query, subject, null, ct), JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "get_journey", ReadOnly = true, Idempotent = true)]
-    [Description("A journey's map: its Concepts, Connections, Cross-links and Bridges, without their text.")]
+    [Description("A journey's map: its Concepts, Connections, Cross-links and Bridges, without their text. sharing says who here can " +
+        "read it, and public that anyone with its link can, all of it.")]
     public static async Task<CallToolResult> GetJourney(
-        IHttpContextAccessor accessor, JourneyWriter writer, TimeProvider time, SourceAccess access,
+        IHttpContextAccessor accessor, JourneyWriter writer, TimeProvider time,
         [Description(Journey)] Guid journeyId,
         CancellationToken ct = default)
     {
@@ -112,34 +112,17 @@ public static class AgentTools
         {
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
             Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == journeyId, ct),
+            Public = journey.PublicToken is not null,
         };
-        return Answer(ForAgent(view, me.IncludesPersonal ? access.For(me.Person) : null), JourneyEndpoints.Json);
+        return Answer(view, JourneyEndpoints.Json);
     }
-
-    private static JourneyView ForAgent(JourneyView view, SourceGrant? grant) => view with
-    {
-        Concepts = [.. view.Concepts.Select(c => grant is null ? WithoutPersonalItem(c)
-            : c with { HopEvidence = c.HopEvidence?.ForAgent(grant) })],
-        Bridges = view.Bridges?.Select(b => b with { ClosingEvidence = b.ClosingEvidence?.ForAgent(grant) }).ToList(),
-    };
-
-    /// <summary>
-    /// A Concept without the item of a personal Source it was started from, or the pages readers added, as a public link
-    /// shows it.
-    /// </summary>
-    private static ConceptView WithoutPersonalItem(ConceptView c) => c with
-    {
-        HopEvidence = c.HopEvidence?.Visible(false),
-        Anchor = c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? null : c.Anchor,
-        Pages = null,
-    };
 
     [McpServerTool(Name = "read_concept", ReadOnly = true, Idempotent = true)]
     [Description(
-        "A Concept's text: its Sections, each with its id, writer, visibility and the Passages it cites. The current " +
-        "Version, or an earlier one. Personal text is kept back unless the token includes it.")]
+        "A Concept's text: its Sections, each with its id, writer and the Passages it cites. The current " +
+        "Version, or an earlier one.")]
     public static async Task<CallToolResult> ReadConcept(
-        IHttpContextAccessor accessor, SourceAccess access,
+        IHttpContextAccessor accessor,
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
         [Description("An earlier Version of its text. The current one when left out.")] int? version = null,
@@ -169,21 +152,7 @@ public static class AgentTools
             return NotFound();
         }
 
-        if (!me.IncludesPersonal && shown != concept.Version)
-        {
-            // The same text is as personal in an earlier Version as in the current one.
-            var marks = await SectionMarks.OfConceptAsync(db, id, ct);
-            sections.RemoveAll(s => marks.IsPersonal(s.Id));
-            foreach (var (s, p) in sections.SelectMany(s => s.Passages.Select(p => (s, p))))
-            {
-                p.Visibility = p.Visibility == Visibility.Personal || marks.IsPersonal(s.Id, p.Number) ? Visibility.Personal : Visibility.Public;
-            }
-        }
-
-        var grant = access.For(me.Person);
-        return Answer(
-            new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Where(s => Shows(me, s)).Select(s => Read(me, grant, s))]),
-            JourneyEndpoints.Json);
+        return Answer(new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Select(View.Of)]), JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "reading_now", ReadOnly = true, Idempotent = true)]
@@ -220,44 +189,32 @@ public static class AgentTools
 
     [McpServerTool(Name = "export_journey", ReadOnly = true, Idempotent = true)]
     [Description(
-        "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram and map whole, and each image or " +
+        "A whole journey as one file, for its owner only, in the shape get_schema gives, with its Assets: each Diagram and map whole, and each image or " +
         "PDF as a reference whose bytes get_asset gives, which only this server can follow. withFiles puts the bytes in the " +
         "file instead, as the app's export does, to keep, edit or import anywhere: up to 20 MB, so ask for it only to save " +
         "it. One whose file is missing from the server is there by its title, with neither reference nor data, and an import " +
-        "leaves it out. Personal Assets only for the journey's owner through a token that includes personal text. forRepository gives " +
-        "a file to commit with code as name.lapillos.json: public Assets with their bytes, in a stable order, without " +
-        "personal text or who read it. A file larger than an import takes is refused, never cut short.")]
+        "leaves it out. forRepository gives a file to commit with code as name.lapillos.json: Assets with their bytes, in a " +
+        "stable order, without who read it or who added what. A file larger than an import takes is refused, never cut short.")]
     public static async Task<CallToolResult> ExportJourney(
-        IHttpContextAccessor accessor, AssetStore store, SourceAccess access,
+        IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
-        [Description("A file to commit with a repository's code, which carries the bytes of public images and PDFs.")] bool forRepository = false,
+        [Description("A file to commit with a repository's code, which carries the bytes of images and PDFs.")] bool forRepository = false,
         [Description("Each image's and PDF's bytes in the file, in base64, instead of a reference.")] bool withFiles = false,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
         var db = Db(http);
-        var (found, refusal) = await JourneyAccessRules.CheckAsync(
-            db, http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, JourneyAccess.Read, heedLock: false, ct);
+        var (_, refusal) = await JourneyAccessRules.CheckAsync(
+            db, http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, JourneyAccess.Owner, heedLock: false, ct);
         if (refusal is not null)
         {
             return Refused(refusal);
         }
 
-        // Only the owner has personal text in an export, and only through a token that includes it.
-        bool personal = me.IncludesPersonal && found == JourneyAccess.Owner;
         if (await JourneyExport.FindAsync(
-            db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, store, assetReferences: !withFiles) is not { } export)
+            db, journeyId, me.Person.Id, DateTime.UtcNow, ct, forRepository, store, assetReferences: !withFiles) is not { } export)
         {
             return NotFound();
-        }
-
-        if (personal && access.For(me.Person) is { All: false } grant)
-        {
-            export = export with
-            {
-                Concepts = [.. export.Concepts.Select(c => c with { HopEvidence = c.HopEvidence?.ForAgent(grant) })],
-                Bridges = export.Bridges?.Select(b => b with { ClosingEvidence = b.ClosingEvidence?.ForAgent(grant) }).ToList(),
-            };
         }
 
         http.Response.RegisterForDispose(export);
@@ -285,7 +242,8 @@ public static class AgentTools
         "Makes a new journey of the Person's from a whole journey file, as Import in the app does. Every problem is " +
         "reported with where it is. assetsLeftOut in the answer names the images and PDFs whose files were already missing " +
         "where the journey was exported, which the new journey is without, and " +
-        "linksLeftOut the Passages kept without their link, and why.")]
+        "linksLeftOut the Passages kept without their link, and why. partsOncePersonal is how many parts of an older file were " +
+        "marked personal, which now show wherever the journey does.")]
     public static async Task<CallToolResult> ImportJourney(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, SourceAccess access, AssetStore store,
         [Description("The journey file, as get_schema describes it.")] JsonElement journey, CancellationToken ct = default)
@@ -307,13 +265,14 @@ public static class AgentTools
                 export, me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 JourneyImport.MayLink(sources), agent: me.Name);
             // An image or PDF named by reference is read where it is kept, as get_asset would give it to this token.
-            await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
+            await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, ct);
             await writer.ImportAsync(made, lastRead);
             return Answer(
-                ForAgent(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), me.IncludesPersonal ? grant : null) with
+                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with
                 {
                     AssetsLeftOut = JourneyImport.LeftOut(export),
                     LinksLeftOut = JourneyImport.LinksLeftOut(export, JourneyImport.MayLink(sources)),
+                    PartsOncePersonal = JourneyImport.PartsOncePersonal(export),
                 },
                 JourneyEndpoints.Json);
         }
@@ -410,18 +369,17 @@ public static class AgentTools
     [McpServerTool(Name = "add_section", Destructive = false)]
     [Description(
         "Adds a Section to the end of a Concept's text, marked as written by this agent. The first makes an unexplored " +
-        "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal. A " +
-        "Passage from search_sources or search_document can be cited as { ref, number } instead, which the server fills in. " +
+        "Concept explored. Everyone who can open the journey sees all of it, and so does anyone with its public link, if it " +
+        "has one. A Passage from search_sources or search_document can be cited as { ref, number } instead, which the server fills in. " +
         "For a page on the public web, give source \"pages\", its https address as itemKey and the site as byline, and set " +
         "paraphrased when the text is your own words rather than an excerpt. linksLeftOut in the answer names each Passage " +
-        "kept without its link, and why. One that cites a PDF kept with the journey is personal: only the owner may add it as public, through a token that " +
-        "includes personal text.")]
+        "kept without its link, and why.")]
     public static async Task<CallToolResult> AddSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
-        [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
-        [Description("For the first public Section, supply a public one-sentence description for the stone, including the starting Concept. At most 160 characters. Ignored on later Sections or when already set.")] string? summary = null,
+        [Description("The Section: its text, the model that wrote it and the Passages it cites.")] AgentSectionPart section,
+        [Description("For the first Section, supply a one-sentence description for the stone, including the starting Concept. At most 160 characters. Ignored on later Sections or when already set.")] string? summary = null,
         [Description(ForAsk)] Guid? askId = null,
         CancellationToken ct = default)
     {
@@ -444,11 +402,7 @@ public static class AgentTools
 
         if (ask is { Kind: Ask.Question, Words: { } words } && !string.IsNullOrWhiteSpace(section.Text))
         {
-            section = section with
-            {
-                Text = $"### {ConceptGenerator.AsPlainText(words)}\n\n{section.Text}",
-                Visibility = ask.Documents is { Count: > 0 } ? Visibility.Personal : section.Visibility,
-            };
+            section = section with { Text = $"### {ConceptGenerator.AsPlainText(words)}\n\n{section.Text}" };
         }
 
         if (Lines(("summary", summary, MapLimits.Summary, summary is not null)) is { } invalid)
@@ -466,7 +420,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        // Even an answer without a citation may use the chosen PDFs. Keep it out of later non-PDF requests.
+        // Even an answer without a citation may use the chosen PDFs, and is written again from them as one that has one.
         if (ask?.Documents is { Count: > 0 } && !checkedSection.DrawsOnDocuments)
         {
             checkedSection.Sources.Add(new(SuppliedDocuments.Id, SourceUse.NothingSuitable));
@@ -474,7 +428,7 @@ public static class AgentTools
 
         int concept = JourneyEndpoints.IdOf(conceptId);
         var result = await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), concept, checkedSection, me.Writer, summary?.Trim(), ask);
+            journeyId, me.Person.Id, concept, checkedSection, me.Writer, summary?.Trim(), ask);
         return result.Change == AgentChange.WrittenByOthers
             ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
             : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
@@ -507,8 +461,7 @@ public static class AgentTools
     [McpServerTool(Name = "revise_section", Destructive = false)]
     [Description(
         "Writes one of this agent's own Sections again. The Concept's text becomes a new Version, and the text it had is " +
-        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be. A personal one " +
-        "is made public only for the journey's owner, through a token that includes personal text.")]
+        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be.")]
     public static async Task<CallToolResult> ReviseSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
@@ -533,7 +486,7 @@ public static class AgentTools
         }
 
         return Written(await writer.ReviseSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), sectionId, checkedSection, me.Writer),
+            journeyId, me.Person.Id, sectionId, checkedSection, me.Writer),
             linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
@@ -552,7 +505,7 @@ public static class AgentTools
         }
 
         return MapLimits.Line(name, MapLimits.StartName) is { Length: > 0 } line
-            ? Written(await writer.RenameJourneyAsync(journeyId, me.Person.Id, line), me.IncludesPersonal)
+            ? Written(await writer.RenameJourneyAsync(journeyId, me.Person.Id, line))
             : Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
                 $"Give the journey a name of up to {MapLimits.StartName} characters with no web address.");
     }
@@ -578,46 +531,7 @@ public static class AgentTools
             is { } invalid
             ? invalid
             : Written(await writer.ReviseConceptByAgentAsync(
-                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()), me.IncludesPersonal);
-    }
-
-    [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
-    [Description(
-        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. Making a personal one public " +
-        "is for the journey's owner, through a token that includes personal text. A Passage of a personal Source can't be " +
-        "made public.")]
-    public static async Task<CallToolResult> SetVisibility(
-        IHttpContextAccessor accessor, JourneyWriter writer,
-        [Description(Journey)] Guid journeyId,
-        [Description("The Section's id, as read_concept gives it.")] int sectionId,
-        [Description("public or personal.")] string visibility,
-        [Description("One Passage of the Section, by its number. The whole Section when left out.")] int? passage = null,
-        CancellationToken ct = default)
-    {
-        var (http, me) = Caller(accessor);
-        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
-        {
-            return refused;
-        }
-
-        if (!Enum.TryParse(visibility, ignoreCase: true, out Visibility to) || !Enum.IsDefined(to))
-        {
-            return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Give public or personal.");
-        }
-
-        var rights = new AgentRights(me.Person.Id, me.IncludesPersonal);
-        var result = passage is { } number
-            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, rights)
-            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, rights);
-        return result switch
-        {
-            VisibilityChange.Done => Answer(new { sectionId, passage, visibility = to.ToString().ToLowerInvariant() }, JourneyEndpoints.Json),
-            VisibilityChange.PersonalSource => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
-                "This Passage comes from a personal Source, so it can't be made public."),
-            VisibilityChange.PersonalText => PersonalText(),
-            VisibilityChange.OwnerOnly => OwnerOnly(),
-            _ => NotFound(),
-        };
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
     }
 
     // What the tools share.
@@ -634,26 +548,19 @@ public static class AgentTools
     internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
 
-    internal static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
-        "This is personal. Making it public needs a token that includes personal text.");
-
-    internal static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
-        "This is personal. Only the journey's owner may make it public.");
-
     internal static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
 
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    /// <param name="withPersonalItem">Whether the item of a personal Source the Concept was started from is in the answer.</param>
     private static CallToolResult Written(
-        AgentResult result, bool withPersonalItem = true, IReadOnlyList<ProblemAt>? linksLeftOut = null) => result switch
+        AgentResult result, IReadOnlyList<ProblemAt>? linksLeftOut = null) => result switch
         {
             { Change: AgentChange.Done } => Answer(new AgentWriteView(
                 result.Concept is { } c ? View.Id(c) : null,
                 result.Section is null && result.Concept is { } concept
-                    ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                    ? View.Of(concept)
                     : null,
                 result.Section is { } s ? View.Of(s) : null,
                 result.Link is { } l ? View.Of(l) : null,
@@ -668,8 +575,6 @@ public static class AgentTools
                 $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
             { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
                 "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
-            { Change: AgentChange.PersonalText } => PersonalText(),
-            { Change: AgentChange.OwnerOnly } => OwnerOnly(),
             { Change: AgentChange.DocumentNotFound } => Refused(StatusCodes.Status404NotFound, DocumentCodes.NotFound,
                 "This journey keeps no such PDF as a Passage cites. Search one of its own, or leave out itemKey."),
             { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
@@ -711,26 +616,5 @@ public static class AgentTools
         var (_, refusal) = await JourneyAccessRules.CheckAsync(
             Db(http), http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, need, heedLock: need >= JourneyAccess.Edit, ct);
         return refusal is null ? null : Refused(refusal);
-    }
-
-    /// <summary>A Section marked personal is read only through a token that includes personal text.</summary>
-    private static bool Shows(AgentCaller me, Section s) => me.IncludesPersonal || s.Visibility == Visibility.Public;
-
-    /// <summary>
-    /// A Section as this agent may read it: the text of a Passage that is kept back where personal text is, and anything
-    /// from a personal Source, only through a token that includes personal text, of a Person who may use that Source.
-    /// </summary>
-    private static SectionView Read(AgentCaller me, SourceGrant grant, Section s)
-    {
-        bool May(string? sourceId, string? key) => me.IncludesPersonal && grant.MayUseItem(sourceId, key);
-        var view = View.Of(s);
-        return view with
-        {
-            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => !p.KeptBack() || May(p.SourceId, p.ItemKey)
-                ? View.Of(p)
-                : View.KeptBack(p))],
-            Asset = s.Asset is { } asset && (!SourceCatalog.IsPersonal(asset.SourceId, asset.Key) || May(asset.SourceId, asset.Key)) ? view.Asset : null,
-            Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key) || May(m.SourceId, m.Key))),
-        };
     }
 }

@@ -66,13 +66,12 @@ public static partial class JourneyRelationships
         ConceptGenerator.ReadJson<Found>(await model.GetJsonAsync(
             Rules, Input(journey, plan, await TextsAsync(db, journey, ct)), Schema, new Thinking(ThinkingEffort.Medium, 20_000), ct));
 
-    /// <summary>The text of each Concept, by its id. Personal text stays out, as a label on a shared map could repeat it.</summary>
+    /// <summary>The text of each Concept, by its id.</summary>
     private static async Task<Dictionary<int, string>> TextsAsync(LapillosDb db, KnowledgeJourney journey, CancellationToken ct)
     {
         int[] ids = [.. journey.Concepts.Select(c => c.Id)];
         var sections = await db.Set<Section>().AsNoTracking()
-            .Where(s => EF.Property<int?>(s, "ConceptId") != null && ids.Contains(EF.Property<int?>(s, "ConceptId")!.Value)
-                && s.Visibility != Visibility.Personal)
+            .Where(s => EF.Property<int?>(s, "ConceptId") != null && ids.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
             .OrderBy(s => s.Position)
             .Select(s => new { ConceptId = EF.Property<int?>(s, "ConceptId")!.Value, s.Text }).ToListAsync(ct);
         return sections.GroupBy(s => s.ConceptId).ToDictionary(g => g.Key, g => string.Join("\n\n", g.Select(s => s.Text)));

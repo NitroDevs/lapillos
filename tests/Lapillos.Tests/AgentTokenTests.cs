@@ -63,14 +63,14 @@ public sealed class AgentTokenTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
 
         var response = await app.Client.PostAsJsonAsync("/api/me/agent-tokens",
-            new { name = "  Claude Code ", access = "write", days = 30, includesPersonal = true });
+            new { name = "  Claude Code ", access = "write", days = 30, ownSources = true });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var made = await response.Content.ReadFromJsonAsync<JsonElement>();
         string token = made.GetProperty("token").GetString()!;
         Assert.StartsWith("lapillos_", token);
         Assert.Equal("Claude Code", made.GetProperty("name").GetString());
         Assert.Equal("write", made.GetProperty("access").GetString());
-        Assert.True(made.GetProperty("includesPersonal").GetBoolean());
+        Assert.True(made.GetProperty("ownSources").GetBoolean());
         Assert.Equal(TimeSpan.FromDays(30),
             made.GetProperty("expiresAt").GetDateTime() - made.GetProperty("createdAt").GetDateTime());
 
@@ -81,7 +81,7 @@ public sealed class AgentTokenTests : IAsyncDisposable
 
         var read = await PostJsonAsync(app.Client, "/api/me/agent-tokens", new { name = "Cursor", access = "READ" });
         Assert.Equal("read", read.GetProperty("access").GetString());
-        Assert.False(read.GetProperty("includesPersonal").GetBoolean());
+        Assert.False(read.GetProperty("ownSources").GetBoolean());
         Assert.Equal(TimeSpan.FromDays(90),
             read.GetProperty("expiresAt").GetDateTime() - read.GetProperty("createdAt").GetDateTime());
 
@@ -104,6 +104,20 @@ public sealed class AgentTokenTests : IAsyncDisposable
         var refused = await app.Client.PostAsJsonAsync("/api/me/agent-tokens", new { name, access, days });
 
         Assert.Equal((HttpStatusCode.BadRequest, code), (refused.StatusCode, await CodeAsync(refused)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_page_of_an_earlier_release_makes_no_token_that_reads_more_than_it_says(bool includesPersonal)
+    {
+        var app = await StartWithAdminAsync();
+
+        var refused = await app.Client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access = "read", includesPersonal });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Reload the page", await refused.Content.ReadAsStringAsync());
+        Assert.Empty((await GetJsonAsync(app.Client, "/api/me/agent-tokens")).EnumerateArray());
     }
 
     [Fact]

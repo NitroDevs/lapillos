@@ -125,7 +125,6 @@ public partial class JourneyWriter
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow().UtcDateTime;
             bool locked = by.HeedLock && await JourneyLocks.FindAsync(db, by.JourneyId, now, ct) is { } held && held.ById != by.PersonId;
-            var marks = await SectionMarks.OfConceptsAsync(db, conceptIds, ct);
             var concepts = locked ? [] : await db.Set<Concept>().Where(c => conceptIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
             int added = 0;
             foreach (var f in found)
@@ -142,14 +141,11 @@ public partial class JourneyWriter
                     continue;
                 }
 
-                // An earlier copy marked apart from the current one is as personal as that one says.
                 var section = sections[f.Wanted.SectionId];
-                section = section with { Visibility = marks.IsPersonal(section.Id) ? Visibility.Personal : Visibility.Public };
                 // Assets are listed by when they were added, so each is a moment after the one before, in the order asked.
                 var concept = concepts[section.ConceptId];
                 var from = new AssetDerivation(
-                    concept.Name, f.Fence.At, section.Version, section.Model, section.Provider, section.Agent, section.WrittenAt,
-                    section.Visibility == Visibility.Personal);
+                    concept.Name, f.Fence.At, section.Version, section.Model, section.Provider, section.Agent, section.WrittenAt);
                 var asset = DiagramAsset(
                     by, f.Fence.Text, f.Size, f.Hash, f.Wanted.Title, concept, AssetOrigin.Extraction, from, now.AddTicks(added++), section.Id);
                 db.Assets.Add(asset);
@@ -258,7 +254,7 @@ public partial class JourneyWriter
                     .MaxAsync(s => (int?)s.Version, ct) ?? 1;
                 kept = DiagramAsset(
                     new(journeyId, personId, reader, Agent: null, HeedLock: false), text, bytes.Length, hash, title, concept, AssetOrigin.Chat,
-                    new(concept.Name, at, version, reply.Model ?? "", reply.Provider, null, reply.At, Personal: false), now);
+                    new(concept.Name, at, version, reply.Model ?? "", reply.Provider, null, reply.At), now);
                 db.Assets.Add(kept);
             }
             else if (kept.Associations.Exists(x => x.Concept.Id == conceptId))
@@ -292,8 +288,6 @@ public partial class JourneyWriter
             Size = size,
             Sha256 = hash,
             Text = text,
-            // Copied material isn't published by being copied: it starts personal, as supplied material does.
-            Visibility = Visibility.Personal,
             PersonId = by.PersonId,
             Reader = by.Reader,
             AgentName = by.Agent,
@@ -367,8 +361,7 @@ public partial class JourneyWriter
     /// <param name="Current">Whether it is in its Concept's text now, not an earlier Version's.</param>
     /// <param name="Agent">The agent's token that wrote it, when one did.</param>
     private sealed record StoredSection(
-        int Id, int ConceptId, bool Current, string Text, int Version, string Model, string? Provider, string? Agent, DateTime WrittenAt,
-        Visibility Visibility);
+        int Id, int ConceptId, bool Current, string Text, int Version, string Model, string? Provider, string? Agent, DateTime WrittenAt);
 
     /// <summary>Those of these Sections that the journey has, current or of an earlier Version, by their ids.</summary>
     private static Task<Dictionary<int, StoredSection>> StoredSectionsAsync(
@@ -378,6 +371,5 @@ public partial class JourneyWriter
              on EF.Property<int?>(s, "ConceptId") ?? EF.Property<int?>(s, "EarlierConceptId") equals c.Id
          where ids.Contains(s.Id) && EF.Property<Guid>(c, "JourneyId") == journeyId
          select new StoredSection(
-             s.Id, c.Id, EF.Property<int?>(s, "ConceptId") != null, s.Text, s.Version, s.Model, s.Provider, s.AgentName, s.WrittenAt,
-             s.Visibility)).ToDictionaryAsync(s => s.Id, ct);
+             s.Id, c.Id, EF.Property<int?>(s, "ConceptId") != null, s.Text, s.Version, s.Model, s.Provider, s.AgentName, s.WrittenAt)).ToDictionaryAsync(s => s.Id, ct);
 }

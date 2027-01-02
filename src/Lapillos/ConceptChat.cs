@@ -561,14 +561,12 @@ public partial class ConceptChat(
     /// </summary>
     /// <param name="reader">Who chatted, named on the topic if it is new.</param>
     /// <exception cref="LanguageModelException">The AI failed, or named no topic the map can take.</exception>
-    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<ChatTopicView?> AddTopicAsync(
         Guid journeyId, Guid personId, int? conceptId, int entryId, string words, string? reader, CancellationToken ct)
     {
         KnowledgeJourney journey;
         Concept concept;
         ChatEntry entry;
-        bool toldPersonal;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -581,7 +579,6 @@ public partial class ConceptChat(
             }
 
             (journey, concept, entry) = (found, at, reply);
-            toldPersonal = conceptId is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, null, entry, ct);
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
@@ -592,21 +589,11 @@ public partial class ConceptChat(
                 return ChatTopicView.Of(there, journey, isNew: false);
             }
 
-            if (toldPersonal)
-            {
-                throw new PersonalAnswerException();
-            }
-
             var (name, parent) = await PlaceAsync(journey, concept, explored, entry, words, personId, conceptId, ct);
             return await writer.AddSuggestedTopicAsync(journeyId, personId, parent.Id, name, reader);
         }
 
         var known = journey.FindOnMap(words);
-        if (known is null && journey.OwnerId != personId && MayRepeatPersonalAnswer(concept, entry))
-        {
-            throw new PersonalAnswerException();
-        }
-
         // The words themselves lead to it: its own name may lead to another, when it has only merged names of its own.
         var (named, under) = known is not null
             ? (new RelatedTopic(words, ""), concept)
@@ -740,14 +727,6 @@ public partial class ConceptChat(
             await RecordAsync(personId, journey.Id, costedAt, used, RequestKind.ChatTopic);
         }
     }
-
-    /// <summary>
-    /// Whether a reply was written after an answer from the journey's PDFs that is still personal, in this Version of the
-    /// text or an earlier one, as a Chat is given it. The reply doesn't say what it drew on, so one that didn't repeat it
-    /// counts too.
-    /// </summary>
-    private static bool MayRepeatPersonalAnswer(Concept concept, ChatEntry reply) =>
-        concept.Sections.Concat(concept.EarlierSections).Any(s => s.IsPersonalFromDocuments && s.WrittenAt <= reply.At);
 
     /// <summary>Asks the model what the words name, and where on the map it fits.</summary>
     private async Task<(RelatedTopic Named, Concept Under)> PlaceAsync(
@@ -1000,16 +979,9 @@ public static class ChatEndpoints
                 return Results.BadRequest();
             }
 
-            try
-            {
-                return await chats.AddSuggestionAsync(id, me.Id, entry, name, me.ReaderName, ct) is { } made
-                    ? Results.Json(made, JourneyEndpoints.Json)
-                    : Results.NotFound();
-            }
-            catch (PersonalAnswerException)
-            {
-                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
-            }
+            return await chats.AddSuggestionAsync(id, me.Id, entry, name, me.ReaderName, ct) is { } made
+                ? Results.Json(made, JourneyEndpoints.Json)
+                : Results.NotFound();
         })
             .RequireJourney(JourneyAccess.Edit);
 
@@ -1085,10 +1057,6 @@ public static class ChatEndpoints
                     is { } made
                     ? Results.Json(made, JourneyEndpoints.Json)
                     : Results.NotFound();
-            }
-            catch (PersonalAnswerException)
-            {
-                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
             }
             catch (LanguageModelException e)
             {

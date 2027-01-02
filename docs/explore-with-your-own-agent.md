@@ -22,7 +22,7 @@ $env:Mcp__Asks = 'true'
 
 On an open Concept, ask a Question or press **Tell me more** or **More topics**. Watch or cancel the Ask above
 the Question box. A cancelled Question stays in the box so you can edit it and try again. If you choose PDFs, the
-agent needs permission to read them and the answer is personal.
+agent reads those of the journey to answer.
 
 Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
 The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
@@ -85,8 +85,6 @@ The button asks about the whole journey, even with **My agent** unchecked. The T
 - It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
   by id and name, so a topic explored while it waited is in, one deleted is out, and one merged is the topic
   it was merged into.
-- For a token without personal text, it leaves out a topic whose text is all personal, and has the agent say so in its
-  note. If that leaves none, the Ask ends as `failed` and says why.
 - For the whole journey the agent gives Eras too, if it has Events and no Eras. For some Concepts it gives only those
   Events, and leaves the Eras alone.
 - It sees what is dated already, and keeps what is right, so an Ask put back half done goes on from there.

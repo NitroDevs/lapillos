@@ -184,18 +184,17 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Fact]
-    public async Task Text_left_out_is_accepted_only_from_the_readers_own_Sources()
+    public async Task A_Passage_without_its_words_is_accepted_only_where_the_file_says_they_were_left_out()
     {
         var (journey, _) = await SharedJourney();
         var file = Node((await Export(journey))!.ToJson());
         var passage = file["concepts"]![0]!["sections"]![0]!["passages"]![0]!.AsObject();
         passage["text"] = "";
-        passage["textKeptBack"] = true;
 
         var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), People.Owner, Now, [WikipediaSource.Id]));
-        Assert.Contains("can't place", refused.Message);
+        Assert.Contains("A Passage", refused.Message);
 
-        passage["source"] = ZoteroSource.Id;
+        passage["textKeptBack"] = true;
         var (imported, _) = JourneyImport.Build(JourneyImport.Read(Bytes(file)), People.Owner, Now, [WikipediaSource.Id]);
         Assert.Equal("", imported.Concepts[0].Sections[0].Passages[0].Text);
     }
@@ -281,8 +280,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(48, "exported by a newer version of Lapillos, in a file of version 48. This version of Lapillos reads journey files of version 5 to 47, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 47.")]
+    [InlineData(49, "exported by a newer version of Lapillos, in a file of version 49. This version of Lapillos reads journey files of version 5 to 48, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 48.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>

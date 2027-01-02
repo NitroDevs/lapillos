@@ -58,9 +58,9 @@ public sealed class ChatDiagramTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.Created, kept.StatusCode);
         var asset = await kept.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(("Diagram", "Chat", "Timeline from Lava", Timeline, "personal"), (
+        Assert.Equal(("Diagram", "Chat", "Timeline from Lava", Timeline), (
             asset.GetProperty("kind").GetString(), asset.GetProperty("origin").GetString(), asset.GetProperty("title").GetString(),
-            asset.GetProperty("text").GetString(), asset.GetProperty("visibility").GetString()));
+            asset.GetProperty("text").GetString()));
         Assert.Equal(root, Assert.Single(asset.GetProperty("concepts").EnumerateArray()).GetProperty("id").GetString());
         var from = asset.GetProperty("derivation");
         Assert.Equal(("Lava", JsonValueKind.Null, "scripted", 1), (
@@ -163,23 +163,18 @@ public sealed class ChatDiagramTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_Diagram_from_a_Chat_goes_through_export_and_import_and_can_be_made_public()
+    public async Task A_Diagram_from_a_Chat_goes_through_export_and_import()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
         var (entry, at) = await SayAsync(app.Client, id, root, "Draw a diagram");
-        var asset = await (await KeepAsync(app.Client, id, root, entry, at, Flowchart)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.Created, (await KeepAsync(app.Client, id, root, entry, at, Flowchart)).StatusCode);
 
         byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
         var journey = JourneyImport.Read(file);
 
         var imported = Assert.Single(journey.Assets!);
         Assert.Equal((AssetOrigin.Chat, Flowchart, "Lava"), (imported.Origin, imported.Text, imported.Derivation!.ConceptName));
-
-        // It started personal, as anything kept does, and the owner may publish it: no Section holds it back.
-        var shown = await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/assets/{asset.GetProperty("id").GetString()}/visibility",
-            new { visibility = "public" });
-        Assert.Equal("public", shown.GetProperty("visibility").GetString());
     }
 
     [Fact]

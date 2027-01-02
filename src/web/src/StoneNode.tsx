@@ -1,5 +1,4 @@
 import { CompletedSection, SectionCode } from "./Diagram";
-import { mayHoldMermaid } from "./mermaidFence";
 import { JourneyAssets } from "./JourneyAssets";
 import { LinkedPages } from "./LinkedPages";
 import { Dots, Menu, type MenuItem } from "./Menu";
@@ -30,12 +29,10 @@ import {
   type JourneyLinkView,
   type SectionView,
   type VersionView,
-  type Visibility,
 } from "./ai";
 import {
   citedArticles,
   dayOf,
-  isPersonalFromPdf,
   numberOffsets,
   remarkCitations,
   sourceLabel,
@@ -995,7 +992,6 @@ function CardFace({
               concept={concept}
               showing={tab === "assets"}
               savedId={assetsAsked.savedId}
-              selectedId={assetsAsked.selectedId}
               whole={assetsAsked.whole}
               place={assetsAsked.place}
               onBackToText={() => {
@@ -1588,34 +1584,8 @@ const Section = memo(function Section({
   readerId,
 }: SectionProps) {
   const actions = useContext(StoneActionsContext);
-  const personal = section.visibility === "personal";
-  // A topic it has already may still be opened.
-  const ownersTopics = !actions.isOwner && isPersonalFromPdf(section);
-  // The owner marks what a public link leaves out. A Section being written has no id yet.
+  // A Section being written has no id yet.
   const sectionId = section.id;
-  const canMark = actions.isOwner && sectionId !== undefined && !arriving;
-  const [marking, setMarking] = useState(false);
-  const [markProblem, setMarkProblem] = useState<string | null>(null);
-  /** The reader has just made the whole Section personal, which leaves Diagrams kept from it as they were. */
-  const [hidden, setHidden] = useState(false);
-  const mark = useCallback(
-    async (visibility: Visibility, passage?: number) => {
-      setMarking(true);
-      setMarkProblem(null);
-      setHidden(false);
-      const problem = await actions.setVisibility(
-        conceptId,
-        sectionId!,
-        visibility,
-        passage,
-      );
-      setMarking(false);
-      setMarkProblem(problem);
-      setHidden(!problem && passage === undefined && visibility === "personal");
-      return problem;
-    },
-    [actions, conceptId, sectionId],
-  );
   // Whose agent it was, where that isn't the reader's own. A public link names nobody.
   const agent = section.agent;
   const agentOf =
@@ -1678,29 +1648,14 @@ const Section = memo(function Section({
     [highlights],
   );
   return (
-    <section
-      ref={whole}
-      className={arriving ? "arriving" : undefined}
-      data-personal={(personal && !actions.isPublic) || undefined}
-      data-no-topics={ownersTopics || undefined}
-    >
-      {(agent || (personal && !actions.isPublic)) && (
+    <section ref={whole} className={arriving ? "arriving" : undefined}>
+      {agent && (
         <p className="section-marks">
-          {agent && (
-            <span className="by-agent">
-              <AgentIcon />
-              Written by {agent.name}
-              {agentOf && `, ${agentOf}’s agent`}
-            </span>
-          )}
-          {personal && !actions.isPublic && (
-            <span
-              className="personal-mark"
-              data-tip="A public link leaves this part out"
-            >
-              Personal
-            </span>
-          )}
+          <span className="by-agent">
+            <AgentIcon />
+            Written by {agent.name}
+            {agentOf && `, ${agentOf}’s agent`}
+          </span>
         </p>
       )}
       <NoteContext.Provider
@@ -1736,64 +1691,27 @@ const Section = memo(function Section({
           </Markdown>
         </CompletedSection.Provider>
       </NoteContext.Provider>
-      {((onOwnTopic && !arriving && (!ownersTopics || section.topic)) ||
-        canMark) && (
+      {onOwnTopic && !arriving && (
         <div className="section-tray">
-          {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
-            <button
-              className={section.topic ? "link" : undefined}
-              disabled={busy && !section.topic}
-              onClick={() => {
-                setNaming(!section.topic);
-                onOwnTopic(position);
-              }}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="4" cy="12" r="2" />
-                <path d="M5.5 10.5L12 4M7.5 3.5H12.5V8.5" />
-              </svg>
-              {section.topic
-                ? `Go to ${section.topic.name}`
-                : naming
-                  ? "Finding its name…"
-                  : "Explore this as its own topic"}
-            </button>
-          )}
-          {canMark && (
-            <button
-              disabled={marking}
-              data-tip={
-                personal
-                  ? "Lets public links, repository exports and agents read this Section."
-                  : "Leaves this Section out of public links, repository exports, and agents without access to personal text."
-              }
-              onClick={() => void mark(personal ? "public" : "personal")}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-                <path
-                  d={
-                    personal
-                      ? "M5.5 7V4.5a2.5 2.5 0 0 1 4.8-1"
-                      : "M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
-                  }
-                />
-              </svg>
-              {personal ? "Make public" : "Make personal"}
-            </button>
-          )}
+          <button
+            className={section.topic ? "link" : undefined}
+            disabled={busy && !section.topic}
+            onClick={() => {
+              setNaming(!section.topic);
+              onOwnTopic(position);
+            }}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4" cy="12" r="2" />
+              <path d="M5.5 10.5L12 4M7.5 3.5H12.5V8.5" />
+            </svg>
+            {section.topic
+              ? `Go to ${section.topic.name}`
+              : naming
+                ? "Finding its name…"
+                : "Explore this as its own topic"}
+          </button>
         </div>
-      )}
-      {markProblem && (
-        <p className="notice problem" role="alert">
-          {markProblem}
-        </p>
-      )}
-      {hidden && personal && mayHoldMermaid(section.text) && (
-        <p className="notice" role="status">
-          This Section is personal now. A Diagram saved from it as an Asset
-          keeps its own setting: check it under Assets.
-        </p>
       )}
       {noted && passage && (
         <CitationNote
@@ -1802,11 +1720,6 @@ const Section = memo(function Section({
           shownNumber={offset + passage.number}
           passage={passage}
           onClose={close}
-          onVisibility={
-            canMark
-              ? (visibility) => mark(visibility, passage.number)
-              : undefined
-          }
           onReadWhole={(number) => {
             close();
             onReadWhole(number);

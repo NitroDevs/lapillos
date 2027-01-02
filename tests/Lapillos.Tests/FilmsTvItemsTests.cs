@@ -540,7 +540,7 @@ public class FilmsTvItemsTests
             PageOf("wikidata:Q900000000006"), (await PassagesAsync(app, film, director.GetProperty("id").GetString()!))[0].GetProperty("link").GetString());
 
         // The tie travels in a file, and only a key this Source gives is taken from one.
-        string file = await app.Client.GetStringAsync($"/api/journeys/{film}/export?personalText=false");
+        string file = await app.Client.GetStringAsync($"/api/journeys/{film}/export");
         Assert.Equal(HttpStatusCode.OK, (await ImportAsync(app, file)).StatusCode);
         foreach (string key in new[] { "tvmaze:show/82", "wikidata:P57", "Q900000000006" })
         {
@@ -565,7 +565,7 @@ public class FilmsTvItemsTests
         var start = file["concepts"]![0]!;
         start["events"] = JsonSerializer.SerializeToNode(new[]
         {
-            new { name = "The film comes out", date = "1961", writtenAt = "2026-12-30T00:00:00Z", visibility = "public", quote = "Year: 1961" },
+            new { name = "The film comes out", date = "1961", writtenAt = "2026-12-30T00:00:00Z", quote = "Year: 1961" },
         });
         file["eras"] = JsonSerializer.SerializeToNode(new[]
         {

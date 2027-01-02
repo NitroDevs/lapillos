@@ -1,5 +1,8 @@
 # Dates are kept as written, and their evidence is looked for each time
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Accepted, 29 December 2026. [Dating a journey](../mcp-server.md#dating-a-journey) describes it as built. The view is
 [ADR 0039](0039-the-timeline-winds-and-stands-in-for-the-map.md)'s.
 

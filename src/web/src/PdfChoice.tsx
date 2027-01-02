@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { StoneActionsContext } from "./actions";
 import { ConceptError, fetchDocumentText, type JourneyAsset } from "./ai";
 
 /** The server answers from no more than this at a time. */
@@ -32,6 +33,7 @@ export function PdfChoice({
   onOpen,
   disabled,
 }: Props) {
+  const { hasPublicLink } = useContext(StoneActionsContext);
   const [checks, setChecks] = useState<Record<string, Checked>>({});
   const id = useId();
   // The answers come later, when others may have been chosen or let go.
@@ -123,10 +125,12 @@ export function PdfChoice({
               );
             })}
           </ul>
-          <small>
-            The answer starts personal, so a public link leaves it out until the
-            journey’s owner shows it.
-          </small>
+          {hasPublicLink && (
+            <small>
+              This journey is public, so anyone with its link will see the
+              answer, and can download the PDFs it quotes.
+            </small>
+          )}
         </fieldset>
       )}
       <button

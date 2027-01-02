@@ -265,9 +265,13 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         await SaveAsync(journey);
         var writer = app.Services.GetRequiredService<JourneyWriter>();
         Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
-        await UseAsync(db => db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id)
-            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal)));
-        string file = await app.Client.GetStringAsync($"/api/journeys/{journey.Id}/export?personalText=false");
+        // As an earlier release wrote a file without its personal text.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetStringAsync($"/api/journeys/{journey.Id}/export"))!;
+        var textless = node["concepts"]!.AsArray().Single(c => (string?)c!["name"] == "Big")!;
+        textless["sections"] = new System.Text.Json.Nodes.JsonArray();
+        textless["status"] = "Unexplored";
+        textless["exploredAt"] = null;
+        string file = node.ToJsonString();
 
         var imported = await ImportAsync(file);
         Assert.True(imported.StatusCode == HttpStatusCode.OK, await imported.Content.ReadAsStringAsync());
@@ -277,7 +281,6 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         Assert.Equal(ExplorationStatus.Unexplored, kept.Status);
         Assert.Equal(kept, copy.Resolve(Named(copy, film.Name), Now));
 
-        var node = System.Text.Json.Nodes.JsonNode.Parse(file)!;
         var other = node["concepts"]!.AsArray().Single(c => (string?)c!["name"] == "Splash")!;
         foreach (string taken in new[] { film.Name, "Tom Hanks" })
         {
@@ -726,7 +729,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         app = await RunningApp.StartAsync();
         var journey = Hanks();
         var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
-        // The other's text: written afresh once, with a Diagram, a Highlight and a personal Passage.
+        // The other's text: written afresh once, with a Diagram, a Highlight and a Passage.
         const string Fence = "```mermaid\nflowchart TD\n    Josh --> Zoltar\n```";
         journey.Refresh(film, [new($"A boy grows up.[1]\n\n{Fence}", "fake", null, Now, [], [Cited(1)], null)], Now);
         journey.AddSection(film, "### Why a piano?\n\nIt was in the shop.", "fake", Now);
@@ -741,7 +744,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         var its = Diagram(journey, "Its own", [film]);
         its.FromSection = film.Sections[0];
         its.FromConcept = film;
-        its.Derivation = new(film.Name, film.Sections[0].Text.IndexOf("```", StringComparison.Ordinal), 2, "fake", null, null, Now, false);
+        its.Derivation = new(film.Name, film.Sections[0].Text.IndexOf("```", StringComparison.Ordinal), 2, "fake", null, null, Now);
         var started = KnowledgeJourney.Start("Zoltar machines", People.Owner, Now);
         await SaveAsync(journey, started);
         Assert.True(await app.Services.GetRequiredService<JourneyWriter>().OpenAsync(journey.Id, People.Owner, film.Id));
@@ -772,8 +775,8 @@ public sealed class MergingConceptsTests : IAsyncDisposable
                 ["A 1988 film.", $"### Big (1988 film)\n\nA boy grows up.[1]\n\n{Fence}", "### Why a piano?\n\nIt was in the shop."], text.Select(s => s.Text));
             Assert.Equal([0, 1, 2], text.Select(s => s.Position));
             Assert.All(text, s => Assert.Equal(1, s.Version));
-            // A Passage's mark, a Highlight and what was copied from the text still fit it.
-            Assert.Equal(Visibility.Personal, Assert.Single(text[1].Passages).Visibility);
+            // A Passage, a Highlight and what was copied from the text still fit it.
+            Assert.Equal("A boy wakes up grown.", Assert.Single(text[1].Passages).Text);
             var highlight = Assert.Single(text[1].Highlights);
             Assert.Equal(("boy", 1 + "Big(1988film)".Length, words.Id), (highlight.Words, highlight.Start, highlight.Topic.Id));
             Assert.Empty(text[0].Highlights);
@@ -883,7 +886,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Bringing_back_the_others_earlier_text_publishes_nothing()
+    public async Task The_others_earlier_text_is_brought_back_beside_the_kept_ones()
     {
         app = await RunningApp.StartAsync();
         var journey = Hanks();
@@ -894,12 +897,6 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         var writer = app.Services.GetRequiredService<JourneyWriter>();
         Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
 
-        // Marked only now, in another place than its earlier wording had.
-        await UseAsync(async db =>
-        {
-            int its = await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id && s.Position == 1).Select(s => s.Id).SingleAsync();
-            Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, its, Visibility.Personal));
-        });
         // The kept one's text was Version 1, so the other's first Version is the second.
         Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, big.Id, 2));
 
@@ -907,60 +904,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         {
             var now = await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id).OrderBy(s => s.Position).ToListAsync();
             Assert.Equal(["The film Big.", "### Cast\n\nTom Hanks."], now.Select(s => s.Text));
-            Assert.All(now, s => Assert.Equal(Visibility.Personal, s.Visibility));
         });
-    }
-
-    [Fact]
-    public async Task A_place_with_no_text_now_still_says_what_is_personal_there()
-    {
-        var journey = Hanks();
-        var big = Named(journey, "Big");
-        static RewrittenSection New(string text) => new(text, "fake", null, Now, [], [], null);
-        // Version 1 has one Section, and Versions 2 and 3 two, the second marked personal once it was written afresh.
-        journey.Refresh(big, [New("Once more.")], Now);
-        journey.AddSection(big, "The other's.", "fake", Now);
-        journey.Refresh(big, [New("Again."), New("The other's, again.")], Now);
-        big.Sections[1].Visibility = Visibility.Personal;
-        await SetIdsAsync(journey);
-
-        Assert.True(journey.Restore(big, 1, Now));
-        Assert.True(journey.Restore(big, 2, Now));
-
-        Assert.Equal([Visibility.Public, Visibility.Personal], big.Sections.Select(s => s.Visibility));
-    }
-
-    [Fact]
-    public async Task A_Section_marked_personal_while_topics_are_tied_together_keeps_what_was_written_personal()
-    {
-        app = await RunningApp.StartAsync();
-        var journey = Hanks();
-        await SaveAsync(journey);
-        var big = Named(journey, "Big");
-        var gate = new TaskCompletionSource();
-        var model = new Listening { Gate = gate.Task };
-        var writer = new JourneyWriter(
-            app.Services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new SourceRegistry([])), model,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<JourneyWriter>.Instance);
-        var writing = await writer.AskAsync(journey.Id, People.Owner, big.Id, RequestKind.TieTogether, joined: [journey.Root.Id]);
-        await writer.SetSectionVisibilityAsync(journey.Id, big.Sections[0].Id, Visibility.Personal);
-        gate.SetResult();
-        await writing.Events!.ReadAllAsync().ToListAsync();
-
-        await UseAsync(async db => Assert.Equal(
-            [Visibility.Personal, Visibility.Personal],
-            await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id).Select(s => s.Visibility).ToListAsync()));
-    }
-
-    [Fact]
-    public void Tying_merged_topics_together_draws_on_no_personal_text()
-    {
-        var journey = Hanks();
-        var big = Named(journey, "Big");
-        journey.AddSection(big, "My own notes.", "fake", Now, visibility: Visibility.Personal);
-
-        // What is written is public, and could repeat it.
-        Assert.Equal("A 1988 film.", journey.RequestFor(big, RequestKind.TieTogether).Text);
     }
 
     [Fact]
@@ -1208,7 +1152,6 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     private static Passage Cited(int number) => new(number, "Big", null, "A boy wakes up grown.", "1", Now)
     {
         SourceId = WikipediaSource.Id,
-        Visibility = Visibility.Personal,
     };
 
     private static JourneyAsset Diagram(KnowledgeJourney journey, string title, Concept[] concepts)

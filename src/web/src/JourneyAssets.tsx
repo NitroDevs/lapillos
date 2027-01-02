@@ -1,13 +1,6 @@
 import { AddPlace } from "./AddPlace";
 import { Diagram } from "./Diagram";
-import {
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { StoneActionsContext } from "./actions";
 import {
@@ -26,7 +19,6 @@ interface Props {
   showing: boolean;
   /** The Asset just saved, to open on. */
   savedId?: string;
-  selectedId?: string;
   /** Opens on the whole journey’s. */
   whole?: boolean;
   /** Words from the text to open on adding a place of. */
@@ -61,7 +53,6 @@ export function JourneyAssets({
   concept,
   showing,
   savedId,
-  selectedId = savedId,
   whole,
   place,
   onBackToText,
@@ -74,7 +65,7 @@ export function JourneyAssets({
     assets,
     assetsChanged,
     canEdit,
-    isOwner,
+    hasPublicLink,
     lockedBy,
   } = useContext(StoneActionsContext);
   const api = useMemo(
@@ -85,7 +76,7 @@ export function JourneyAssets({
   const [items, setItems] = useState<JourneyAsset[]>();
   const picker = useRef<HTMLInputElement>(null);
   const [all, setAll] = useState(!!whole);
-  const [selected, setSelected] = useState(selectedId);
+  const [selected, setSelected] = useState(savedId);
   /** The Asset saved just now, which says so. */
   const [saved, setSaved] = useState(savedId);
   /** The file chosen to be added, once it has been. */
@@ -106,7 +97,7 @@ export function JourneyAssets({
     (c) => !item?.concepts.some((use) => use.id === c.id),
   );
   /** The Asset to go to once it has loaded. */
-  const goTo = useRef(selectedId);
+  const goTo = useRef(savedId);
   // Again when the card's count changes, as writing may have kept a Diagram.
   useEffect(() => {
     if (!showing) return;
@@ -296,8 +287,12 @@ export function JourneyAssets({
             </label>
             <small>
               {isPdf(file)
-                ? "It starts personal. The original file is kept, including metadata. It isn’t sent to the AI unless you ask a question of it."
-                : "It starts personal. It is kept as a still, without the photo’s metadata."}
+                ? "The original file is kept, including metadata. It isn’t sent to the AI unless you ask a question of it."
+                : "It is kept as a still, without the photo’s metadata."}
+              {hasPublicLink &&
+                (isPdf(file)
+                  ? " This journey is public, so anyone with its link can download the whole file."
+                  : " This journey is public, so anyone with its link will see it.")}
             </small>
             <div className="asset-actions">
               <button className="button primary">
@@ -348,14 +343,7 @@ export function JourneyAssets({
                 isPublic={!!publicToken}
               />
             ) : item.kind === "Map" ? (
-              <SavedPlace item={item}>
-                {isOwner && canEdit && item.visibility === "personal" && (
-                  <small>
-                    Making this place public shows exactly where it is to anyone
-                    with the public link.
-                  </small>
-                )}
-              </SavedPlace>
+              <SavedPlace item={item} />
             ) : item.fileMissing ? (
               <p className="notice" role="status">
                 This {item.kind === "Document" ? "PDF" : "image"}’s file is
@@ -366,13 +354,6 @@ export function JourneyAssets({
                 <a href={item.url} target="_blank" rel="noreferrer">
                   Open the PDF
                 </a>
-                {isOwner && canEdit && item.visibility === "personal" && (
-                  <small>
-                    {" "}
-                    Making this PDF public shares the entire original file,
-                    including metadata.
-                  </small>
-                )}
               </p>
             ) : missing ? (
               <p className="notice problem" role="alert">
@@ -388,11 +369,15 @@ export function JourneyAssets({
                 />
               </a>
             )}
-            {!publicToken && (
+            {!publicToken && (item.reader || item.agent) && (
               <p className="asset-credit">
-                {item.visibility === "personal" ? "Personal" : "Public"}
-                {item.reader && ` · Saved by ${item.reader}`}
-                {item.agent && ` via ${item.agent}`}
+                {[
+                  "Saved",
+                  item.reader && `by ${item.reader}`,
+                  item.agent && `via ${item.agent}`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               </p>
             )}
             {deleting && canEdit ? (
@@ -492,27 +477,14 @@ export function JourneyAssets({
                     <button className="button">Link</button>
                   </form>
                 )}
+                {canEdit && hasPublicLink && available.length > 0 && (
+                  <small>
+                    This journey is public, so anyone with its link will see
+                    this beside a topic it shows.
+                  </small>
+                )}
                 {canEdit && (
                   <div className="asset-actions">
-                    {isOwner && (
-                      <button
-                        className="button"
-                        onClick={() =>
-                          void change(() =>
-                            api.visibility(
-                              item.id,
-                              item.visibility === "personal"
-                                ? "public"
-                                : "personal",
-                            ),
-                          )
-                        }
-                      >
-                        {item.visibility === "personal"
-                          ? "Make public"
-                          : "Make personal"}
-                      </button>
-                    )}
                     <button
                       className="button plain danger"
                       data-delete
@@ -580,13 +552,7 @@ export function JourneyAssets({
                     )}
                     <span>{a.title}</span>
                     <small>
-                      {[
-                        KIND[a.kind],
-                        a.fileMissing && "File missing",
-                        !publicToken && a.visibility === "personal"
-                          ? "Personal"
-                          : null,
-                      ]
+                      {[KIND[a.kind], a.fileMissing && "File missing"]
                         .filter(Boolean)
                         .join(" · ")}
                     </small>
@@ -623,13 +589,7 @@ function message(e: unknown) {
     : "Couldn’t update Assets. Please try again.";
 }
 
-function SavedPlace({
-  item,
-  children,
-}: {
-  item: JourneyAsset;
-  children: ReactNode;
-}) {
+function SavedPlace({ item }: { item: JourneyAsset }) {
   const { place, latitude, longitude } = item.map ?? {};
   const where = place ?? `${latitude}, ${longitude}`;
   return (
@@ -638,8 +598,7 @@ function SavedPlace({
       <p>
         <a href={item.mapUrl} target="_blank" rel="noreferrer">
           Open in Google Maps
-        </a>{" "}
-        {children}
+        </a>
       </p>
     </>
   );
@@ -684,15 +643,6 @@ function SavedDiagram({
           <br />
           Written by{" "}
           {[from.agent, from.provider, from.model].filter(Boolean).join(" · ")}
-          {item.visibility === "personal" &&
-            from.personal &&
-            !from.sectionId && (
-              <>
-                <br />
-                The personal Section is gone, so this Diagram must stay
-                personal.
-              </>
-            )}
         </p>
       )}
     </>

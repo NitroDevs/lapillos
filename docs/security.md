@@ -28,7 +28,7 @@ accepts once. A session can add a passkey only in its first 10 minutes, so that 
 See [Sign-in and sharing](sign-in-and-sharing.md#passkeys).
 
 Public links are the one way in without signing in: `GET` only, under `/api/public`, for the journey whose 256-bit
-token is in the address, with personal text left out, no names, and no call to the AI. They have their own limit per
+token is in the address, with no names and no call to the AI. They have their own limit per
 client, and another for Assets' files, are never kept by shared caches (browsers ask again each load, by ETag) or
 indexed, and send no `Referer` on. With Access on, the server lets through only those paths and the web app's own files
 without a token. See [Sign-in and sharing](sign-in-and-sharing.md#public-links).
@@ -45,21 +45,18 @@ so they share a limit and can't pose as someone else. See
 [Telling visitors apart](deploying.md#telling-visitors-apart). An IPv6 visitor counts by the first 64 bits of the address,
 as they can choose the rest.
 
-## Personal and public text
+## Private and public journeys
 
-A Section, a Passage or an Asset marked personal, and every Passage from a personal Source, stays out of a public link, an
-export without personal text and what an agent reads through a token that doesn't include it. Only the journey's owner
-decides what a public link shows, in the app or through their own agent.
+A journey is private until its owner shares it, and then all of it is shared. Nothing inside one can be hidden
+([ADR 0045](adr/0045-a-journey-is-private-or-public.md)).
 
-- **The mark follows the text.** A Section carried unchanged into another Version has one mark in all of them, and
-  bringing back an earlier Version publishes nothing that was personal.
-- **Assets start personal**, whoever supplies them. A Diagram copied from a personal Section can be made public only while
-  that Section is in its Concept's current text and public. After that the two have marks of their own: hiding the
-  Section again doesn't hide the Diagram.
-- **What a mark can't do.** The AI's text may say in other words what a personal Passage said. The app says so where a
-  public link is turned on.
-- **People who may read a shared journey** see its personal text in the app, as it is shared with them. The mark is for a
-  public link, exports and agents.
+- **Only the owner turns on a public link,** after reading what it shows. It shows all the text, the quotes, also those from
+  a Zotero library, a Plex library, a folder or a PDF, and the files what is shown uses, which anyone with the link can
+  download.
+- **What is added later shows too,** by whoever may change the journey, and by their agents. The app says so where a file, a
+  place or an answer from a PDF is added.
+- **Only the owner exports a journey.** People it is shared with read all of it in the app.
+- **An older file's marks** have no effect. An imported journey is private, and the answer says how many parts were marked.
 
 A Person's overview counts only what is their own, and is given to nobody else.
 
@@ -124,12 +121,12 @@ text, and the web app shows it as an image, in which no script runs.
 its Person's, with their rules: 404 for journeys they can't read, 403 on one shared to read, 423 under someone else's
 lock. It refuses plain HTTP unless the app is local or `SignIn:AllowHttp` is on, a request with an `Origin` other than
 the app's, so that a page can't use a token it found, and more than `Mcp:PerToken:PerMinute` calls a minute. Writing
-needs a write token and `Mcp:Write`. What agents read leaves personal text out unless the token was made to include it,
-and what they write is checked as an import is. An agent can change only what an agent wrote for the same Person, and
-can make public what is personal only for the journey's owner, through a token that includes personal text. Calls that
+needs a write token and `Mcp:Write`. Agents read what their Person may read, and what they write is checked as an
+import is. An agent can change only what an agent wrote for the same Person, and can't share a journey or turn on its
+public link. Calls that
 send a whole file, or a whole journey either way, take turns, two at a time for all tokens, as each holds it several
 times over in memory. With `Mcp:Sources`, agents also search the Sources the app holds, as their Person may in the app:
-personal ones only with a token that includes personal text, never with a Source's key, token, path or address, and
+personal ones only with a token made to, never with a Source's key, token, path or address, and
 within each Source's agent searches a minute. With `Mcp:Asks`, a Person's click can start their own agent's work: only
 theirs, through a write token, with at most 10 asks open, and with nothing of a journey's text in the event that wakes it
 ([Exploring with your own agent](explore-with-your-own-agent.md#security)). See

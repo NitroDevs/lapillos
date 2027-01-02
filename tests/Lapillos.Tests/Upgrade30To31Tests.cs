@@ -42,7 +42,7 @@ public sealed class Upgrade30To31Tests : IDisposable
         await using var db = Open();
         var diagram = await db.Assets.Include(a => a.Associations).ThenInclude(x => x.Concept).SingleAsync(a => a.Kind == AssetKind.Diagram);
         Assert.Equal((AssetOrigin.Extraction, "flowchart LR\nA[Lava] --> B[Pumice]", 2, 3), (diagram.Origin, diagram.Text, diagram.FromSectionId, diagram.FromConceptId));
-        Assert.Equal(new AssetDerivation("Pumice", 0, 1, "scripted", "Scripted", null, new DateTime(2026, 12, 16, 3, 48, 30, DateTimeKind.Unspecified), false), diagram.Derivation);
+        Assert.Equal(new AssetDerivation("Pumice", 0, 1, "scripted", "Scripted", null, new DateTime(2026, 12, 16, 3, 48, 30, DateTimeKind.Unspecified)), diagram.Derivation);
         Assert.Equal(["Pumice"], diagram.Associations.Select(a => a.Concept.Name));
     }
 

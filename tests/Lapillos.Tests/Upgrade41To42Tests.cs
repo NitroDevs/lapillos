@@ -42,7 +42,7 @@ public sealed class Upgrade41To42Tests : IDisposable
         await using var db = Open();
         var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Events).Include(j => j.Eras).SingleAsync(j => j.Eras.Count > 0);
         var dated = journey.Concepts.SelectMany(c => c.Events).OrderBy(e => e.Id).ToList();
-        Assert.Equal([("Pompeii is buried", "0079-08-24?", Visibility.Public), ("A visit to Etna", "2026-05", Visibility.Personal)], dated.Select(e => (e.Name, e.Date, e.Visibility)));
+        Assert.Equal([("Pompeii is buried", "0079-08-24?"), ("A visit to Etna", "2026-05")], dated.Select(e => (e.Name, e.Date)));
         Assert.Equal(("the scripted model", "Claude Code"), (dated[0].Quote, dated[0].Agent?.Name));
         Assert.Equal(["Antiquity", "Today"], journey.Eras.OrderBy(e => e.Id).Select(e => e.Name));
 

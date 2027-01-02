@@ -149,18 +149,17 @@ public sealed class CitationCheckTests : IAsyncDisposable
     }
 
     [Fact]
-    public void A_Section_that_loses_its_last_citation_of_a_PDF_is_still_known_to_be_written_from_it()
+    public void A_Section_that_loses_its_last_citation_of_a_PDF_has_nothing_suitable_in_it()
     {
         var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
         journey.AddSection(
             journey.Root, "From a PDF.[1] From an article.[2]", "m", DateTime.UtcNow,
             [new(SuppliedDocuments.Id, SourceUse.Cited), new(WikipediaSource.Id, SourceUse.Cited)],
-            [Passage(1, "Private words.", SuppliedDocuments.Id), Passage(2, Eiffel)], visibility: Visibility.Personal);
+            [Passage(1, "Private words.", SuppliedDocuments.Id), Passage(2, Eiffel)]);
         var section = journey.Root.Sections[0];
 
         journey.RemoveCitations(section, "From a PDF. From an article.[2]", DateTime.UtcNow);
 
-        Assert.True(section.IsPersonalFromDocuments);
         Assert.Equal([2], section.Passages.Select(p => p.Number));
         Assert.Equal((SourceUse.NothingSuitable, SourceUse.Cited), (section.Sources.UseOf(SuppliedDocuments.Id), section.Wikipedia));
     }
@@ -306,14 +305,13 @@ public sealed class CitationCheckTests : IAsyncDisposable
         await model.Asked;
         // An agent adds a Section and writes it again twice, and the one being checked is carried into each new Version.
         var writer = app.Services.GetRequiredService<JourneyWriter>();
-        var rights = new AgentRights(People.Owner, IncludesPersonal: true);
         var agent = new AgentWriter("Agent", People.Owner, "Ada");
-        var added = await writer.AddSectionByAgentAsync(Guid.Parse(id), rights, int.Parse(root[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
+        var added = await writer.AddSectionByAgentAsync(Guid.Parse(id), People.Owner, int.Parse(root[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
         Assert.Equal(AgentChange.Done, added.Change);
         for (int i = 0; i < 2; i++)
         {
             int theirs = (await SectionAsync(app, id, root, 1)).GetProperty("id").GetInt32();
-            var revised = await writer.ReviseSectionByAgentAsync(Guid.Parse(id), rights, theirs, new Section(0, $"Again {i}.", "m", DateTime.UtcNow), agent);
+            var revised = await writer.ReviseSectionByAgentAsync(Guid.Parse(id), People.Owner, theirs, new Section(0, $"Again {i}.", "m", DateTime.UtcNow), agent);
             Assert.Equal(AgentChange.Done, revised.Change);
         }
 
@@ -396,11 +394,10 @@ public sealed class CitationCheckTests : IAsyncDisposable
         await model.Asked;
         // An agent adds to the first one's text and changes that, so an earlier Version has a copy of what is being checked.
         var writer = app.Services.GetRequiredService<JourneyWriter>();
-        var rights = new AgentRights(People.Owner, IncludesPersonal: true);
         var agent = new AgentWriter("Agent", People.Owner, "Ada");
-        await writer.AddSectionByAgentAsync(Guid.Parse(id), rights, int.Parse(topics[0].Id[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
+        await writer.AddSectionByAgentAsync(Guid.Parse(id), People.Owner, int.Parse(topics[0].Id[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
         int theirs = (await SectionAsync(app, id, topics[0].Id, 1)).GetProperty("id").GetInt32();
-        await writer.ReviseSectionByAgentAsync(Guid.Parse(id), rights, theirs, new Section(0, "Again.", "m", DateTime.UtcNow), agent);
+        await writer.ReviseSectionByAgentAsync(Guid.Parse(id), People.Owner, theirs, new Section(0, "Again.", "m", DateTime.UtcNow), agent);
         await MergeAsync(root, topics[0].Id);
         // That copy, headed by its name, is brought back as the first of the text that is merged next.
         await PostAsync(app, $"/api/journeys/{id}/concepts/{root}/versions/2/restore");

@@ -42,7 +42,7 @@ public sealed class Upgrade29To30Tests : IDisposable
 
         await using var db = Open();
         var asset = await db.Assets.Include(a => a.Associations.OrderBy(x => x.Id)).ThenInclude(x => x.Concept).SingleAsync();
-        Assert.Equal(("Lava flow at night", Visibility.Personal), (asset.Title, asset.Visibility));
+        Assert.Equal("Lava flow at night", asset.Title);
         Assert.Equal(["Lava", "Pumice"], asset.Associations.Select(a => a.Concept.Name));
     }
 

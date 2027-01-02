@@ -103,7 +103,7 @@ public partial class JourneyWriter
             {
                 starting.Mark(concept.Id, RequestKind.Explore);
                 basis = journey.RequestFor(concept, RequestKind.Refresh);
-                shown = concept.Sections.Count(s => s.Visibility == Visibility.Public);
+                shown = concept.Sections.Count;
             }
         });
         if (basis is null)
@@ -127,8 +127,7 @@ public partial class JourneyWriter
 
             await ChangeAsync(journeyId, personId, conceptId, (_, concept) =>
             {
-                // Text marked personal meanwhile must not show through the line.
-                if (concept.Summary.Length == 0 && concept.Sections.Count(s => s.Visibility == Visibility.Public) >= shown)
+                if (concept.Summary.Length == 0 && concept.Sections.Count >= shown)
                 {
                     concept.Summary = summary;
                 }

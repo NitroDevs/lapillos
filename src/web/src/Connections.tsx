@@ -378,7 +378,6 @@ function HopMark({
               {wordsFor(evidence.sourceId).name} · {evidence.title}
             </span>
           )}
-          {evidence.personal && <span> · Personal</span>}
         </>
       ) : (
         "The Passages checked didn’t support this relationship. It may still be accurate."

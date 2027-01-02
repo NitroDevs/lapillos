@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,8 +16,8 @@ namespace Lapillos.Tests;
 
 /// <summary>
 /// Citing a PDF kept with a journey (ADR 0026, issue 60): a Question answered from the PDFs a reader chose, with each
-/// Passage's page, refused without a Model Call when one has no text; who may ask; and that neither the answer, its
-/// Passages nor the PDF's title leaves the journey where personal text doesn't.
+/// Passage's page, refused without a Model Call when one has no text; who may ask; and
+/// that the PDF is there wherever the answer is, on a public link and in a file.
 /// </summary>
 public sealed class SuppliedDocumentTests : IAsyncLifetime
 {
@@ -105,8 +104,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
 
         Assert.Equal([("Page 1", "p1", 1), ("Page 3", "p3", 3)],
             found.Passages.Select(p => (p.Heading!, p.Locator!, SuppliedDocuments.PageOf(p)!.Value)));
-        Assert.All(found.Passages, p => Assert.Equal((text.AssetId, Visibility.Personal, true),
-            (SuppliedDocuments.AssetOf(p)!.Value, p.Visibility, p.KeptBack())));
+        Assert.All(found.Passages, p => Assert.Equal(text.AssetId, SuppliedDocuments.AssetOf(p)!.Value));
         // Two share the room, and are numbered on.
         var two = SuppliedDocuments.Find([text, text with { AssetId = Guid.CreateVersion7(), Title = "Other" }], "basalt", 4_000);
         Assert.Equal(Enumerable.Range(1, two.Passages.Count), two.Passages.Select(p => p.Number));
@@ -152,7 +150,6 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         string answer = await AskAsync(app.Client, id, root, "How long did each basalt column take to cool?", pdf);
 
         Assert.Contains("\"type\":\"done\"", answer, StringComparison.Ordinal);
-        Assert.Contains("\"visibility\":\"personal\"", answer.Split('\n').Single(l => l.Contains("textComplete", StringComparison.Ordinal)), StringComparison.Ordinal);
         string prompt = prompts.Last();
         Assert.Contains("PDF \"Larkspur survey\", page 3", prompt, StringComparison.Ordinal);
         Assert.Contains("Each column took 412 years to cool.", prompt, StringComparison.Ordinal);
@@ -160,7 +157,6 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Contains("do not guess at what the rest says", prompt, StringComparison.Ordinal);
 
         var section = await LastSectionAsync(app.Client, id, root);
-        Assert.Equal("personal", section.GetProperty("visibility").GetString());
         Assert.Contains(section.GetProperty("sources").EnumerateArray(),
             s => (s.GetProperty("sourceId").GetString(), s.GetProperty("use").GetString()) == ("documents", "Cited"));
         // The scripted model cites the first Passage, which is the PDF's start.
@@ -173,18 +169,14 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.True(logs.Holds("[1]* Page 1"));
         Assert.False(logs.Holds("Larkspur"));
 
-        // Without it, the next Question isn't told of the PDF, nor of what was written from it, as its answer is public.
+        // Without it, the next Question isn't given the PDF, and is told what was asked before.
         await AskAsync(app.Client, id, root, "And what else?");
-        Assert.DoesNotContain("PDF", prompts.Last(), StringComparison.Ordinal);
-        Assert.DoesNotContain("How long did each basalt column", prompts.Last(), StringComparison.Ordinal);
-        Assert.Equal("public", (await LastSectionAsync(app.Client, id, root)).GetProperty("visibility").GetString());
-        // With it, an answer that stays personal is.
-        await AskAsync(app.Client, id, root, "And the harbour?", pdf);
+        Assert.DoesNotContain("PDF \"Larkspur survey\"", prompts.Last(), StringComparison.Ordinal);
         Assert.Contains("How long did each basalt column", prompts.Last(), StringComparison.Ordinal);
 
         // What was cited stays when the PDF is deleted.
         Assert.True((await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{pdf}")).IsSuccessStatusCode);
-        Assert.Equal("Larkspur survey", (await LastSectionAsync(app.Client, id, root)).GetProperty("passages")[0].GetProperty("title").GetString());
+        Assert.Equal("Larkspur survey", (await SectionsAsync(app.Client, id, root))[1].GetProperty("passages")[0].GetProperty("title").GetString());
     }
 
     [Fact]
@@ -295,44 +287,36 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Contains("\"type\":\"done\"", await AskAsync(grace, id, root, "How did the basalt cool?", pdf), StringComparison.Ordinal);
         Assert.StartsWith("Larkspur survey report",
             (await LastSectionAsync(grace, id, root)).GetProperty("passages")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
-        // Her own export is anyone's but the owner's: it leaves out the answer, and says nothing of the PDF.
-        Assert.DoesNotContain("Survey", await grace.GetStringAsync($"/api/journeys/{id}/export"), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task A_public_link_shows_neither_the_answer_nor_once_it_is_public_the_PDF_it_came_from()
+    public async Task A_public_link_shows_the_answer_and_the_PDF_it_came_from()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
-        string pdf = await SupplyAsync(app.Client, id, Survey(), "Larkspur survey", root);
+        // Linked to nothing: an answer from it is enough.
+        string pdf = await SupplyAsync(app.Client, id, Survey(), "Larkspur survey");
+        string unused = await SupplyAsync(app.Client, id, Survey(), "Never cited");
         await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
         var link = await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/public");
-        Assert.True(link.GetProperty("personalText").GetBoolean());
         string open = $"/api/public/{link.GetProperty("link").GetString()!.Split('/')[^1]}";
         var visitor = Client(app);
 
-        Assert.Equal(1, (await JsonAsync(visitor, HttpMethod.Get, $"{open}/concepts/{root}/sections")).GetArrayLength());
-
-        // Its owner makes the answer public. The PDF is still personal, so its words, title and page stay back.
-        int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
-        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
         var shown = (await JsonAsync(visitor, HttpMethod.Get, $"{open}/concepts/{root}/sections")).EnumerateArray().ToList();
+
         Assert.Equal(2, shown.Count);
         var passage = shown[1].GetProperty("passages")[0];
-        Assert.Equal((SuppliedDocuments.KeptBackTitle, "", true),
-            (passage.GetProperty("title").GetString(), passage.GetProperty("text").GetString(), passage.GetProperty("textKeptBack").GetBoolean()));
-        Assert.False(passage.TryGetProperty("assetId", out _) || passage.TryGetProperty("page", out _));
-        string everything = await visitor.GetStringAsync(open) + shown[1].GetRawText() + await visitor.GetStringAsync($"{open}/assets");
-        Assert.DoesNotContain("Larkspur", everything, StringComparison.Ordinal);
-        Assert.DoesNotContain(pdf.Replace("-", "", StringComparison.Ordinal), everything.Replace("-", "", StringComparison.Ordinal), StringComparison.Ordinal);
-
-        // Nor may its Passage be made public by itself.
-        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sections/{section}/passages/1/visibility", new { visibility = "public" });
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(("Larkspur survey", 1, Guid.Parse(pdf), false), (passage.GetProperty("title").GetString(), passage.GetProperty("page").GetInt32(),
+            passage.GetProperty("assetId").GetGuid(), passage.GetProperty("textKeptBack").GetBoolean()));
+        Assert.StartsWith("Larkspur survey report", passage.GetProperty("text").GetString(), StringComparison.Ordinal);
+        var asset = Assert.Single((await JsonAsync(visitor, HttpMethod.Get, $"{open}/assets")).EnumerateArray());
+        Assert.Equal(pdf, asset.GetProperty("id").GetString());
+        Assert.Equal(Survey(), await visitor.GetByteArrayAsync($"{open}/assets/{pdf}/file"));
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{open}/assets/{unused}/file")).StatusCode);
     }
 
     [Fact]
-    public async Task An_export_keeps_what_was_cited_with_the_PDF_or_says_nothing_of_it()
+    public async Task An_export_keeps_what_was_cited_with_the_PDF_or_without_it()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
@@ -345,45 +329,25 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         var asset = Assert.Single((await JsonAsync(app.Client, HttpMethod.Get, $"/api/journeys/{copy}/assets")).EnumerateArray());
         var section = await LastSectionAsync(app.Client, copy, copied);
         var passage = section.GetProperty("passages")[0];
-        Assert.Equal("personal", section.GetProperty("visibility").GetString());
         Assert.NotEqual(pdf, asset.GetProperty("id").GetString());
         Assert.Equal((asset.GetProperty("id").GetGuid(), 1), (passage.GetProperty("assetId").GetGuid(), passage.GetProperty("page").GetInt32()));
         Assert.Contains("\"type\":\"done\"",
             await AskAsync(app.Client, copy, copied, "And the harbour?", asset.GetProperty("id").GetString()!), StringComparison.Ordinal);
 
-        // Without the PDF in the file, what was cited stays, and leads nowhere. The answer is known to be from a PDF even where
-        // the file doesn't name its Sources, so a later question for everyone isn't told what it says.
+        // Without the PDF in the file, what was cited stays, and leads nowhere.
         var cut = JsonNode.Parse(whole)!;
         cut["assets"] = new JsonArray();
-        foreach (var part in cut["concepts"]!.AsArray().SelectMany(c => c!["sections"]!.AsArray()))
-        {
-            part!.AsObject().Remove("sources");
-        }
-
         var (bare, bareRoot) = await ImportAsync(app.Client, Encoding.UTF8.GetBytes(cut.ToJsonString()));
         var kept = (await LastSectionAsync(app.Client, bare, bareRoot)).GetProperty("passages")[0];
         Assert.Equal("Larkspur survey", kept.GetProperty("title").GetString());
         Assert.False(kept.TryGetProperty("assetId", out _));
-        prompts.Clear();
-        await AskAsync(app.Client, bare, bareRoot, "And the harbour?");
-        Assert.DoesNotContain("How did the basalt cool", Assert.Single(prompts), StringComparison.Ordinal);
 
-        // Without personal text, and for a repository, there is no answer, and nothing of the PDF.
-        foreach (string choice in new[] { "personalText=false", "for=repository" })
-        {
-            Assert.DoesNotContain("Larkspur", await app.Client.GetStringAsync($"/api/journeys/{id}/export?{choice}"), StringComparison.Ordinal);
-        }
-
-        // Once the owner makes the answer public it goes in, and still says nothing of the PDF.
-        await JsonAsync(app.Client, HttpMethod.Put,
-            $"/api/journeys/{id}/sections/{(await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32()}/visibility", new { visibility = "public" });
-        byte[] repository = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?for=repository");
-        string text = Encoding.UTF8.GetString(repository);
-        Assert.Contains(SuppliedDocuments.KeptBackTitle, text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Larkspur", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(Guid.Parse(pdf).ToString("N"), text, StringComparison.Ordinal);
-        var (public_, publicRoot) = await ImportAsync(app.Client, repository);
-        Assert.True((await LastSectionAsync(app.Client, public_, publicRoot)).GetProperty("passages")[0].GetProperty("text").GetString() is "");
+        // A file for a repository holds the same.
+        byte[] repository = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?for=commit");
+        var (again, againRoot) = await ImportAsync(app.Client, repository);
+        passage = (await LastSectionAsync(app.Client, again, againRoot)).GetProperty("passages")[0];
+        Assert.Equal("Larkspur survey", passage.GetProperty("title").GetString());
+        Assert.StartsWith("Larkspur survey report", passage.GetProperty("text").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -408,158 +372,46 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Written_afresh_an_answer_reads_its_PDF_again_and_is_personal_again()
+    public async Task Written_afresh_an_answer_reads_its_PDF_again()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
         string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
         await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
         await AskAsync(app.Client, id, root, "And what else?");
-        int section = (await SectionsAsync(app.Client, id, root))[1].GetProperty("id").GetInt32();
-        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
         prompts.Clear();
         named.Clear();
 
         Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null), StringComparison.Ordinal);
 
-        // Only the answer that cited it is given it, and the public one after isn't told what that says.
-        // Nor is the summary, which a public link shows.
+        // Only the answer that cited it is given it, and both answers are told to what is written after them.
         string[] given = [.. prompts];
-        Assert.DoesNotContain("How did the basalt cool", Assert.Single(named), StringComparison.Ordinal);
-        Assert.Contains("And what else", named.Single(), StringComparison.Ordinal);
         Assert.Equal([false, true, false], given.Select(p => p.Contains("PDF \"Survey\", page 1", StringComparison.Ordinal)));
-        Assert.DoesNotContain("How did the basalt cool", given[2], StringComparison.Ordinal);
+        Assert.Contains("How did the basalt cool", given[2], StringComparison.Ordinal);
+        Assert.Contains("How did the basalt cool", Assert.Single(named), StringComparison.Ordinal);
         var sections = await SectionsAsync(app.Client, id, root);
-        Assert.Equal(["public", "personal", "public"], sections.Select(s => s.GetProperty("visibility").GetString()));
         Assert.Equal(Guid.Parse(pdf), sections[1].GetProperty("passages")[0].GetProperty("assetId").GetGuid());
 
-        // With the PDF gone it is written without it, twice, and is personal even though its owner had made it public. It is
-        // still known to be from a PDF, so what is written for everyone after it isn't told what it says.
+        // With the PDF gone it is written without it.
         await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{pdf}");
-        for (int i = 0; i < 2; i++)
-        {
-            section = sections[1].GetProperty("id").GetInt32();
-            await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
-            prompts.Clear();
-            named.Clear();
-            await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null);
-            Assert.All(prompts.Skip(2).Concat(named), p => Assert.DoesNotContain("How did the basalt cool", p, StringComparison.Ordinal));
-            sections = await SectionsAsync(app.Client, id, root);
-            Assert.Equal(["public", "personal", "public"], sections.Select(s => s.GetProperty("visibility").GetString()));
-            Assert.Equal(0, sections[1].GetProperty("passages").GetArrayLength());
-        }
+        await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null);
+        sections = await SectionsAsync(app.Client, id, root);
+        Assert.Equal((3, 0), (sections.Count, sections[1].GetProperty("passages").GetArrayLength()));
     }
 
     [Fact]
-    public async Task Only_the_owner_names_a_topic_from_a_personal_answer_or_a_Chat_told_of_one()
+    public async Task Whoever_may_edit_names_a_topic_from_an_answer_out_of_a_PDF()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
         string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
         await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
         var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
-        string at = $"/api/journeys/{id}/concepts/{root}";
-        object before = await TopicAsync("lava before");
-        await PostAsync(app.Client, $"{at}/refresh", null);
         await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
-        object after = await TopicAsync("lava after");
-        var own = new { section = 1 };
-        var highlight = new { highlight = "scripted model", section = 1, start = 4 };
-        int asked = named.Count;
 
-        foreach (var (address, body) in new (string, object)[] { ("ownTopic", own), ("highlight", highlight), ("chat/topic", after) })
-        {
-            var refused = await grace.PostAsJsonAsync($"{at}/{address}", body);
-            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-            Assert.Equal("documentPersonal", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-        }
+        string topic = await PostAsync(grace, $"/api/journeys/{id}/concepts/{root}/highlight", new { highlight = "scripted model", section = 1, start = 4 });
 
-        Assert.Equal(asked, named.Count);
-        // A reply from before the answer can't repeat it. The owner may choose to.
-        Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", before)).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, await KeepAsync(before));
-        Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(after));
-        Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"{at}/highlight", highlight), StringComparison.Ordinal);
-        // Bringing back the text from before the answer doesn't make what the Chat was told of it anyone's.
-        await JsonAsync(grace, HttpMethod.Post, $"{at}/versions/1/restore");
-        Assert.Equal(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
-        await JsonAsync(app.Client, HttpMethod.Post, $"{at}/versions/2/restore");
-        int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
-        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
-        Assert.Contains("\"type\":\"done\"", await PostAsync(grace, $"{at}/ownTopic", own), StringComparison.Ordinal);
-        Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
-
-        async Task<HttpStatusCode> KeepAsync(object topic) => (await grace.PostAsJsonAsync($"/api/journeys/{id}/loose-topics", new
-        {
-            name = $"Unheard {Guid.NewGuid():N}",
-            entry = JsonSerializer.SerializeToElement(topic).GetProperty("entry").GetString(),
-        })).StatusCode;
-
-        async Task<object> TopicAsync(string words)
-        {
-            string replied = (await PostAsync(grace, $"{at}/chat", new { message = "What is it?" })).Split('\n')
-                .Single(l => l.Contains("\"type\":\"replied\"", StringComparison.Ordinal));
-            return new { words, entry = JsonDocument.Parse(replied).RootElement.GetProperty("reply").GetProperty("id").GetString() };
-        }
-    }
-
-    [Fact]
-    public async Task Only_the_owner_adds_a_topic_from_a_journeys_Chat_told_of_an_answer_made_personal_since()
-    {
-        var app = await StartAsync();
-        var (id, root) = await StartJourneyAsync(app.Client);
-        string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
-        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
-        var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
-        string name = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
-            .Single(c => c.GetProperty("id").GetString() == root).GetProperty("name").GetString()!;
-        await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
-        int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
-        await SeeAsync("public");
-        string unnamed = await SayAsync("Hello"), told = await SayAsync($"Tell me of {name}"), later = await SayAsync("Go on");
-
-        foreach (string entry in new[] { unnamed, told, later })
-        {
-            Assert.NotEqual(HttpStatusCode.Conflict, await AddAsync(entry, "topic"));
-        }
-
-        await SeeAsync("personal");
-        int asked = named.Count;
-        // Later replies were given the Chat so far, so they count too.
-        foreach (string entry in new[] { told, later })
-        {
-            Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "topic"));
-            Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "suggestion"));
-            Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(entry));
-        }
-
-        Assert.Equal(HttpStatusCode.Created, await KeepAsync(unnamed));
-
-        Assert.Equal(asked, named.Count);
-        Assert.Equal(HttpStatusCode.OK, await AddAsync(unnamed, "suggestion"));
-
-        Task<JsonElement> SeeAsync(string visibility) =>
-            JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility });
-
-        async Task<string> SayAsync(string message)
-        {
-            string replied = (await PostAsync(grace, $"/api/journeys/{id}/chat", new { message })).Split('\n')
-                .Single(l => l.Contains("\"type\":\"replied\"", StringComparison.Ordinal));
-            string entry = JsonDocument.Parse(replied).RootElement.GetProperty("reply").GetProperty("id").GetString()!;
-            string suggested = $$"""[{"name":"Topic of {{entry}}","why":"","underId":{{root[1..]}},"under":"{{name}}"}]""";
-            await using var scope = app.Services.CreateAsyncScope();
-            int key = int.Parse(entry[1..], System.Globalization.CultureInfo.InvariantCulture);
-            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<ChatEntry>().Where(m => m.Id == key)
-                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Suggested, suggested));
-            return entry;
-        }
-
-        async Task<HttpStatusCode> KeepAsync(string entry) => (await grace.PostAsJsonAsync(
-            $"/api/journeys/{id}/loose-topics", new { name = $"Unheard {Guid.NewGuid():N}", entry })).StatusCode;
-
-        async Task<HttpStatusCode> AddAsync(string entry, string how) =>
-            (await grace.PostAsJsonAsync($"/api/journeys/{id}/chat/{how}",
-                new { entry, name = $"Topic of {entry}", words = $"Unheard {Guid.NewGuid():N}" })).StatusCode;
+        Assert.Contains("\"type\":\"done\"", topic, StringComparison.Ordinal);
     }
 
     // Agents.
@@ -571,48 +423,31 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         var (id, root) = await StartJourneyAsync(app.Client);
         string pdf = await SupplyAsync(app.Client, id, Survey(), "Larkspur survey");
         string scan = await SupplyAsync(app.Client, id, Pdfs.ReportLab, "Old letters");
-        var plain = await ConnectAsync(app, app.Client, includesPersonal: false);
-        var personal = await ConnectAsync(app, app.Client, includesPersonal: true);
+        var agent = await ConnectAsync(app, app.Client);
 
-        // Without personal text, a personal PDF isn't there.
-        Assert.Equal((404, "notFound"), Refusal(await plain.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "basalt" }))));
-        Assert.Equal((422, "documentNoText"), Refusal(await personal.CallToolAsync("search_document", Args(new { journeyId = id, assetId = scan, query = "basalt" }))));
-        Assert.Equal((400, "searchInvalid"), Refusal(await personal.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "" }))));
+        Assert.Equal((422, "documentNoText"), Refusal(await agent.CallToolAsync("search_document", Args(new { journeyId = id, assetId = scan, query = "basalt" }))));
+        Assert.Equal((400, "searchInvalid"), Refusal(await agent.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "" }))));
 
-        var found = Json(await personal.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "basalt columns cool", maxCharacters = 2_000 })));
+        var found = Json(await agent.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "basalt columns cool", maxCharacters = 2_000 })));
         Assert.Equal(("Larkspur survey", 4), (found.GetProperty("title").GetString(), found.GetProperty("pages").GetInt32()));
         var passages = found.GetProperty("passages").EnumerateArray().ToList();
         Assert.Contains(passages, p => p.GetProperty("heading").GetString() == "Page 3" && p.GetProperty("text").GetString()!.Contains("412 years", StringComparison.Ordinal));
-        Assert.All(passages, p => Assert.Equal("personal", p.GetProperty("visibility").GetString()));
         string reference = passages.Single(p => p.GetProperty("text").GetString()!.Contains("412 years", StringComparison.Ordinal)).GetProperty("ref").GetString()!;
 
-        object Section(string visibility) => new
+        object Section() => new
         {
             journeyId = id,
             conceptId = root,
-            section = new
-            {
-                text = "Each took 412 years.[1]",
-                model = "claude",
-                visibility,
-                passages = new[] { new { number = 1, @ref = reference } },
-            },
+            section = new { text = "Each took 412 years.[1]", model = "claude", passages = new[] { new { number = 1, @ref = reference } } },
         };
         // Renamed since it was searched.
-        Json(await personal.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId = pdf, title = "Larkspur, 1974" })));
-        var added = Json(await personal.CallToolAsync("add_section", Args(Section("personal")))).GetProperty("section");
+        Json(await agent.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId = pdf, title = "Larkspur, 1974" })));
+        var added = Json(await agent.CallToolAsync("add_section", Args(Section()))).GetProperty("section");
         Assert.Equal("Larkspur, 1974", added.GetProperty("passages")[0].GetProperty("title").GetString());
         Assert.Equal((3, Guid.Parse(pdf)), (added.GetProperty("passages")[0].GetProperty("page").GetInt32(), added.GetProperty("passages")[0].GetProperty("assetId").GetGuid()));
+        Assert.Contains("Larkspur", Text(await agent.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.Ordinal);
 
-        // The owner's agent may say it is public. Then an agent without personal text reads it, and not which PDF it is from.
-        Json(await personal.CallToolAsync("add_section", Args(Section("public"))));
-        string read = Text(await plain.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root })));
-        Assert.Contains("Each took 412 years.[1]", read, StringComparison.Ordinal);
-        Assert.Contains(SuppliedDocuments.KeptBackTitle, read, StringComparison.Ordinal);
-        Assert.DoesNotContain("Larkspur", read, StringComparison.Ordinal);
-        Assert.Contains("Larkspur", Text(await personal.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.Ordinal);
-
-        // Nor who it says the PDF is by, or a name for it, when it gives those itself.
+        // Another journey doesn't keep it, so nothing there may cite it, by ref or by its key.
         static object Own(string journey, string concept, string itemKey) => new
         {
             journeyId = journey,
@@ -621,43 +456,26 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
             {
                 text = "Each took 412 years.[1]",
                 model = "claude",
-                visibility = "public",
                 passages = new[]
                 {
-                    new
-                    {
-                        number = 1, source = "documents", title = "Larkspur", heading = "Page 3", locator = "p3", itemKey,
-                        text = "Larkspur says 412 years.", visibility = "personal", byline = "Larkspur, 1974", handle = "larkspur1974",
-                    },
+                    new { number = 1, source = "documents", title = "Larkspur", heading = "Page 3", locator = "p3", itemKey, text = "Larkspur says 412 years." },
                 },
             },
         };
         string key = Guid.Parse(pdf).ToString("N");
-        Json(await personal.CallToolAsync("add_section", Args(Own(id, root, key))));
-        Assert.DoesNotContain("larkspur", Text(await plain.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.OrdinalIgnoreCase);
-
-        // Another journey doesn't keep it, so nothing there may cite it, by ref or by its key.
+        Json(await agent.CallToolAsync("add_section", Args(Own(id, root, key))));
         var (other, otherRoot) = await StartJourneyAsync(app.Client);
-        Assert.Equal((404, "documentNotFound"), Refusal(await personal.CallToolAsync("add_section", Args(Own(other, otherRoot, key)))));
+        Assert.Equal((404, "documentNotFound"), Refusal(await agent.CallToolAsync("add_section", Args(Own(other, otherRoot, key)))));
 
-        // Someone else's agent, though it may read the PDF, may add only a personal one.
-        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
+        // The agent of anyone who may edit the journey does the same, and one of someone who may only read it searches it.
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "read" });
         var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
-        var hers = await ConnectAsync(app, grace, includesPersonal: true);
+        var hers = await ConnectAsync(app, grace);
         reference = Json(await hers.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "basalt" })))
             .GetProperty("passages")[0].GetProperty("ref").GetString()!;
-        Assert.Equal((403, "ownerOnly"), Refusal(await hers.CallToolAsync("add_section", Args(Section("public")))));
-        int written = Json(await hers.CallToolAsync("add_section", Args(Section("personal")))).GetProperty("section").GetProperty("id").GetInt32();
-        // Nor may she publish other words in its place once the owner has made it public, even with no PDF cited.
-        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{written}/visibility", new { visibility = "public" });
-        Assert.Equal((403, "ownerOnly"), Refusal(await hers.CallToolAsync("revise_section", Args(new
-        {
-            journeyId = id,
-            sectionId = written,
-            section = new { text = "Other words.", model = "claude", visibility = "public", passages = Array.Empty<object>() },
-        }))));
-        // And it reads the text of what is cited, as she does in the app.
-        Assert.Contains("Larkspur", Text(await hers.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.Ordinal);
+        Assert.Equal(403, Refusal(await hers.CallToolAsync("add_section", Args(Section()))).Status);
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
+        Json(await hers.CallToolAsync("add_section", Args(Section())));
     }
 
     // Helpers.
@@ -768,9 +586,9 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
     }
 
-    private async Task<McpClient> ConnectAsync(RunningApp app, HttpClient person, bool includesPersonal)
+    private async Task<McpClient> ConnectAsync(RunningApp app, HttpClient person)
     {
-        string token = (await JsonAsync(person, HttpMethod.Post, "/api/me/agent-tokens", new { name = "Claude Code", access = "write", includesPersonal }))
+        string token = (await JsonAsync(person, HttpMethod.Post, "/api/me/agent-tokens", new { name = "Claude Code", access = "write" }))
             .GetProperty("token").GetString()!;
         var http = new HttpClient();
         https.Add(http);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Lapillos.Tests;
 
@@ -86,30 +87,28 @@ public class ZoteroSourceTests
     }
 
     [Fact]
-    public async Task Whoever_exports_can_leave_the_librarys_text_out_and_the_file_still_imports()
+    public async Task A_file_an_earlier_release_wrote_without_the_librarys_text_still_imports()
     {
         await using var app = await RunningApp.StartAsync("--Zotero:Scripted", "true");
         string library = await WrittenAsync(app, "zotero");
-        string wikipedia = await WrittenAsync(app, "wikipedia");
-
-        var kept = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{library}/export"));
-        byte[] leftOut = await app.Client.GetByteArrayAsync($"/api/journeys/{library}/export?personalText=false");
-        var without = Passages(JsonDocument.Parse(leftOut).RootElement);
-        var publicText = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{wikipedia}/export?personalText=false"));
-
-        var passage = Assert.Single(kept);
+        var file = JsonNode.Parse(await app.Client.GetStringAsync($"/api/journeys/{library}/export"))!;
+        var passage = Assert.Single(Passages(file.Deserialize<JsonElement>()));
         Assert.Equal(("zotero", false), (passage.GetProperty("source").GetString(), passage.GetProperty("textKeptBack").GetBoolean()));
         Assert.NotEqual("", passage.GetProperty("text").GetString());
-        var keptBack = Assert.Single(without);
-        // What it is and who wrote it stay: only its words are left out.
+        var left = file["concepts"]!.AsArray().SelectMany(c => c!["sections"]!.AsArray()).SelectMany(s => s!["passages"]!.AsArray()).Single()!;
+        left["text"] = "";
+        left["textKeptBack"] = true;
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));
+
+        Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync());
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        // What it is and who wrote it are there, and the next file says again that its words aren't.
+        var kept = Assert.Single(Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{copy}/export")));
         Assert.Equal(
             ("", true, "Scripted, 2026", "scripted2026", passage.GetProperty("title").GetString()),
-            (keptBack.GetProperty("text").GetString(), keptBack.GetProperty("textKeptBack").GetBoolean(),
-                keptBack.GetProperty("byline").GetString(), keptBack.GetProperty("handle").GetString(), keptBack.GetProperty("title").GetString()));
-        Assert.NotEqual("", Assert.Single(publicText).GetProperty("text").GetString());
-
-        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(leftOut));
-        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+            (kept.GetProperty("text").GetString(), kept.GetProperty("textKeptBack").GetBoolean(),
+                kept.GetProperty("byline").GetString(), kept.GetProperty("handle").GetString(), kept.GetProperty("title").GetString()));
 
         static List<JsonElement> Passages(JsonElement export) =>
         [

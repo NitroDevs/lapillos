@@ -32,8 +32,6 @@ public class DatedEvent(string name, string date, DateTime writtenAt)
     /// shown, so nothing breaks when the text is written afresh: without them there it is only its writer's claim.
     /// </summary>
     public string? Quote { get; set; }
-    /// <summary>Personal keeps it off a public link.</summary>
-    public Visibility Visibility { get; set; }
     public string? AgentName { get; private set; }
     /// <summary>For whom the agent gave it or, with no agent, the Person who corrected it (<see cref="CorrectedBy"/>).</summary>
     public Guid? AgentReaderId { get; private set; }
@@ -57,7 +55,7 @@ public class DatedEvent(string name, string date, DateTime writtenAt)
     /// <summary>Makes it say what another does, by a Person's own hand.</summary>
     public void Correct(DatedEvent to, EventCorrector by)
     {
-        (Name, Date, Quote, Visibility, WrittenAt) = (to.Name, to.Date, to.Quote, to.Visibility, to.WrittenAt);
+        (Name, Date, Quote, WrittenAt) = (to.Name, to.Date, to.Quote, to.WrittenAt);
         (AgentName, AgentReaderId, AgentReader, Model) = (null, by.Id, by.Name, null);
     }
 

@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -64,17 +63,13 @@ public record PublicLink(string Token, DateTime Since, DateTime? ListedAt)
 /// app to put after its own address.
 /// </param>
 /// <param name="Since">When it was turned on.</param>
-/// <param name="PersonalText">
-/// Whether the journey cites the owner's own Sources, or has Passages or Sections marked personal, whose text the link
-/// leaves out, though the AI's text may still say what they said in other words.
-/// </param>
 /// <param name="AgentText">
-/// Whether an agent wrote any of its Sections, whose text may draw on code and notes the link doesn't show.
+/// Whether an agent wrote any of its Sections, whose text may draw on code and notes of the owner's.
 /// </param>
 /// <param name="ListedAt">
 /// When the journey was put on the Public list, which anyone who visits sees. Empty while it isn't on it.
 /// </param>
-public record PublicLinkView(string Link, DateTime Since, bool PersonalText, bool AgentText = false, DateTime? ListedAt = null);
+public record PublicLinkView(string Link, DateTime Since, bool AgentText = false, DateTime? ListedAt = null);
 
 /// <summary>
 /// A journey as anyone with its public link sees it: the map of its explored Concepts, with nothing about the People who
@@ -102,7 +97,7 @@ public static class PublicLinkCodes
 }
 
 /// <summary>
-/// Public links: an address that shows a journey's public text to anyone, read-only. The owner turns one on or off. Its
+/// Public links: an address that shows a journey to anyone, all its text, quotes, dates and files, read-only. The owner turns one on or off. Its
 /// routes only read, never reach the AI, and answer the same whoever asks, signed in or not. docs/sign-in-and-sharing.md
 /// is the design.
 /// </summary>
@@ -123,9 +118,6 @@ public static class PublicLinks
         path.StartsWithSegments(Page) || path.StartsWithSegments(Api) || path.StartsWithSegments("/assets")
         || path.StartsWithSegments("/icons") || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>The Sections a public link shows, of an explored Concept its map shows.</summary>
-    internal static readonly Expression<Func<Section, bool>> ShowsSection = s => s.Visibility == Visibility.Public;
 
     /// <summary>A public link's address.</summary>
     public static string Link(SignInSettings settings, string token) => $"{settings.PublicUrl}{Page}/{token}";
@@ -246,7 +238,7 @@ public static class PublicLinks
             int id = JourneyEndpoints.IdOf(conceptId);
             var sections = await Find(db, token)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == id && c.ExploredAt != null)
-                .SelectMany(c => c.Sections).Where(ShowsSection).OrderBy(s => s.Position)
+                .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
                 .Include(s => s.Topic)
                 .Include(s => s.Highlights).ThenInclude(h => h.Topic)
@@ -272,23 +264,13 @@ public static class PublicLinks
         return known ? Results.StatusCode(StatusCodes.Status304NotModified) : Results.Bytes(body, "application/json; charset=utf-8");
     }
 
-    /// <summary>The owner's view of the link, with whether the journey cites their own Sources.</summary>
+    /// <summary>The owner's view of the link, with whether an agent wrote any of the journey's text.</summary>
     public static async Task<PublicLinkView> ViewAsync(
         LapillosDb db, Guid journeyId, PublicLink link, SignInSettings settings, CancellationToken ct)
     {
-        var cited = await db.Journeys.Where(j => j.Id == journeyId)
-            .SelectMany(j => j.Concepts).SelectMany(c => c.Sections).SelectMany(s => s.Passages)
-            .Select(p => new { p.SourceId, p.ItemKey }).Distinct().ToListAsync(ct);
-        var anchors = await db.Journeys.Where(j => j.Id == journeyId)
-            .SelectMany(j => j.Concepts).Where(c => c.AnchorSourceId != null)
-            .Select(c => new { SourceId = c.AnchorSourceId, ItemKey = c.AnchorKey }).Distinct().ToListAsync(ct);
-        var sections = db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).SelectMany(c => c.Sections);
-        bool marked = await sections.AnyAsync(s => s.Visibility == Visibility.Personal
-            || s.Passages.Any(p => p.Visibility == Visibility.Personal), ct);
-        bool agent = await sections.AnyAsync(s => s.AgentName != null, ct);
-        bool personal = marked || cited.Any(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey))
-            || anchors.Any(a => SourceCatalog.IsPersonal(a.SourceId, a.ItemKey));
-        return new(Link(settings, link.Token), link.Since, personal, agent, link.ListedAt);
+        bool agent = await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).SelectMany(c => c.Sections)
+            .AnyAsync(s => s.AgentName != null, ct);
+        return new(Link(settings, link.Token), link.Since, agent, link.ListedAt);
     }
 
     /// <summary>
@@ -310,7 +292,7 @@ public static class PublicLinks
     /// <summary>
     /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts
     /// (or a Bridge's stones on the way to one, or on a Bridge between two Concepts once one of its stones is explored),
-    /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
+    /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and the pages they added are left out.
     /// </summary>
     internal static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct) =>
         Tokens.LooksLikeOne(token) ? await MapAsync(db, Find(db, token), ct) : null;
@@ -391,41 +373,30 @@ public static class PublicLinks
 
     private static ConceptView PublicConcept(Concept c) => View.Of(c) with
     {
-        HopEvidence = c.HopEvidence?.Visible(false),
         Status = c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading,
         Opened = false,
         Writing = false,
         Reader = null,
         ReaderId = null,
         LooseTopicId = null,
-        Anchor = c.Anchor is { } anchor && !SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? anchor : null,
+        Pages = null,
     };
 
     /// <summary>
-    /// A Section as anyone may see it: a Passage from the owner's own Sources, or marked personal, keeps its title but not
-    /// its text, a picture, sound, film or document from them is left out, and a topic leads somewhere only once it has
-    /// been explored. An agent's Section says which agent wrote it, but not for whom. A Section marked personal is never
-    /// asked for here.
+    /// A Section as anyone may see it: whole, but a topic leads somewhere only once it has been explored, and an agent's
+    /// Section says which agent wrote it, but not for whom.
     /// </summary>
     private static SectionView PublicSection(Section s)
     {
         var view = View.Of(s);
         return view with
         {
-            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => p.KeptBack()
-                ? View.KeptBack(p)
-                : View.Of(p))],
             Agent = s.Agent is { } agent ? agent with { ReaderId = null, Reader = null } : null,
-            Asset = s.Asset is { } asset && ShowsMedia(asset) ? view.Asset : null,
-            Media = View.Of(s.Media.Where(ShowsMedia)),
             Topic = s.Topic?.ExploredAt is null ? null : view.Topic,
             Highlights = [.. s.Highlights.Where(h => h.Topic.ExploredAt is not null).OrderBy(h => h.Id)
                 .Select(h => new HighlightView(h.Words, h.Start, new(View.Id(h.Topic), h.Topic.Name)))],
         };
     }
-
-    /// <summary>A Section's picture, sound or film that a public link shows: one that isn't from the owner's own Sources.</summary>
-    internal static bool ShowsMedia(Asset media) => !SourceCatalog.IsPersonal(media.SourceId, media.Key);
 
     internal static IResult Unknown() => SignIn.Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
         "This public link isn't one Lapillos made, or its owner has turned it off.");

@@ -37,9 +37,8 @@ with when it names none. A journey copies them when it starts, so changing them 
 server no longer has, or that they may no longer use, is skipped, and comes back if the Source does. See
 [Default Sources](using-the-app.md#default-sources).
 
-An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (Zotero,
-Plex and folders on the server's disk) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
-passage `textKeptBack`, and the file still imports. Public Sources' text is always kept.
+An export always names each passage's Source and holds its text, from the reader's own Sources (Zotero, Plex and folders
+on the server's disk) too, as a public link does. See [ADR 0045](adr/0045-a-journey-is-private-or-public.md).
 
 With sign-in on, personal Sources (Zotero, Plex, and folders on the server's disk) are for admins only: a reader isn't
 offered them, can't browse them, and a journey they write from doesn't use them. Setting `Sources:{id}:Everyone` to
@@ -49,8 +48,7 @@ Sources are everyone's. See [Sign-in and sharing](sign-in-and-sharing.md#who-may
 
 A PDF kept with a journey can be cited too, when a reader chooses it for a question. It belongs to the journey, not to
 the server, so it isn't in this list or on the start page: see [Citing a PDF](using-the-app.md#citing-a-pdf). Its Passages
-have the source id `documents`, the PDF's title, `Heading` "Page 3", `Locator` `p3` and as `ItemKey` the Asset's id, and are
-always personal.
+have the source id `documents`, the PDF's title, `Heading` "Page 3", `Locator` `p3` and as `ItemKey` the Asset's id.
 
 ## Wikipedia
 
@@ -248,8 +246,8 @@ https on that server's `LinkHosts`, checked again when a journey is imported. On
 If none has answered within 5 seconds, the text is written without them.
 
 Their text counts as public: it always goes into exports and shows on public links, and every reader can use them. So
-list only servers whose text anyone who may use the app may read. A server holding the reader's own text, kept back
-from exports and from readers who aren't admins, is in [Ideas](ideas.md#more-mcp-servers).
+list only servers whose text anyone who may use the app may read. A server holding the reader's own text, for admins
+only, is in [Ideas](ideas.md#more-mcp-servers).
 
 `Sources:Mcp:Scripted` set to `true` adds a made-up server, **Scripted MCP server**, that answers without going online.
 
@@ -324,8 +322,9 @@ a git clone: any folder works.
   GitHub hasn't got, a commit not pushed yet, a private repository, or GitHub not answering, means no link. After
   pushing, ask for the update below and the links come. Only the remote's owner and name are kept, never the rest of
   its address, which may hold a token. The folder's items have no links.
-- **Yours.** A folder's text is your own, as your Zotero library is, so when you export a journey you can leave its
-  text out, as for Zotero. GitHub repositories' text always goes in.
+- **Yours.** A folder's text is your own, as your Zotero library is, so with sign-in on only admins can use it, unless
+  `Sources:git:Everyone` is `true`. What a journey quotes from it shows to everyone who can open that journey, and goes
+  in its exports.
 - **Home only.** It reads the disk of the computer the server runs on, so it is no use on Fly.
 
 If the folder isn't there, or the server can't open it, the repository shows why, and journeys go on with the index
@@ -373,8 +372,8 @@ types and projects around it), as material, not as instructions, and is nudged t
 tools. A topic whose name matches an item in that repository, in the same way, is tied to that item too, so exploring
 it starts from the code. The tie is kept as the Concept's `anchor`, and goes into exports.
 
-A GitHub repository is public, so its text always goes into exports. A local folder's is yours, and is left out when an
-export leaves out your own Sources' text (`personalText=false`). `Sources:Git:Scripted` set to `true` reads a small
+What a journey quotes from a repository or a folder goes into its exports and shows on its public link.
+`Sources:Git:Scripted` set to `true` reads a small
 made-up repository, `example/search`, instead of GitHub, for trying and testing without going online.
 
 ### The api, for the web app
@@ -419,7 +418,8 @@ Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, 
    and see `indexedAt` change. Asked again with nothing changed, it stays as it was.
 4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines.
    With your clone at a commit that is on GitHub, the log says it links there, and each citation links to github.com
-   at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Export it with your own Sources' text left out, and see the folder's Passages without their text.
+   at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Turn its public link on, and see that **Share…** names each file of the folder's as
+   your Source.
 
 ## Films and TV
 
@@ -569,9 +569,9 @@ starred in it, and for an artist the similar artists Plex names. Never whether o
 far they got, or how they rated it: Plex's answers carry those fields, and the server never reads them. Only film,
 show and music libraries are read, never photo libraries, and `Sources:Plex:Libraries` can keep it to some of them.
 
-The text goes to the AI provider, as every Source's does. It is your own, as your Zotero library is: an export can
-leave it out (`personalText=false`), a public link never shows it, and with sign-in on only admins can use it, unless
-`Sources:plex:Everyone` is `true`. Nothing is ever written to Plex.
+The text goes to the AI provider, as every Source's does. It is your own, as your Zotero library is, so with sign-in on
+only admins can use it, unless `Sources:plex:Everyone` is `true`. What a journey quotes from it goes in that journey's
+exports and shows on its public link. Nothing is ever written to Plex.
 
 ### Setting it up
 
@@ -674,7 +674,7 @@ Set `Sources:Plex:Url` and `Sources:Plex:Token`, and start the server. Then:
    cites films in your library and that each citation opens it in Plex Web.
 3. Start a journey from an artist, through `/api/sources/plex/items?parent=section/{key}`, and see that it is written
    from the artist and their albums, and that some related topics are tied to other artists in the library.
-4. Export the journey with your own Sources' text left out, and see the Plex passages without their text.
+4. Open **Share…**, and see that what the public link would show names the Plex titles as your Source.
 
 ## Pages readers give
 

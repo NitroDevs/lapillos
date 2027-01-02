@@ -240,12 +240,12 @@ public class PlexTests
             p.GetProperty("sourceId").GetString() == "plex" && p.GetProperty("presentation").GetString() == "Record"
             && p.GetProperty("link").GetString() == $"https://app.plex.tv/desktop#!/server/{Server}/details?key=%2Flibrary%2Fmetadata%2F101");
 
-        var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export?personalText=false");
-        var keptBack = export.GetProperty("concepts").EnumerateArray()
+        var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export");
+        var passages = export.GetProperty("concepts").EnumerateArray()
             .SelectMany(c => c.GetProperty("sections").EnumerateArray()).SelectMany(s => s.GetProperty("passages").EnumerateArray())
             .Where(p => p.GetProperty("source").GetString() == "plex").ToList();
-        Assert.NotEmpty(keptBack);
-        Assert.All(keptBack, p => Assert.Equal(("", true), (p.GetProperty("text").GetString(), p.GetProperty("textKeptBack").GetBoolean())));
+        Assert.NotEmpty(passages);
+        Assert.All(passages, p => Assert.False(p.GetProperty("textKeptBack").GetBoolean()));
         var imported = await (await app.Client.PostAsync("/api/journeys/import", new StringContent(export.GetRawText(), Encoding.UTF8, "application/json")))
             .Content.ReadFromJsonAsync<JsonElement>();
         var importedSections = await app.Client.GetFromJsonAsync<JsonElement>(

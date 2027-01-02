@@ -281,36 +281,6 @@ public sealed class JourneyChatTests : IAsyncDisposable
         Assert.Equal("C++", Assert.Single(new TopicNames(journey).In("Is C++ faster than C#?")).Words);
     }
 
-    [Fact]
-    public async Task Personal_text_of_a_topic_named_is_left_out()
-    {
-        var (client, id, root) = await StartAsync();
-        await using (var scope = app!.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>()
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal));
-        }
-
-        async Task<long> SentAsync(string message)
-        {
-            await SayAsync(client, $"/api/journeys/{id}/chat", message);
-            await using var scope = app.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls
-                .Where(c => c.Kind == RequestKind.Chat).OrderByDescending(c => c.Id).Select(c => c.InputTokens).FirstAsync();
-        }
-
-        long hidden = await SentAsync("Tell me of Lava");
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/journeys/{id}/chat")).StatusCode);
-        await using (var scope = app.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>()
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Public));
-        }
-
-        Assert.True(await SentAsync("Tell me of Lava") > hidden + 30);
-        Assert.NotEmpty(root);
-    }
-
     [Theory]
     [InlineData("It began with the big bang, as Hoyle's Big Bang.", "big bang")]
     [InlineData("Basaltic rock isn't basalt, but Basalt is.", "basalt")]

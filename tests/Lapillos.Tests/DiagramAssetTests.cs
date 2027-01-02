@@ -11,7 +11,7 @@ namespace Lapillos.Tests;
 /// <summary>
 /// Keeping an Inline Diagram as a Diagram Asset (ADR 0024, issue 77): one occurrence of a completed Mermaid fence in a
 /// stored Section, found by the server, kept once however often it is asked for, linked with its Concept, without a Model
-/// Call, a Section edit or a new Version; refused when stale; held to the journey's access, locks and visibility; carried
+/// Call, a Section edit or a new Version; refused when stale; held to the journey's access, locks; shown on a public link; carried
 /// through export and import; and kept when its Section is written afresh, brought back or deleted.
 /// </summary>
 public sealed class DiagramAssetTests : IAsyncDisposable
@@ -55,16 +55,15 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
         var asset = await saved.Content.ReadFromJsonAsync<JsonElement>();
         string assetId = asset.GetProperty("id").GetString()!;
-        Assert.Equal(("Diagram", "Extraction", "text/vnd.mermaid", "personal", "Ada"), (
+        Assert.Equal(("Diagram", "Extraction", "text/vnd.mermaid", "Ada"), (
             asset.GetProperty("kind").GetString(), asset.GetProperty("origin").GetString(), asset.GetProperty("mediaType").GetString(),
-            asset.GetProperty("visibility").GetString(), asset.GetProperty("reader").GetString()));
+            asset.GetProperty("reader").GetString()));
         Assert.Equal(("Flowchart from Lava", Flowchart), (asset.GetProperty("title").GetString(), asset.GetProperty("text").GetString()));
         Assert.Equal([root], Uses(asset));
         var from = asset.GetProperty("derivation");
-        Assert.Equal((root, "Lava", section, fences[0].At, 1, "scripted", false), (
+        Assert.Equal((root, "Lava", section, fences[0].At, 1, "scripted"), (
             from.GetProperty("conceptId").GetString(), from.GetProperty("conceptName").GetString(), from.GetProperty("sectionId").GetInt32(),
-            from.GetProperty("at").GetInt32(), from.GetProperty("version").GetInt32(), from.GetProperty("model").GetString(),
-            from.GetProperty("personal").GetBoolean()));
+            from.GetProperty("at").GetInt32(), from.GetProperty("version").GetInt32(), from.GetProperty("model").GetString()));
 
         // The same occurrence again finds it.
         var again = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart);
@@ -187,88 +186,45 @@ public sealed class DiagramAssetTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_Diagram_from_a_personal_Section_stays_personal_until_the_Section_is_public()
+    public async Task A_public_link_shows_a_Diagram_and_not_where_it_was_found()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
         int section = await WriteAsync(app, id, root, Text);
-        var fences = MermaidFences.Find(Text);
-        await SetVisibilityAsync(app.Client, id, section, "personal");
-        string personal = (await (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("id").GetString()!;
-        string other = (await (await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("id").GetString()!;
+        await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart);
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
 
-        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{personal}/visibility", new { visibility = "public" });
-        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
-        Assert.Equal(0, (await GetJsonAsync(anyone, $"/api/public/{token}/assets")).GetArrayLength());
-        // An export without personal text leaves it out, with the Section.
-        using (var without = JsonDocument.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?personalText=false")))
-        {
-            Assert.Equal(0, without.RootElement.GetProperty("assets").GetArrayLength());
-        }
-
-        await SetVisibilityAsync(app.Client, id, section, "public");
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{personal}/visibility", new { visibility = "public" }, HttpMethod.Put);
         var shown = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
+
         Assert.Equal((Flowchart, JsonValueKind.Null), (shown.GetProperty("text").GetString(), shown.GetProperty("reader").ValueKind));
         // Where it was found may be a Concept the link doesn't show.
         Assert.False(shown.TryGetProperty("derivation", out _));
         Assert.Equal("Flowchart from Lava", shown.GetProperty("title").GetString());
         Assert.Equal(Flowchart, await anyone.GetStringAsync(shown.GetProperty("url").GetString()));
-
-        // Once other text has taken the Section's place, being public in an earlier Version doesn't say it for the other.
-        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
-        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{other}/visibility", new { visibility = "public" });
-        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
     }
 
     [Fact]
-    public async Task A_Diagram_from_an_earlier_copy_is_as_personal_as_the_Section_is_now()
-    {
-        var app = await StartWithAdminAsync();
-        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
-        int earlier = await WriteAsync(app, id, root, Text);
-        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
-        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        int current = await WriteAsync(app, id, root, Text);
-        // The current text holds a copy of the earlier Section, marked apart from it, as before copies were marked together.
-        using (var scope = app.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == current)
-                .ExecuteUpdateAsync(u => u.SetProperty(s => s.CarriedFromId, earlier).SetProperty(s => s.Visibility, Visibility.Personal));
-        }
-
-        var kept = await ExtractAsync(app.Client, id, earlier, MermaidFences.Find(Text)[0].At, Flowchart);
-        Assert.Equal(HttpStatusCode.Created, kept.StatusCode);
-        string asset = (await kept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
-        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" });
-        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
-
-        await SetVisibilityAsync(app.Client, id, current, "public");
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" }, HttpMethod.Put);
-    }
-
-    [Fact]
-    public async Task An_imported_Diagram_from_a_personal_Section_stays_personal_whatever_its_file_says()
+    public async Task A_Diagram_an_older_file_marks_personal_is_imported_like_any_other()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
         int section = await WriteAsync(app, id, root, Text);
-        await SetVisibilityAsync(app.Client, id, section, "personal");
         await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart);
         var file = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export"))!;
-        file["assets"]![0]!["visibility"] = "public";
+        file["version"] = 47;
+        file["assets"]![0]!["visibility"] = "personal";
+        file["assets"]![0]!["derivation"]!["personal"] = true;
 
         var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(file.ToJsonString())));
 
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
-        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
-        Assert.Equal("personal", (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("visibility").GetString());
+        var journey = await imported.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, journey.GetProperty("partsOncePersonal").GetInt32());
+        var copy = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{journey.GetProperty("id").GetString()}/assets")).EnumerateArray());
+        Assert.Equal(Flowchart, copy.GetProperty("text").GetString());
+        Assert.DoesNotContain("personal", copy.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -348,7 +304,6 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.Equal(Flowchart, await app.Client.GetStringAsync(left.GetProperty("url").GetString()));
 
         // On a public link, a title named for a Concept the link doesn't show names only the Diagram's kind.
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/visibility", new { visibility = "public" }, HttpMethod.Put);
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         var shown = Assert.Single((await GetJsonAsync(Anyone(app), $"/api/public/{link[(link.LastIndexOf('/') + 1)..]}/assets")).EnumerateArray());
         Assert.Equal("Flowchart", shown.GetProperty("title").GetString());
@@ -401,26 +356,6 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         // With one byte more room, it is kept.
         await File.WriteAllBytesAsync(left, new byte[store.TotalBytes - (2 * size)]);
         Assert.Equal(HttpStatusCode.Created, (await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart)).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_Diagram_whose_personal_Section_is_gone_stays_personal()
-    {
-        var app = await StartWithAdminAsync();
-        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
-        await ExploreAsync(app.Client, id, root);
-        string obsidian = await IdOfAsync(app.Client, id, "Obsidian");
-        int section = await WriteAsync(app, id, obsidian, Text);
-        await SetVisibilityAsync(app.Client, id, section, "personal");
-        string assetId = (await (await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("id").GetString()!;
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/concepts/{root}", method: HttpMethod.Put);
-        Assert.Equal(HttpStatusCode.OK, (await app.Client.DeleteAsync($"/api/journeys/{id}/concepts/{obsidian}")).StatusCode);
-
-        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{assetId}/visibility", new { visibility = "public" });
-
-        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
-        Assert.Equal("personal", (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}")).GetProperty("visibility").GetString());
     }
 
     [Fact]
@@ -509,9 +444,6 @@ public sealed class DiagramAssetTests : IAsyncDisposable
 
     private static Task<HttpResponseMessage> ExtractAsync(HttpClient client, string id, int sectionId, int at, string text, string? title = null) =>
         client.PostAsJsonAsync($"/api/journeys/{id}/assets/diagrams", new { sectionId, at, text, title });
-
-    private static async Task SetVisibilityAsync(HttpClient client, string id, int section, string visibility) =>
-        Assert.True((await client.PutAsJsonAsync($"/api/journeys/{id}/sections/{section}/visibility", new { visibility })).IsSuccessStatusCode);
 
     private static async Task UploadAsync(HttpClient client, string id, byte[] bytes)
     {

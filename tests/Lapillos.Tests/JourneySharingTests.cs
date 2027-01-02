@@ -39,7 +39,7 @@ public sealed class JourneySharingTests : IAsyncDisposable
     private static List<Route> Routes(string id, string root) =>
     [
         new(HttpMethod.Get, $"/api/journeys/{id}", null, JourneyAccess.Read),
-        new(HttpMethod.Get, $"/api/journeys/{id}/export", null, JourneyAccess.Read),
+        new(HttpMethod.Get, $"/api/journeys/{id}/export", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/history", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/sections", null, JourneyAccess.Read),
         new(HttpMethod.Put, $"/api/journeys/{id}/last-read", new { conceptId = root }, JourneyAccess.Read),
@@ -303,8 +303,8 @@ public sealed class JourneySharingTests : IAsyncDisposable
         Assert.NotEqual(beas.GetProperty("readerId").GetGuid(), beas.GetProperty("owner").GetProperty("id").GetGuid());
         Assert.Equal([topic], Visited(await GetJsonAsync(bea, $"/api/journeys/{id}/history")));
         Assert.Equal([root], Visited(await GetJsonAsync(app.Client, $"/api/journeys/{id}/history")));
-        var exported = await GetJsonAsync(bea, $"/api/journeys/{id}/export");
-        Assert.Equal(topic, exported.GetProperty("journey").GetProperty("lastReadConceptId").GetString());
+        var exported = await GetJsonAsync(app.Client, $"/api/journeys/{id}/export");
+        Assert.Equal(root, exported.GetProperty("journey").GetProperty("lastReadConceptId").GetString());
         Assert.Single(exported.GetProperty("visits").EnumerateArray());
 
         static List<string?> Visited(JsonElement history) =>

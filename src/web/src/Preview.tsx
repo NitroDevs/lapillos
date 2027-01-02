@@ -1,15 +1,6 @@
 import type { ReactNode } from "react";
-import type { AssetUse, JourneyAsset, PlaceMap, PublicPreview } from "./ai";
+import type { JourneyAsset, PlaceMap, PublicPreview } from "./ai";
 import { wordsFor } from "./citations";
-
-export interface PreviewNavigation {
-  onTopic: (id: string) => void;
-  onFile: (id: string) => void;
-}
-interface Props extends PreviewNavigation {
-  data: PublicPreview;
-  saving: boolean;
-}
 
 const count = (n: number, word: string) =>
   n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
@@ -38,38 +29,31 @@ const sourceOf = ({ sourceId, personal }: Work) => {
   return personal && !name.startsWith("your ") ? `${name}, your Source` : name;
 };
 
-/** How many quotes show, and how many show without their words. */
-const quotesOf = ({ quotes, keptBack }: Work) =>
-  keptBack === quotes
+/** How many quotes show, and how many say only where they are from. */
+const quotesOf = (quotes: number, withoutWords: number) =>
+  quotes === withoutWords
     ? `${count(quotes, "quote")} without ${quotes === 1 ? "its" : "their"} words`
     : together(
-        count(quotes - keptBack, "quote"),
-        keptBack ? `${keptBack} more without their words` : "",
+        count(quotes - withoutWords, "quote"),
+        withoutWords
+          ? `and ${withoutWords} more without ${withoutWords === 1 ? "its" : "their"} words`
+          : "",
       );
 
 type Work = PublicPreview["works"][number];
-function Works({
-  items,
-  label,
-  withheld = false,
-}: {
-  items: Work[];
-  label: string;
-  withheld?: boolean;
-}) {
+function Works({ items, label }: { items: Work[]; label: string }) {
   return (
     <List label={label}>
       {items.map((w, i) => (
         <li key={i}>
           <strong>{w.title}</strong>
-          {!w.named && " (title visible only to you)"}
           {w.byline && ` — ${w.byline}`}
           <small>
             {together(
               sourceOf(w),
-              withheld ? count(w.keptBack, "quote") : quotesOf(w),
+              quotesOf(w.quotes, w.withoutWords),
               count(w.topics, "topic"),
-              withheld ? "" : count(w.characters, "character"),
+              count(w.characters, "character"),
             )}
           </small>
         </li>
@@ -78,105 +62,13 @@ function Works({
   );
 }
 
-function Hidden({ data: { hidden, works }, onTopic, onFile, saving }: Props) {
-  const withheld = works.filter((w) => w.keptBack);
-  // The link leaves out a PDF that no topic is linked with, whether or not it is personal.
-  const linked = hidden.files.filter((f) => f.concepts.length);
-  const onlyCited = hidden.files.filter((f) => !f.concepts.length);
-  const file = (f: JourneyAsset) => (
-    <li key={f.id}>
-      <button className="link" disabled={saving} onClick={() => onFile(f.id)}>
-        {f.title}
-      </button>
-    </li>
-  );
-  const topic = (c: AssetUse) => (
-    <button className="link" disabled={saving} onClick={() => onTopic(c.id)}>
-      {c.name}
-    </button>
-  );
-  return (
-    <>
-      {!!hidden.sections.length && (
-        <List
-          label={`${count(hidden.sections.length, "part")} marked personal`}
-        >
-          {hidden.sections.map((s) => (
-            <li key={s.id}>
-              {topic(s.concept)}{" "}
-              <small>
-                {together(
-                  s.agent ?? "",
-                  s.fromDocuments ? "From PDFs" : "",
-                  count(s.quotes, "quote"),
-                )}
-              </small>
-            </li>
-          ))}
-        </List>
-      )}
-      {!!linked.length && (
-        <List label={count(linked.length, "personal Asset")}>
-          {linked.map(file)}
-        </List>
-      )}
-      {!!onlyCited.length && (
-        <List
-          label={`${count(onlyCited.length, "PDF")} cited in the text but not linked with a topic`}
-        >
-          {onlyCited.map(file)}
-        </List>
-      )}
-      {!!hidden.events.length && (
-        <List label={count(hidden.events.length, "event")}>
-          {hidden.events.map((e) => (
-            <li key={e.id}>
-              {topic(e.concept)} — {e.name} ({e.date})
-              {e.uncited && " — quoted text is missing"}
-            </li>
-          ))}
-        </List>
-      )}
-      {!!hidden.hopChecks && (
-        <p>
-          What {count(hidden.hopChecks, "step")} of a Bridge{" "}
-          {hidden.hopChecks === 1 ? "was" : "were"} checked against.
-        </p>
-      )}
-      {!!hidden.startedFrom.length && (
-        <List
-          label={`Which personal item started ${count(
-            hidden.startedFrom.length,
-            "topic",
-          )}`}
-        >
-          {hidden.startedFrom.map((c) => (
-            <li key={c.id}>{topic(c)}</li>
-          ))}
-        </List>
-      )}
-      {!!withheld.length && (
-        <Works
-          withheld
-          items={withheld}
-          label={`The words of ${count(
-            withheld.reduce((n, w) => n + w.keptBack, 0),
-            "quote",
-          )} from your own Sources`}
-        />
-      )}
-    </>
-  );
-}
-
-export function Preview(props: Props) {
-  const { goal, topics, events, eras, works, files, pictures, agents } =
-    props.data;
+export function Preview({ data }: { data: PublicPreview }) {
+  const { goal, topics, events, eras, works, files, pictures, agents } = data;
   const missing = works.filter((w) => w.unattributed);
   const frequent = works.filter((w) => w.quotes >= 10);
   const zotero = works.filter((w) => w.sourceId === "zotero").length;
-  const keptBack = works.reduce((n, w) => n + w.keptBack, 0);
-  const shown = works.reduce((n, w) => n + w.quotes, 0) - keptBack;
+  const quotes = works.reduce((n, w) => n + w.quotes, 0);
+  const withoutWords = works.reduce((n, w) => n + w.withoutWords, 0);
   const gone = files.filter((f) => f.fileMissing);
   const there = files.filter((f) => !f.fileMissing);
   const pdfs = there.filter((f) => f.kind === "Document");
@@ -186,7 +78,7 @@ export function Preview(props: Props) {
   return (
     <section className="preview">
       <h3>They will see</h3>
-      <p>The map and any public text on it.</p>
+      <p>The whole journey: the map, its text, every quote and its files.</p>
       {goal && <p>Goal — {goal}</p>}
       <p>
         {together(
@@ -198,22 +90,10 @@ export function Preview(props: Props) {
       {!!works.length && (
         <Works
           items={works}
-          label={`${
-            shown
-              ? together(
-                  count(shown, "quote"),
-                  keptBack ? `and ${keptBack} more without their words` : "",
-                )
-              : `${count(keptBack, "quote")} without ${keptBack === 1 ? "its" : "their"} words`
-          }, from ${count(works.length, "work")}${
+          label={`${quotesOf(quotes, withoutWords)}${withoutWords ? "," : ""} from ${count(works.length, "work")}${
             zotero ? `, including ${zotero} from your Zotero library` : ""
           }`}
         />
-      )}
-      {works.some((w) => w.personal && w.keptBack) && (
-        <p>
-          Text the AI wrote from your own Sources, which may say what they said.
-        </p>
       )}
       {!!media.length && (
         <List
@@ -277,7 +157,7 @@ export function Preview(props: Props) {
               agents.reduce((n, a) => n + a.dates, 0),
               "date",
             ),
-          )} by agents who may have used material left out here`}
+          )} by agents`}
         >
           {agents.map((a) => (
             <li key={a.name}>
@@ -303,8 +183,11 @@ export function Preview(props: Props) {
         />
       )}
       <h3>They won’t see</h3>
-      <Hidden {...props} />
-      <p>Your name, who read what, chats, costs or earlier versions.</p>
+      <p>
+        Topics nobody has explored yet, but for those a Bridge runs through,
+        files that nothing on the map uses, your name, who read what, chats,
+        costs or earlier versions.
+      </p>
     </section>
   );
 }

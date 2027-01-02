@@ -100,10 +100,8 @@ public partial class ConceptChat
             .. new TopicNames(journey).In(message).Select(n => n.Concept).Where(c => c.ExploredAt is not null).Take(NamedTopics),
         ];
         int[] ids = [.. named.Select(c => c.Id)];
-        // Personal text stays out, so that nothing a reply leads to on a shared map can repeat it.
         var sections = await db.Set<Section>().AsNoTracking()
-            .Where(s => EF.Property<int?>(s, "ConceptId") != null && ids.Contains(EF.Property<int?>(s, "ConceptId")!.Value)
-                && s.Visibility != Visibility.Personal)
+            .Where(s => EF.Property<int?>(s, "ConceptId") != null && ids.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
             .OrderBy(s => s.Position)
             .Select(s => new { ConceptId = EF.Property<int?>(s, "ConceptId")!.Value, s.Text }).ToListAsync();
         var texts = named.Select(c => (Concept: c, Text: string.Join("\n\n", sections.Where(s => s.ConceptId == c.Id).Select(s => s.Text))))
@@ -395,7 +393,6 @@ public partial class ConceptChat
     /// no such reply or suggestion, or what it was to hang from is gone.
     /// </summary>
     /// <param name="reader">Who chatted, named on the topic if it is new.</param>
-    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<ChatTopicView?> AddSuggestionAsync(
         Guid journeyId, Guid personId, int entryId, string name, string? reader, CancellationToken ct)
     {
@@ -413,49 +410,12 @@ public partial class ConceptChat
                 return null;
             }
 
-            if (journey.FindAnyOnMap(topic.Name) is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, null, entry!, ct))
-            {
-                throw new PersonalAnswerException();
-            }
-
             under = found.Id;
         }
 
         return await writer.AddSuggestedTopicAsync(journeyId, personId, under, new RelatedTopic(topic.Name, topic.Why), reader);
     }
 
-    /// <summary>
-    /// Whether a reply, not to the journey's owner, was written after an answer from the journey's PDFs that is personal now:
-    /// at the Concept the Chat is about, or, in one about the whole journey, at a topic the reader had named by then. There, its
-    /// text was given only while it was public, but which was given isn't kept, so one personal all along counts too.
-    /// </summary>
-    internal static async Task<bool> MayRepeatPersonalAnswerAsync(
-        LapillosDb db, KnowledgeJourney journey, Guid personId, int? conceptId, ChatEntry reply, CancellationToken ct)
-    {
-        if (journey.OwnerId == personId)
-        {
-            return false;
-        }
-
-        int[] ids;
-        if (conceptId is { } at)
-        {
-            ids = [at];
-        }
-        else
-        {
-            var said = await Own(db, journey.Id, personId, null).SelectMany(c => c.Messages)
-                .Where(m => m.Speaker == ChatSpeaker.Reader && m.Id < reply.Id).Select(m => m.Text).ToListAsync(ct);
-            var names = new TopicNames(journey);
-            ids = [.. said.SelectMany(names.In).Select(n => n.Concept.Id).Distinct()];
-        }
-
-        var personal = await db.Set<Section>().AsNoTracking()
-            .Where(s => s.Visibility == Visibility.Personal && s.WrittenAt <= reply.At
-                && (ids.Contains(EF.Property<int?>(s, "ConceptId") ?? 0) || ids.Contains(EF.Property<int?>(s, "EarlierConceptId") ?? 0)))
-            .ToListAsync(ct);
-        return personal.Exists(s => s.IsPersonalFromDocuments);
-    }
 }
 
 /// <summary>

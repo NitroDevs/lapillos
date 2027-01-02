@@ -1,5 +1,8 @@
 # Asks to a Person's own agent
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Accepted, 30 December 2026. It is step 1 of [issue 241](https://github.com/NitroDevs/lapillos/issues/241): Explore.
 [Exploring with your own agent](../explore-with-your-own-agent.md) describes it as built.
 

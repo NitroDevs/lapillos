@@ -10,7 +10,7 @@ namespace Lapillos.Tests;
 
 /// <summary>
 /// MCP step 2 (ADR 0019): agents search and browse the Sources the app holds, behind <c>Mcp:Sources</c>, the personal ones
-/// only through a token that includes personal text, within each Source's limit, and cite what they find by ref.
+/// only through a token that an admin let search their own, within each Source's limit, and cite what they find by ref.
 /// </summary>
 public sealed class AgentSourceToolsTests : IAsyncDisposable
 {
@@ -48,7 +48,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     public async Task Without_mcp_sources_the_search_tools_are_neither_listed_nor_callable()
     {
         var app = await StartAsync("--Mcp:Enabled", "true", "--Mcp:Write", "true", "--Zotero:Scripted", "true");
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", ownSources: true));
 
         Assert.DoesNotContain((await mcp.ListToolsAsync()).Select(t => t.Name), SourceTools.Contains);
         Assert.Equal((403, "sourcesRefused"), Refusal(await mcp.CallToolAsync("list_sources", Args(new { }))));
@@ -66,12 +66,12 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Only_sources_the_app_holds_are_listed_and_the_personal_ones_only_with_personal_text()
+    public async Task Only_sources_the_app_holds_are_listed_and_the_personal_ones_only_through_a_token_for_them()
     {
         var app = await StartAsync([.. On, "--Sources:KenticoDocs:Scripted", "true"]);
         await WaitForPlexAsync(app);
         var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
-        var personal = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        var personal = await ConnectAsync(app, await TokenAsync(app.Client, "read", ownSources: true));
 
         // Wikipedia and the Kentico docs are on here, but an agent reaches them itself.
         Assert.Empty(Json(await plain.CallToolAsync("list_sources", Args(new { }))).EnumerateArray());
@@ -82,7 +82,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         Assert.Equal(JsonValueKind.Null, listed[1].GetProperty("perMinute").ValueKind);
         Assert.DoesNotContain("plex.invalid", listed[1].GetRawText(), StringComparison.Ordinal);
 
-        // Without personal text, a personal Source can be neither browsed nor searched.
+        // Through any other token, a personal Source can be neither browsed nor searched.
         Assert.Equal((404, AgentSourceTools.SourceUnknown), Refusal(await plain.CallToolAsync("browse_source", Args(new { source = "plex" }))));
         Assert.Equal((404, AgentSourceTools.SourceUnknown),
             Refusal(await plain.CallToolAsync("search_sources", Args(new { query = "noir", sources = new[] { "zotero" } }))));
@@ -96,7 +96,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     {
         var app = await StartAsync(On);
         await WaitForPlexAsync(app);
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", ownSources: true));
 
         var libraries = Json(await mcp.CallToolAsync("browse_source", Args(new { source = "plex" }))).EnumerateArray().ToList();
         Assert.Contains(libraries, l => l.GetProperty("name").GetString() == "Films");
@@ -110,7 +110,6 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         Assert.All(passages, p =>
         {
             Assert.StartsWith("p_", p.GetProperty("ref").GetString(), StringComparison.Ordinal);
-            Assert.Equal("personal", p.GetProperty("visibility").GetString());
             Assert.StartsWith("https://app.plex.tv/desktop#!/server/", p.GetProperty("link").GetString(), StringComparison.Ordinal);
         });
         Assert.DoesNotContain(passages, p => p.GetProperty("title").GetString() == "Simon & Garfunkel");
@@ -130,7 +129,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     {
         var app = await StartAsync(On);
         await WaitForPlexAsync(app);
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", ownSources: true));
         var journey = await PostJsonAsync(app.Client, "/api/journeys",
             new { sources = new[] { "wikipedia", "plex" }, anchor = new { sourceId = "plex", itemKey = "item/101" } });
         string id = journey.GetProperty("id").GetString()!, root = journey.GetProperty("rootId").GetString()!;
@@ -145,10 +144,10 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_passage_cited_by_ref_is_filled_in_from_the_search_and_stays_personal()
+    public async Task A_passage_cited_by_ref_is_filled_in_from_the_search()
     {
         var app = await StartAsync(On);
-        string token = await TokenAsync(app.Client, "write", includesPersonal: true);
+        string token = await TokenAsync(app.Client, "write", ownSources: true);
         var mcp = await ConnectAsync(app, token);
         var started = await PostJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useWikipedia = true, useZotero = false });
         string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
@@ -159,21 +158,20 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         {
             journeyId = id,
             conceptId = root,
-            section = new { text = "Lava cools into rock [1].", model = "claude", visibility = "personal", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1 } } },
+            section = new { text = "Lava cools into rock [1].", model = "claude", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1 } } },
         }));
 
         var passage = Json(added).GetProperty("section").GetProperty("passages")[0];
-        Assert.Equal((first.GetProperty("title").GetString(), first.GetProperty("text").GetString(), "zotero", "personal"),
-            (passage.GetProperty("title").GetString(), passage.GetProperty("text").GetString(), passage.GetProperty("sourceId").GetString(),
-                passage.GetProperty("visibility").GetString()));
+        Assert.Equal((first.GetProperty("title").GetString(), first.GetProperty("text").GetString(), "zotero"),
+            (passage.GetProperty("title").GetString(), passage.GetProperty("text").GetString(), passage.GetProperty("sourceId").GetString()));
 
         // Another token's ref, or a ref with text of its own, is refused, naming where.
-        var other = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var other = await ConnectAsync(app, await TokenAsync(app.Client, "write", ownSources: true));
         var refused = await other.CallToolAsync("add_section", Args(new
         {
             journeyId = id,
             conceptId = root,
-            section = new { text = "Again [1].", model = "claude", visibility = "public", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1 } } },
+            section = new { text = "Again [1].", model = "claude", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1 } } },
         }));
         Assert.Equal((400, "journeyInvalid"), Refusal(refused));
         Assert.Contains("$.passages[0].ref", Text(refused), StringComparison.Ordinal);
@@ -181,7 +179,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         {
             journeyId = id,
             conceptId = root,
-            section = new { text = "Again [1].", model = "claude", visibility = "public", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1, text = "Not what Zotero said." } } },
+            section = new { text = "Again [1].", model = "claude", passages = new[] { new { @ref = first.GetProperty("ref").GetString(), number = 1, text = "Not what Zotero said." } } },
         }));
         Assert.Equal((400, "journeyInvalid"), Refusal(both));
     }
@@ -190,7 +188,7 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
     public async Task Past_a_sources_limit_a_search_is_refused_with_when_to_try_again()
     {
         var app = await StartAsync([.. On, "--Sources:zotero:Mcp:PerMinute", "1"]);
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read", ownSources: true));
         var zotero = Args(new { query = "lava", sources = new[] { "zotero" } });
 
         Json(await mcp.CallToolAsync("search_sources", zotero));
@@ -241,16 +239,14 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         var time = new ManualTime();
         var refs = new AgentPassageRefs(time);
         var token = Guid.NewGuid();
-        string kept = refs.Keep(token, new AgentPassagePart(0, "zotero", "A paper", "Its text.", Visibility.Personal, ItemKey: "ABCD1234"));
-        AgentSectionPart Citing(Visibility? visibility = null) =>
-            new("Text [2].", "claude", Visibility.Public, [new AgentPassagePart(2, Visibility: visibility, Ref: kept)]);
+        string kept = refs.Keep(token, new AgentPassagePart(0, "zotero", "A paper", "Its text.", ItemKey: "ABCD1234"));
+        AgentSectionPart Citing() => new("Text [2].", "claude", [new AgentPassagePart(2, Ref: kept)]);
 
         var problems = new List<ProblemAt>();
-        var filled = Assert.Single(refs.Fill(Citing(Visibility.Public), token, problems).Passages!);
+        var filled = Assert.Single(refs.Fill(Citing(), token, problems).Passages!);
         Assert.Empty(problems);
-        Assert.Equal((2, "zotero", "A paper", "Its text.", "ABCD1234", Visibility.Public, null),
-            (filled.Number, filled.Source, filled.Title, filled.Text, filled.ItemKey, filled.Visibility, filled.Ref));
-        Assert.Equal(Visibility.Personal, refs.Fill(Citing(), token, problems).Passages![0].Visibility);
+        Assert.Equal((2, "zotero", "A paper", "Its text.", "ABCD1234", null),
+            (filled.Number, filled.Source, filled.Title, filled.Text, filled.ItemKey, filled.Ref));
 
         refs.Fill(Citing(), Guid.NewGuid(), problems);
         Assert.Equal("$.passages[0].ref", Assert.Single(problems).Path);
@@ -322,8 +318,8 @@ public sealed class AgentSourceToolsTests : IAsyncDisposable
         throw new TimeoutException("The scripted Plex library wasn't read.");
     }
 
-    private static async Task<string> TokenAsync(HttpClient client, string access, bool includesPersonal = false) =>
-        (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal })).GetProperty("token").GetString()!;
+    private static async Task<string> TokenAsync(HttpClient client, string access, bool ownSources = false) =>
+        (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access, ownSources })).GetProperty("token").GetString()!;
 
     private async Task<McpClient> ConnectAsync(RunningApp app, string token)
     {

@@ -25,7 +25,7 @@ public sealed class ExampleJourneyTests
         Assert.Equal(file.Concepts.Count, journey.Concepts.Count);
         Assert.Equal(file.CrossLinks.Count, journey.CrossLinks.Count);
         Assert.Equal(file.Assets!.Count, journey.Assets.Count);
-        Assert.All(journey.Assets, a => Assert.Equal(("image/webp", Visibility.Public), (a.MediaType, a.Visibility)));
+        Assert.All(journey.Assets, a => Assert.Equal("image/webp", a.MediaType));
         Assert.Equal(Now, journey.UpdatedAt);
         Assert.NotEmpty(journey.LooseTopics);
     }

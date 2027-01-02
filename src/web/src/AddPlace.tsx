@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { StoneActionsContext } from "./actions";
 import { ConceptError, readPlace, type PlaceMap, type PlaceRead } from "./ai";
 
 interface Props {
@@ -37,6 +38,7 @@ export function AddPlace({
   onSave,
   onCancel,
 }: Props) {
+  const { hasPublicLink } = useContext(StoneActionsContext);
   const [read, setRead] = useState<PlaceRead>();
   /** The title the reader gave it. Without one it is called what the server calls it. */
   const [named, setNamed] = useState("");
@@ -238,7 +240,9 @@ export function AddPlace({
         </p>
       )}
       <small>
-        It starts personal. Nothing is sent to Google until someone opens it.
+        Nothing is sent to Google until someone opens it.
+        {hasPublicLink &&
+          " This journey is public, so anyone with its link will see exactly where it is."}
       </small>
       <div className="asset-actions">
         <button className="button primary" disabled={reading}>

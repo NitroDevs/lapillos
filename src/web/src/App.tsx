@@ -561,8 +561,7 @@ function Start({
               <span>
                 Keep this picture with the journey
                 <small>
-                  Save a resized copy as a personal Asset on the starting
-                  Concept.
+                  Save a resized copy as an Asset on the starting Concept.
                 </small>
               </span>
             </label>

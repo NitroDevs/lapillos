@@ -119,19 +119,86 @@ public static partial class JourneyImport
             var (journey, lastRead) = Build(
                 export, me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 MayLink(sources));
-            // In the app a Person reads their own journeys' personal Assets.
-            await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
+            await ReadReferencedAsync(journey, db, store, me.Id, ct);
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(
                 View.Of(journey, me, new OwnerView(me.Id, me.Name)) with
                 {
                     AssetsLeftOut = LeftOut(export),
                     LinksLeftOut = LinksLeftOut(export, MayLink(sources)),
+                    PartsOncePersonal = PartsOncePersonal(export),
                 }, JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {
             return Refused(e);
+        }
+    }
+
+    /// <summary>
+    /// How many parts of a file from before version 48 were marked personal, for its reader to know of before they share the
+    /// journey, where they now show as the rest does. Null when none was.
+    /// </summary>
+    internal static int? PartsOncePersonal(JourneyExport export)
+    {
+        int parts = Marked(export).Count(m => !m.Within);
+        return parts == 0 ? null : parts;
+    }
+
+    /// <summary>How many marks a file is refused with at most, as its size isn't held to a journey's limits yet.</summary>
+    private const int MaxMarks = 100;
+
+    /// <summary>Where each part is that the file marks personal, and whether it is within another that is.</summary>
+    private static IEnumerable<(string At, bool Within)> Marked(JourneyExport export)
+    {
+        foreach (var (ci, concept) in export.Concepts.Index())
+        {
+            string at = $"$.concepts[{ci}]";
+            foreach (var (si, section) in concept.Sections.Index())
+            {
+                bool personal = section.Visibility == FormerMark.Personal;
+                if (personal)
+                {
+                    yield return ($"{at}.sections[{si}].visibility", false);
+                }
+
+                foreach (var (pi, passage) in section.Passages.Index())
+                {
+                    if (passage.Visibility == FormerMark.Personal)
+                    {
+                        yield return ($"{at}.sections[{si}].passages[{pi}].visibility", personal);
+                    }
+                }
+            }
+
+            foreach (var (ei, dated) in (concept.Events ?? []).Index())
+            {
+                if (dated.Visibility == FormerMark.Personal)
+                {
+                    yield return ($"{at}.events[{ei}].visibility", false);
+                }
+            }
+
+            if (concept.HopEvidence?.Personal == true)
+            {
+                yield return ($"{at}.hopEvidence.personal", false);
+            }
+        }
+
+        foreach (var (bi, bridge) in (export.Bridges ?? []).Index())
+        {
+            if (bridge.ClosingEvidence?.Personal == true)
+            {
+                yield return ($"$.bridges[{bi}].closingEvidence.personal", false);
+            }
+        }
+
+        foreach (var (ai, asset) in (export.Assets ?? []).Index())
+        {
+            if (asset.Visibility == FormerMark.Personal)
+            {
+                yield return ($"$.assets[{ai}].visibility", false);
+            }
         }
     }
 
@@ -237,7 +304,14 @@ public static partial class JourneyImport
 
         try
         {
-            return JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
+            var export = JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
+            // No export of this version marks anything. One that does was written by somebody who believes that it hides.
+            return version < FormerMarks.EndedIn || Marked(export).Take(MaxMarks).Select(m => m.At).ToList() is not [var first, ..] marks
+                ? export
+                : throw new ImportException($"{FormerMarks.Why} The problem is at {first}.", first)
+                {
+                    Problems = [.. marks.Select(at => new ProblemAt(at, FormerMarks.Why))],
+                };
         }
         catch (JsonException e)
         {
@@ -519,8 +593,8 @@ public static partial class JourneyImport
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
-        Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram or AssetKind.Map && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
-            $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
+        Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram or AssetKind.Map && Enum.IsDefined(part.Origin),
+            $"The Asset \"{title}\" is of a kind or origin Lapillos doesn't know.");
         Require(part.Origin != AssetOrigin.Chat || part.Kind == AssetKind.Diagram, $"The Asset \"{title}\" is said to be from a Chat, which gives only Diagrams.");
         if (part.Kind == AssetKind.Diagram)
         {
@@ -567,7 +641,6 @@ public static partial class JourneyImport
             Height = file.Height,
             Size = bytes.Length,
             Sha256 = AssetStore.Hash(bytes),
-            Visibility = part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
             AgentName = AgentOf(part.Agent),
@@ -605,7 +678,6 @@ public static partial class JourneyImport
             Title = title,
             Size = reference.Size,
             Sha256 = reference.Sha256,
-            Visibility = part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
             AgentName = AgentOf(part.Agent),
@@ -617,14 +689,12 @@ public static partial class JourneyImport
 
     /// <summary>
     /// Reads the file of each image and PDF the journey's file named by a reference, from the journey and Asset it names,
-    /// for a Person who may read them there: that journey must be one they may read, a personal Asset must be theirs, as its
-    /// journey's owner, with <paramref name="personal"/>, and its bytes must be the ones the reference says, and a file the
+    /// for a Person who may read them there: that journey must be one they may read, and its bytes must be the ones the reference says, and a file the
     /// server would take.
     /// Nothing is fetched from anywhere else. Every file that can't be read is named, with what to do instead.
     /// </summary>
-    /// <param name="personal">Whether personal Assets may be read here at all: through the app, or a token that includes personal text.</param>
     public static async Task ReadReferencedAsync(
-        KnowledgeJourney journey, LapillosDb db, AssetStore? store, Guid personId, bool personal, CancellationToken ct = default)
+        KnowledgeJourney journey, LapillosDb db, AssetStore? store, Guid personId, CancellationToken ct = default)
     {
         var problems = new List<ProblemAt>();
         foreach (var asset in journey.Assets.Where(a => a.Referenced is not null))
@@ -633,11 +703,9 @@ public static partial class JourneyImport
             string what = asset.Kind == AssetKind.Document ? "PDF" : "image";
             byte[]? bytes = null;
             var kept = await db.Journeys.ReadableBy(personId).Where(j => j.Id == reference.JourneyId)
-                .SelectMany(j => j.Assets, (j, a) => new { j.OwnerId, a.Id, a.Visibility, a.Sha256, a.Kind })
+                .SelectMany(j => j.Assets, (j, a) => new { a.Id, a.Sha256, a.Kind })
                 .Where(a => a.Id == reference.AssetId).SingleOrDefaultAsync(ct);
-            // A personal one only for that journey's owner, as an export gives personal Assets only to its owner.
-            if (store is not null && kept is not null && (kept.Visibility == Visibility.Public || (personal && kept.OwnerId == personId))
-                && kept.Kind == asset.Kind && kept.Sha256 == reference.Sha256)
+            if (store is not null && kept is not null && kept.Kind == asset.Kind && kept.Sha256 == reference.Sha256)
             {
                 try
                 {
@@ -708,11 +776,11 @@ public static partial class JourneyImport
             string model = Line(from.Model ?? "", 100, $"The model that wrote what the Diagram Asset \"{title}\" was found in", required: true);
             string? provider = from.Provider is null ? null : Line(from.Provider, 100, $"The provider that wrote what the Diagram Asset \"{title}\" was found in", required: true);
             fromConcept = from.ConceptId is { } conceptId ? Find(concepts, conceptId, $"The Asset \"{title}\"") : null;
-            // A Section left out of the file, such as a personal one, leaves the Diagram where it is, without it.
+            // A Section left out of the file leaves the Diagram where it is, without it.
             fromSection = from.SectionId is { } sectionId && sections.TryGetValue(sectionId, out var found) && found is not null
                 && fromConcept?.Sections.Contains(found) == true ? found : null;
             // A Section comes in as its Concept's current text, Version 1, whatever its Version was where it was exported.
-            derivation = new(conceptName, from.At, fromSection?.Version ?? from.Version, model, provider, AgentOf(from.Agent), Utc(from.WrittenAt), from.Personal);
+            derivation = new(conceptName, from.At, fromSection?.Version ?? from.Version, model, provider, AgentOf(from.Agent), Utc(from.WrittenAt));
         }
 
         var added = Utc(part.AddedAt);
@@ -726,8 +794,6 @@ public static partial class JourneyImport
             Size = System.Text.Encoding.UTF8.GetByteCount(part.Text!),
             Sha256 = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(part.Text!)),
             Text = part.Text,
-            // One copied from a personal Section is public only while that Section is, as in the app.
-            Visibility = derivation is { Personal: true } && fromSection?.Visibility != Visibility.Public ? Visibility.Personal : part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
             AgentName = AgentOf(part.Agent),
@@ -769,7 +835,6 @@ public static partial class JourneyImport
             Size = bytes.Length,
             Sha256 = AssetStore.Hash(bytes),
             Map = map,
-            Visibility = part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
             AgentName = AgentOf(part.Agent),
@@ -972,13 +1037,12 @@ public static partial class JourneyImport
                     throw new ImportException(e.Message, $"$.passages[{i}]");
                 }
             })],
-            Visibility = VisibilityOf(part.Visibility, about),
             Agent = AgentOf(part.Agent, about),
             Asset = part.Asset is null ? null : AssetFrom(part.Asset, about),
             Media = [.. MediaFrom(part.Media, about)],
             Topic = part.TopicId is null ? null : Find(concepts, part.TopicId, about),
         };
-        // A file or an agent may leave its Sources out, but what cites a PDF was written from one, and is kept back as that is.
+        // A file or an agent may leave its Sources out, but what cites a PDF was written from one.
         if (!section.DrawsOnDocuments && section.Passages.Exists(p => p.SourceId == SuppliedDocuments.Id))
         {
             section.Sources.Add(new(SuppliedDocuments.Id, SourceUse.Cited));
@@ -1016,8 +1080,8 @@ public static partial class JourneyImport
     }
 
     /// <summary>
-    /// The links a Passage shows are built by its Source from its ids, never taken from the file. Its text may be left out
-    /// only when its Source is one of the reader's own, as whoever exported it may choose. A Passage of a Source whose links
+    /// The links a Passage shows are built by its Source from its ids, never taken from the file. Its text may be missing,
+    /// as an export before version 48 could leave out that of the reader's own Sources. A Passage of a Source whose links
     /// are set in the server's settings keeps its link only when this server's settings allow it.
     /// </summary>
     private static Passage PassageFrom(JourneyExport.PassagePart p, string about, Func<string, string?, bool>? mayLink)
@@ -1032,19 +1096,15 @@ public static partial class JourneyImport
         Require(source != PlexSource.Id || p.ItemKey is null || PlexSource.IsPassageKey(p.ItemKey), problem);
         Require(source != FilmsTvSource.Id || p.ItemKey is null || FilmsTvSource.IsPassageKey(p.ItemKey), problem);
         Require(source != SuppliedDocuments.Id || SuppliedDocuments.IsPassage(p.ItemKey, p.Locator), problem);
-        var visibility = VisibilityOf(p.Visibility, about);
-        bool personal = SourceCatalog.IsPersonal(source, p.ItemKey) || visibility == Visibility.Personal;
         string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");
         if (SourceCatalog.Find(source!)?.LinksCheckedWhenStored == true && mayLink?.Invoke(source!, itemKey) != true)
         {
             itemKey = null;
         }
 
-        bool keptBack = p.TextKeptBack && personal;
-        Require(!p.TextKeptBack || keptBack, problem);
         return new Passage(
             p.Number, Text(p.Title, Short, "A Passage's title", required: true), Optional(p.Heading, Short, "A Passage's heading"),
-            keptBack ? Text(p.Text, 0, "A Passage kept back") : Text(p.Text, Long, "A Passage", required: true),
+            p.TextKeptBack ? Text(p.Text, 0, "A Passage without its text") : Text(p.Text, Long, "A Passage", required: true),
             Optional(p.Locator ?? p.RevisionId?.ToString(System.Globalization.CultureInfo.InvariantCulture), 100, "A Passage's version"),
             Utc(p.RetrievedAt))
         {
@@ -1053,16 +1113,8 @@ public static partial class JourneyImport
             Byline = Optional(p.Byline ?? p.Reference, Short, "A Passage's byline"),
             Handle = Optional(p.Handle ?? p.CitationKey, Short, "A citation key"),
             Presentation = p.Presentation,
-            Visibility = visibility,
             Paraphrased = p.Paraphrased,
         };
-    }
-
-    /// <summary>Public when the file says nothing, as in files before version 27.</summary>
-    private static Visibility VisibilityOf(Visibility? visibility, string about)
-    {
-        Require(visibility is null || Enum.IsDefined(visibility.Value), $"{about} has a visibility Lapillos doesn't know.");
-        return visibility ?? Visibility.Public;
     }
 
     /// <summary>
@@ -1143,17 +1195,19 @@ public static partial class JourneyImport
         return value;
     }
 
-    private static HopEvidence? Evidence(HopEvidence? evidence)
+    private static HopEvidence? Evidence(JourneyExport.HopEvidencePart? evidence)
     {
-        if (evidence is null or { SourceId: null, Title: null, Quote: null })
+        if (evidence is null)
         {
-            return evidence;
+            return null;
         }
 
-        Require(evidence.SourceId is { Length: > 0 and <= 100 } && evidence.Title is { Length: > 0 and <= 500 }
-            && evidence.Quote is { Length: > 0 and <= 500 } && !string.IsNullOrWhiteSpace(evidence.Quote),
+        Require(evidence is { SourceId: null, Title: null, Quote: null }
+            || (evidence.SourceId is { Length: > 0 and <= 100 } && evidence.Title is { Length: > 0 and <= 500 }
+                && evidence.Quote is { Length: > 0 and <= 500 } && !string.IsNullOrWhiteSpace(evidence.Quote)),
             "A supporting quote needs a Source, a title and up to 500 characters of text.");
-        return evidence with { Personal = evidence.Personal || SourceCatalog.IsPersonal(evidence.SourceId, null) };
+        return new(evidence.SourceId, evidence.Title, evidence.Quote,
+            evidence.SourceId is { } source && SourceCatalog.IsOwn(source, evidence.OwnSource ?? evidence.Personal ?? false));
     }
 
     /// <summary>Text that shows on the map, or names its model: one line within the map's limits, as the server keeps it.</summary>

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 47",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 47 are read.",
+  "title": "Lapillos journey, version 48",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 48 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -360,14 +360,6 @@
                         ],
                         "default": null
                       },
-                      "visibility": {
-                        "enum": [
-                          "public",
-                          "personal",
-                          null
-                        ],
-                        "default": null
-                      },
                       "paraphrased": {
                         "type": "boolean",
                         "default": false
@@ -613,14 +605,6 @@
                     "reader"
                   ],
                   "default": null
-                },
-                "visibility": {
-                  "enum": [
-                    "public",
-                    "personal",
-                    null
-                  ],
-                  "default": null
                 }
               },
               "required": [
@@ -756,12 +740,6 @@
                   "type": "string",
                   "format": "date-time"
                 },
-                "visibility": {
-                  "enum": [
-                    "public",
-                    "personal"
-                  ]
-                },
                 "quote": {
                   "type": [
                     "string",
@@ -810,8 +788,7 @@
               "required": [
                 "name",
                 "date",
-                "writtenAt",
-                "visibility"
+                "writtenAt"
               ]
             },
             "default": null
@@ -847,15 +824,18 @@
                   "null"
                 ]
               },
-              "personal": {
-                "type": "boolean"
+              "ownSource": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
               }
             },
             "required": [
               "sourceId",
               "title",
-              "quote",
-              "personal"
+              "quote"
             ],
             "default": null
           }
@@ -1048,15 +1028,18 @@
                   "null"
                 ]
               },
-              "personal": {
-                "type": "boolean"
+              "ownSource": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
               }
             },
             "required": [
               "sourceId",
               "title",
-              "quote",
-              "personal"
+              "quote"
             ],
             "default": null
           }
@@ -1135,12 +1118,6 @@
               "null"
             ]
           },
-          "visibility": {
-            "enum": [
-              "public",
-              "personal"
-            ]
-          },
           "reader": {
             "type": [
               "string",
@@ -1217,9 +1194,6 @@
               "writtenAt": {
                 "type": "string",
                 "format": "date-time"
-              },
-              "personal": {
-                "type": "boolean"
               }
             },
             "required": [
@@ -1231,8 +1205,7 @@
               "model",
               "provider",
               "agent",
-              "writtenAt",
-              "personal"
+              "writtenAt"
             ],
             "default": null
           },
@@ -1334,8 +1307,7 @@
           "height",
           "addedAt",
           "conceptIds",
-          "data",
-          "visibility"
+          "data"
         ]
       },
       "default": null

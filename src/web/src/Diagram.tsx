@@ -173,6 +173,7 @@ function SaveDiagram({ at, text }: { at: number; text: string }) {
 
 /** Saves a Chat's Diagram without leaving the Chat, so that the reader can go on with it. */
 function KeepDiagram({ at, text }: { at: number; text: string }) {
+  const { hasPublicLink } = useContext(StoneActionsContext);
   const reply = useContext(CompletedReply);
   const [saved, setSaved] = useState<string | null>(null);
   if (!reply?.save) return null;
@@ -180,7 +181,14 @@ function KeepDiagram({ at, text }: { at: number; text: string }) {
   // Saving stays possible, as the Asset may since have been deleted or unlinked. Saving it again finds it if not.
   return (
     <>
-      <SaveButton save={async () => setSaved(await save(at, text))} />
+      <SaveButton
+        save={async () => setSaved(await save(at, text))}
+        note={
+          hasPublicLink
+            ? "This journey is public, so anyone with its link will see what you save."
+            : undefined
+        }
+      />
       {saved && (
         <p className="save-diagram saved" role="status">
           Saved to {conceptName}.{" "}
@@ -193,7 +201,13 @@ function KeepDiagram({ at, text }: { at: number; text: string }) {
   );
 }
 
-function SaveButton({ save: keep }: { save: () => Promise<void> }) {
+function SaveButton({
+  save: keep,
+  note,
+}: {
+  save: () => Promise<void>;
+  note?: string;
+}) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const save = async () => {
@@ -216,6 +230,7 @@ function SaveButton({ save: keep }: { save: () => Promise<void> }) {
       <button className="button small" disabled={saving} onClick={save}>
         {saving ? "Saving…" : "Save as Asset"}
       </button>
+      {note && <small>{note}</small>}
       {problem && <p role="alert">{problem}</p>}
     </div>
   );

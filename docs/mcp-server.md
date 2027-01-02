@@ -25,8 +25,8 @@ An agent signs in with an agent token that its Person makes for it, and every ca
 writes what they may in the app, no more. A token is shown once, when it is made; the server keeps only its hash.
 
 - `GET /api/me/agent-tokens` lists the Person's tokens: `id`, `name`, `access` (`read` or `write`),
-  `includesPersonal`, `createdAt`, `expiresAt` and `lastUsedAt` (null until it is used, then kept to the minute).
-- `POST /api/me/agent-tokens` with `{ name, access, days, includesPersonal }` makes one and answers it with `token`,
+  `ownSources`, `createdAt`, `expiresAt` and `lastUsedAt` (null until it is used, then kept to the minute).
+- `POST /api/me/agent-tokens` with `{ name, access, days, ownSources }` makes one and answers it with `token`,
   which starts `lapillos_`. `name` is 1 to 100 characters and marks what the agent writes. `days` is 1 to 365, 90 if
   left out. A Person has 10 tokens at most (409 `tokenLimit`). With sign-in links (`SignIn:Mode` `Links`), a token is made only
   within 10 minutes of signing in (403 `signInAgain`), as a passkey is.
@@ -34,21 +34,13 @@ writes what they may in the app, no more. A token is shown once, when it is made
 - An admin revokes all of a Person's tokens with `DELETE /api/admin/people/{id}/agent-tokens`, and People shows each
   Person's count as `agentTokens`. Removing a Person removes their tokens.
 
-`includesPersonal` lets the agent read personal text, as its Person does in the app. Without it, what the agent reads
-leaves personal text out, as a public link does:
+An agent reads all of every journey its Person may open, as they do in the app. Only the owner's agent exports one.
 
-- a Passage marked personal, or from a personal Source such as Zotero, keeps its title and reference, with its text
-  empty and `textKeptBack` true;
-- a Section marked personal isn't there at all;
-- a search finds a Concept with a personal Section only by its name, other names and summary, with an empty excerpt;
-- a Concept started from an item of a personal Source doesn't say which;
-- personal Hop evidence is omitted. Even with personal text enabled, the Person needs access to the Source’s
-  personal items to see its quotes;
-- an export has no personal text. With the option, only the journey's owner gets personal text in an export.
+`ownSources` lets the agent search the Person's own Sources too, such as Zotero or Plex, where the Person may use them and
+`Mcp:Sources` is on. Agent tokens in the Menu offers it as "Search my own Sources", and only then.
 
-While `Mcp:Sources` is on, Agent tokens in the Menu says that agents can also search the Sources this app holds, and
-the option "Include personal text" says that it also lets the agent search the Person's own Sources, such as Zotero or
-Plex.
+Version 48 ended the tokens that were promised less: those made without personal text, and those of readers. Make a new
+one for an agent that is refused with 401.
 
 ## Connecting an agent
 
@@ -133,10 +125,10 @@ Reading, with any token:
 | --- | --- | --- |
 | `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first. `listed` says whether a journey is on the [Public list](sign-in-and-sharing.md#the-public-list) |
 | `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
-| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts), the lock, and whether it is `listed`, without text |
-| `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
+| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts), the lock, and whether it is `public` and `listed`, without text |
+| `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids and writers |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
-| `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
+| `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, for its owner (403 `ownerOnly` for anyone else), with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, and a [Map Asset](using-the-app.md#map-assets) its `map`, with `mapUrl` to open it, in the JSON, with nothing after it |
@@ -152,15 +144,14 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor`, `askId` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section`, `summary`, `askId` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
+| `add_section` | `journeyId`, `conceptId`, `section`, `summary`, `askId` | Adds a Section, marked as written by the token's agent. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. A PDF it cites must be one this journey keeps, or it is refused with 404 `documentNotFound` |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
-| `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
+| `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. |
 | `rename_journey` | `journeyId`, `name` | Renames the Start for the owner, up to 200 characters. Existing text stays as written. |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
-| `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal. Making a personal one public needs a token that includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`) |
-| `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
-| `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. It starts personal; only the owner makes it public, in the app |
-| `add_map` | `journeyId`, `title`, `link` or `place`, `latitude`, `longitude`, `zoom` and `googlePlaceId`, `conceptIds` | Keeps a place, a point or an area as a [Map Asset](using-the-app.md#map-assets) the agent supplied, linked with the Concepts given. From a Google Maps link, or a place, coordinates or both. Refused with `mapInvalid`, `mapLinkInvalid`, `mapLinkShortened` or `mapLinkNotSupported` as [there](using-the-app.md#map-assets). Nothing is asked of Google, so the agent checks that the place is the one meant. It starts personal; only the owner makes it public, in the app |
+| `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. |
+| `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. |
+| `add_map` | `journeyId`, `title`, `link` or `place`, `latitude`, `longitude`, `zoom` and `googlePlaceId`, `conceptIds` | Keeps a place, a point or an area as a [Map Asset](using-the-app.md#map-assets) the agent supplied, linked with the Concepts given. From a Google Maps link, or a place, coordinates or both. Refused with `mapInvalid`, `mapLinkInvalid`, `mapLinkShortened` or `mapLinkNotSupported` as [there](using-the-app.md#map-assets). Nothing is asked of Google, so the agent checks that the place is the one meant. |
 | `rename_asset` | `journeyId`, `assetId`, `title` | Gives an Asset another title, as [Assets](using-the-app.md#assets) describes, and so every quote from a PDF. Refused with 403 `assetNotYours` for an Asset someone else supplied to another's journey |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
@@ -171,22 +162,22 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 [Exploring with your own agent](explore-with-your-own-agent.md#the-tools).
 
 When writing a journey, give `add_section` a `summary` alongside `section` on the first call for each Concept,
-including the start. Write one public sentence for the stone, at most 160 characters without a web address.
-The server fills an empty summary only when the first Section is public. Later Sections and personal Sections
-leave it alone. The argument is optional. Check the summaries with `get_journey` before exporting.
+including the start. Write one sentence for the stone, at most 160 characters without a web address.
+The server fills an empty summary from the first Section. Later Sections leave it alone. The argument is optional. Check the summaries with `get_journey` before exporting.
 The shorter `why` invites the reader to explore. Where a summary is missing, the stone can show that invitation
 or, for the start, the Goal. Neither changes the saved summary.
 
-A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
-visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt, paraphrased }`, in the shapes of the schema. Its
+A Section is `{ text, model, passages, provider }`, and a Passage `{ number, source, title, text, heading, locator, itemKey, byline, handle, presentation, retrievedAt, paraphrased }`, in the shapes of the schema. Its
 text is checked as an import's is: at most 20,000 characters, with only the links its Sources may have. A Concept has
 500 Sections at most. An agent revises only what an agent wrote for the same Person; the app's own text, and other
 People's, it leaves as it is. A journey made by `import_journey` is the Person's, and its Concepts aren't marked as an
 agent's.
 
-An Asset is personal until the journey's owner makes it public, so `list_assets`, `get_asset` and `search_document` show
-it, and `rename_asset`, `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
-app's.
+**Everyone who can open a journey sees all of it,** and anyone with its link does when it is `public`. Nothing in one can
+be kept back: a Section, a Passage or an Event given as `"visibility": "personal"`, as agents told of an earlier release
+still may, is refused with 400 `journeyInvalid` and why. Leave such a thing out, or keep it in a journey of its own.
+
+Deleting an Asset is the app's.
 
 ### Dating a journey
 
@@ -202,8 +193,8 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
     {
       "conceptId": "c14",
       "events": [
-        { "name": "First assembly meets", "date": "1619-07-30", "visibility": "public", "quote": "On July 30, 1619, burgesses met" },
-        { "name": "The Starving Time", "date": "1609/1610", "visibility": "public" }
+        { "name": "First assembly meets", "date": "1619-07-30", "quote": "On July 30, 1619, burgesses met" },
+        { "name": "The Starving Time", "date": "1609/1610" }
       ]
     }
   ],
@@ -228,32 +219,25 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
   or another: one President's page may give the day the next began.
 - **Each Event is given once**, at the Concept that tells most about it.
-- **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
+- **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
 - **What a Person corrected by hand stays.** Such an Event has `correctedBy`, and no agent. No list replaces it or
   takes it away. Given again as it is, it changes nothing. Given with its name and another date, the call is refused,
-  unless the agent gave that one too. Where the token can't see the corrected Event, as when the Person made it
-  personal, the one given is left out, and the answer doesn't have it.
+  unless the agent gave that one too.
 - **All of a call is saved, or none.** It is refused with 400 `journeyInvalid` and every problem's path.
 - **A quote** gives the date, or part of it, copied from one Passage the Concept's text cites now, at least 8 letters and at most 300 characters. Case,
-  spaces and punctuation needn't match. One that isn't there, or that the token may not read, is refused: correct it, or leave
-  it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null, and only
-  a token that includes personal text still sees the Event: the journey's owner's, or that of the Person it was given for.
-- **Each Event gives `visibility`.** Making public a personal Event, or one whose quote is in personal text, needs a token that
-  includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`). A public link and a token without
-  personal text leave out personal Events, and those whose quote is only in personal text or cited nowhere. Such a token
-  can't give a personal Event. Eras are always public. This guards against slips, not against an agent that gives the same
-  thing as a new Event, as `add_section` does for text.
+  spaces and punctuation needn't match. One that isn't there is refused: correct it, or leave
+  it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null, and
+  the Event stays, as its writer's claim.
 - **On a shared journey** an agent leaves other People's Events as they are, and only the owner's replaces Eras that another
   Person's agent gave (403 `ownerOnly`). What came in an imported file is the owner's to replace.
 - **Limits:** 20 Events a Concept in one call, or as many as it has when merging or a file left more, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
   next starts on, and there may be gaps between them.
 
-The app corrects one Event with `PUT /api/journeys/{id}/timeline/events/{eventId}` and `{ name, date, quote,
-visibility }`, whole, and removes it with `DELETE`. With `writtenAt` as the Event had it, a correction made since
+The app corrects one Event with `PUT /api/journeys/{id}/timeline/events/{eventId}` and `{ name, date, quote }`, whole, and removes it with `DELETE`. With `writtenAt` as the Event had it, a correction made since
 isn't written over: 409 `eventChanged`. Both are 204, for the owner, or for who may edit the journey and had it given
-for them. They are refused with 400 `eventInvalid`, 403 `ownerOnly`, also where a public link would begin to show it,
+for them. They are refused with 400 `eventInvalid`, 403 `ownerOnly`,
 404 `eventGone` and 409 `eventTwice`, each with a `message`, and 423 `locked`.
 
 ### Citing pages on the web
@@ -268,9 +252,8 @@ link isn't allowed is kept without it, and the answer's `linksLeftOut` gives its
 `revise_section` and `import_journey`. Correct it with `revise_section`. Sources whose links depend on this server's
 settings, such as trusted websites, are reported the same way.
 
-Give each Passage the `visibility` its text deserves. A personal one in a public Section keeps its text off a public link,
-but **shows its title and address there**, as any personal Passage does. Mark the Section personal, or leave the address
-out, when the address itself is private, such as one with a token in it. An export keeps the address and `paraphrased`, and an import checks
+A public link shows every Passage with its title and address. Leave the address out when it is private itself, such as one
+with a token in it. An export keeps the address and `paraphrased`, and an import checks
 the address again.
 
 ### Writing a whole journey
@@ -285,7 +268,7 @@ own steps:
 2. **Build the map.** `start_journey` with the `goal`, then `add_concept` with parents before children. 409 `alreadyOnMap`
    gives the id of the Concept that has the name: use it, and add no second one.
 3. **Write each Concept**, the start included, with `add_section`: what it is, a concrete example, and how it bears on
-   the Goal. Give a public `summary` with the first Section, and cite what each claim rests on.
+   the Goal. Give a `summary` with the first Section, and cite what each claim rests on.
 4. **Relate them once both ends are written.** Use `add_cross_link` for what the map doesn't already say, such as a
    cause, a contrast or a dependency, the most useful first. In a sequence, join every step in its direction. Where a
    relationship needs explaining, propose a Concept for it within the limits, with one parent and a Cross-link to the
@@ -298,8 +281,8 @@ To go on after an interruption, start from `get_journey`: a Concept that is expl
 
 ### Assets in an agent's export
 
-`export_journey` carries the Assets the export may hold, each with the Concepts it supports. [Who sees, copies, exports
-and imports an Asset](asset-rules.md) has the rules for the app and agents together, with examples.
+`export_journey` carries every Asset of the journey, each with the Concepts it supports. [Who sees, copies, exports
+and imports a journey and its Assets](asset-rules.md) has the rules for the app and agents together, with examples.
 
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
 - **Maps** whole: their place or coordinates, as `map`. The link is built by the server that shows one, so none is in the file.
@@ -309,16 +292,13 @@ and imports an Asset](asset-rules.md) has the rules for the app and agents toget
   missing from the server is there by its title, with neither.
 - **`withFiles`** puts each image's and PDF's bytes in `data`, in base64, instead of a reference: the same file as the
   app's **Export journey**. It can be 20 MB, so it is for an agent that saves it to a file rather than reads it.
-- **Personal Assets** only for the journey's owner, through a token that includes personal text, as with personal text.
-  Anyone else, and a token without it, gets only public Assets, with `withFiles` too.
-- **`forRepository`** gives the same file as the app's **Export for a repository**: public Assets alone, each image and
-  PDF with its bytes, in a stable order, with no reader's name and nothing personal.
+- **`forRepository`** gives the same file as the app's **Export for a repository**: each image and PDF with its
+  bytes, in a stable order, with no reader's name or Visits.
 
 An answer with files inside is sent piece by piece, so the server never holds the file whole.
 
 `import_journey`, and Import in the app, take each image or PDF from `data` when the file carries it. Otherwise they read
-it from the journey and Asset its reference names, and only there: that journey must be one the Person may read, a
-personal Asset must be theirs, as that journey's owner (through a token with personal text, for an agent), and its bytes
+it from the journey and Asset its reference names, and only there: that journey must be one the Person may read, and its bytes
 must still be those the reference gives, checked as any supplied file is. Nothing else is fetched. When any file can't be
 read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app or with
 `withFiles`, whose file carries every file, or to give each its bytes in `data`. A file with its bytes inside is often too large for an agent to
@@ -336,17 +316,15 @@ calling one is refused with 403 `sourcesRefused`:
 
 - **Which Sources.** Only those the app holds: a Zotero library, Plex, folders on the server's disk (of code, nothing
   else) and trusted MCP servers. Public Sources, such as Wikipedia, the Kentico docs and trusted websites, aren't
-  offered: an agent reaches them itself. Personal Sources, and folders, only with a token made with `includesPersonal`,
+  offered: an agent reaches them itself. Personal Sources, and folders, only with a token made with `ownSources`,
   and only those its Person may use in the app. A Source's key, token, path or address is never given.
 - **What a search asks.** The `sources` named, else the journey's when `journeyId` is given, else the Person's default
   Sources, else every one the token may search. `conceptId` searches as writing that Concept would: within the item it
   or its nearest ancestor is tied to, and with the journey's goal. `within` is an item's key from `browse_source`, with
   `sources` naming its one Source. `maxCharacters`, 2,000 to 24,000 and 12,000 if left out, is shared between them.
 - **What it gives.** Each Passage as the schema has it (`source`, `title`, `heading`, `text`, `locator`, `itemKey`,
-  `byline`, `handle`, `presentation`, `retrievedAt`), with `visibility` (`personal` for a personal Source or folder),
-  the `link` the server builds from its ids, and a `ref`.
-- **Citing.** In `add_section` or `revise_section`, a Passage can be `{ ref, number }`, with `visibility` if wanted,
-  and the server fills in the rest as the Source gave it. A ref works for an hour, for the token that searched only,
+  `byline`, `handle`, `presentation`, `retrievedAt`), with the `link` the server builds from its ids, and a `ref`.
+- **Citing.** In `add_section` or `revise_section`, a Passage can be `{ ref, number }`, and the server fills in the rest as the Source gave it. A ref works for an hour, for the token that searched only,
   and is forgotten on restart; an unknown or spent one is a `journeyInvalid` problem at its path. The agent may cite a
   result by its own fields instead.
 - **PDFs the journey keeps** aren't among them: `search_document` searches one, with any token, whether or not
@@ -389,19 +367,17 @@ lines after the heading and at most 200 characters per line.
 
 An agent keeps Inline Diagrams that are already in a journey's text as Diagram Assets, by the same operation as Save as
 Asset in the app ([ADR 0024](adr/0024-diagrams-and-journey-assets.md)): no model is asked, and the Section, its text and
-its Version stay as they are. Each Asset is linked with the Concept it was found in, starts personal, and records where it
-was found and who wrote that Section. One from a personal Section stays personal until that Section is public.
+its Version stay as they are. Each Asset is linked with the Concept it was found in, and records where it was found and who
+wrote that Section.
 
 - **Finding them.** `list_diagrams` gives a Concept's completed Mermaid fences in order, from its current Sections, 100 at
   most from `skip`: ask again with `skip` to read on.
   `supported` says whether the app draws one, within 4,000 characters as it stands; only those are kept, and only they
-  have a `kind`, such as Flowchart. A fence longer than 4,000 characters is listed without its `text`. `assetId` is there once one is kept, if the token may
-  read that Asset. A token without personal text doesn't see a personal Section's Diagrams.
+  have a `kind`, such as Flowchart. A fence longer than 4,000 characters is listed without its `text`. `assetId` is there once one is kept.
 - **Keeping them.** `extract_diagrams` takes either `diagrams`, at most 50 of `{ sectionId, at, text, title }` as
   `list_diagrams` gives them, with `title` optional, or `conceptId`, for the first 50 Diagrams in that Concept's current
   text, with `more` true when it has others: name those in `diagrams`. It
-  needs a write token that includes personal text, as every kept Diagram starts personal: other tokens are refused with
-  403 `writeRefused` or `personalTextNeeded`. It needs the right to change the journey, as the other write tools do.
+  needs a write token, or is refused with 403 `writeRefused`, and the right to change the journey, as the other write tools do.
 - **What it answers.** `{ saved, alreadySaved, diagrams, more }`, with one entry for each Diagram, in the order asked: its
   `sectionId`, `at` and `status`, with its `asset` when it was kept now or before. `status` is `saved`, `alreadySaved`
   (kept before: the Asset is the one it became), `stale` (the Section has no such Diagram there now: list again),

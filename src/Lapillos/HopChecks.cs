@@ -108,17 +108,15 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
                 var passages = offered[question.Hop];
                 if (check is { Passage: 0, Quote: "" })
                 {
-                    // Repair writes ordinary map text, which remains visible without personal evidence.
-                    failedPassages?[index] = [.. question.Passages.Where(p => !Personal(passages[p.Number - 1])).Select(p => p.Text)];
-
-                    result[index] = hops[index] with { Evidence = new(null, null, null, passages.Any(Personal)) };
+                    failedPassages?[index] = [.. question.Passages.Select(p => p.Text)];
+                    result[index] = hops[index] with { Evidence = new(null, null, null) };
                 }
                 else if (check.Passage is int n && n > 0 && n <= passages.Length && check.Quote is { Length: > 0 and <= 500 } quote
                     && CitationCheck.IsIn(quote, question.Passages[n - 1].Text)
                     && question.Passages[n - 1].Text.Contains(quote, StringComparison.Ordinal))
                 {
                     var passage = passages[n - 1];
-                    result[index] = hops[index] with { Evidence = new(passage.SourceId, passage.Title, quote, Personal(passage)) };
+                    result[index] = hops[index] with { Evidence = new(passage.SourceId, passage.Title, quote, SourceCatalog.IsPersonal(passage.SourceId, passage.ItemKey)) };
                 }
             }
 
@@ -133,8 +131,6 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
             return hops;
         }
     }
-
-    private static bool Personal(Passage p) => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
 
     private async Task<Passage[]> FindAsync(ISource source, SourceQuery query, SourceGrant grant, CancellationToken ct)
     {

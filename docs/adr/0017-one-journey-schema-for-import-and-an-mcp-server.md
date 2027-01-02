@@ -1,5 +1,8 @@
 # One journey schema, written whole by import and in pieces by agents through an MCP server
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Proposed, 15 December 2026. Step 1 built the same day, as [Lapillos as an MCP server](../mcp-server.md) describes, with
 the differences under [Built in step 1](#built-in-step-1). From [issue 12](https://github.com/NitroDevs/lapillos/issues/12)
 ([ideas](../ideas.md), Lapillos as an MCP server). Revised the same day after Sean's review: writing by agents
@@ -144,7 +147,7 @@ Names Claude Code asked for, from the web side, so the client pieces follow with
 - **An open journey catches agent writes by asking.** `GET /api/journeys/{id}` sends an `ETag` and answers 304 when
   nothing has changed, and the web app asks every 5 to 10 seconds while its tab is showing. A stream can come later if
   that is too slow.
-- **Export for a repository** is `?for=repository` on the export route already there.
+- **Export for a repository** is `?for=repository` on the export route already there, and since ADR 0045 `?for=commit`.
 - **Costs** by token, `byToken` beside `byKind`, can come after step 1.
 
 ## What an agent can do

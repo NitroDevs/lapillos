@@ -6,9 +6,7 @@ namespace Lapillos;
 /// <summary>
 /// The PDFs kept with a journey as Document Assets, as material to cite (ADR 0026). A reader chooses them for one Question,
 /// and an agent searches them, so this is no Source a journey uses, and it isn't in <see cref="SourceRegistry"/>. The
-/// journey holds them, so whoever may read the journey may cite them, whatever Sources they may use. Their text is always
-/// personal: a public link, an export without personal text and an agent without it get neither a Passage's words nor which
-/// PDF they are from.
+/// journey holds them, so whoever may read the journey may cite them, whatever Sources they may use.
 /// </summary>
 public static partial class SuppliedDocuments
 {
@@ -17,9 +15,6 @@ public static partial class SuppliedDocuments
 
     /// <summary>The most PDFs one Question is answered from.</summary>
     public const int MostChosen = 3;
-
-    /// <summary>What a Passage whose text is kept back is called, in place of the PDF's title.</summary>
-    public const string KeptBackTitle = "A PDF kept with this journey";
 
     public static SourceManifest Manifest { get; } = new(
         Id, "PDFs in this journey", "PDFs kept with this journey", [], [Presentation.Prose], [], [],
@@ -42,7 +37,6 @@ public static partial class SuppliedDocuments
             SourceId = Id,
             ItemKey = KeyOf(document.AssetId),
             Presentation = Presentation.Prose,
-            Visibility = Visibility.Personal,
         };
 
     /// <summary>What a Passage knows its PDF by.</summary>
@@ -273,9 +267,6 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
     }
 }
 
-/// <summary>Only the journey's owner may put on the map what a personal answer from its PDFs says.</summary>
-public sealed class PersonalAnswerException() : Exception(DocumentCodes.PersonalMessage);
-
 /// <summary>Why a request about a PDF's text was refused, or can't be, as the api and the MCP server answer it.</summary>
 public static class DocumentCodes
 {
@@ -293,12 +284,6 @@ public static class DocumentCodes
 
     /// <summary>503: the server is reading other PDFs.</summary>
     public const string Busy = "documentBusy";
-
-    /// <summary>409: only the owner may name a topic from a personal answer written from PDFs, or from a Chat told of one.</summary>
-    public const string Personal = "documentPersonal";
-
-    public const string PersonalMessage =
-        "An answer here is personal, as it was written from a PDF, and a topic made from it would show on the map. Only the journey's owner can do that, or make the answer public first.";
 
     public static string Of(DocumentProblem problem) => problem switch
     {

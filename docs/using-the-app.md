@@ -45,9 +45,9 @@ you had typed that name. Naming it is one more paid call, counted with the start
 
 The browser makes the picture smaller before sending it, with no side over 1,536 pixels, and leaves its metadata
 behind, such as where a photo was taken. It goes to the AI provider. Select **Keep this picture with the journey**
-to save that copy as a personal Asset on the starting Concept. This is off by default in both modes.
+to save that copy as an Asset on the starting Concept. This is off by default in both modes.
 Previewing a plan saves no picture. The first available image associated with the starting Concept appears
-above its text. Select it to open Assets, where you can link it to other Concepts or change visibility.
+above its text. Select it to open Assets, where you can link it to other Concepts.
 A picture the
 browser can't read, such as an iPhone's HEIC in some browsers, is refused: save it as a JPEG or PNG first.
 
@@ -112,13 +112,12 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 
 ### The Timeline
 
-A journey seen by when things happened, for one whose Concepts have dated Events. A public link shows only public Events.
+A journey seen by when things happened, for one whose Concepts have dated Events. A public link shows it too.
 
 If you can edit the journey and the server accepts asks, choose **Find dates** in the map toolbar or its options.
 This asks [your own agent](explore-with-your-own-agent.md#finding-dates) to look through the whole journey, even
 with **My agent** unchecked. The Timeline appears with the first Event. You can also choose **Find dates** there.
 Follow the agent’s progress on the map or Timeline. **Cancel** keeps the dates already added. Ask again to continue.
-If the agent needs access to personal text, create a token that includes it under **You**.
 
 ![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
 
@@ -139,12 +138,11 @@ If the agent needs access to personal text, create a token that includes it unde
 - **On a phone** the list is under the ribbon. **The list button**, at the toolbar's end, hides the list so that
   the ribbon has the rest of the screen, and brings it back. Pressing an Event on the ribbon still names it, and the list
   comes back at the Event you chose.
-- **Edit** corrects an Event by hand: what happened, when, the words that say so, and whether a public link leaves it
-  out. The app says how it reads the date as you type it, in the forms [Dating a
+- **Edit** corrects an Event by hand: what happened, when, and the words that say so. The app says how it reads the date as you type it, in the forms [Dating a
   journey](mcp-server.md#dating-a-journey) lists. New words must be in a Passage its Concept cites. Agents leave what
   you corrected as it is. **Remove** takes an Event away for good, though an agent that dates its Concept again may
   give it again. In a journey shared to edit, the owner may change every Event, and anyone else those their own agent
-  gave. Only the owner may put one on a public link.
+  gave.
 - **Show on the map**, under an Era's name in the list, rings every Concept with an Event during that Era in the Era's
   colour, even one that was under way as it began, and dims the rest. An Event in a year that two Eras share is only the
   later one's. A bar names the Era and leads to the one before or after it. The Era stays as you open and close
@@ -259,7 +257,7 @@ On the map, **Journey**, beside Menu, holds what acts on the whole journey:
 - **Rename…** lets the owner rename the Start and the journey together. Choose a name that no other Concept on the map uses, up to 200 characters with no web address. Links stay the same. Existing text may still use the old name.
 - **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
-- **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
+- **Export journey**, for the owner, downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
   without text. It is meant to be kept, read and shared.
 - **Delete journey…** deletes the open journey and everything in it for good, after asking, for the owner.
@@ -409,8 +407,8 @@ The web app uses these endpoints:
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
 Exports are now version 19. Version 7 added each Section's provider, version 9 names every passage's Source by its
-id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
-leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
+id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and, until
+version 48, could leave out text from the reader's own Sources, and version 10
 gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 to 17
 changed only the database, for sign-in, sharing and archiving. Version 18 gives a Concept its `otherNames`, left out
 when it has none, and version 19 gives a Section its `media`, also left out when it has none. Files of version 5 to 19
@@ -487,9 +485,9 @@ an Asset to see its title, who supplied it when known and which Concepts it supp
 full size.
 
 **Add an image or PDF** opens the file picker. Choose a file, change its title if you like, and **Save** it with the
-current Concept. It starts personal.
+current Concept.
 
-A PDF up to 5 MB stays in its original form. Choose **Open the PDF** to read it in a new tab. Before making it public,
+A PDF up to 5 MB stays in its original form. Choose **Open the PDF** to read it in a new tab. Before adding it to a public journey,
 check the whole file, including annotations and metadata. Uploading a PDF leaves the Concept text unchanged and
 does not send the document to AI or build a Bridge.
 
@@ -498,19 +496,19 @@ For images, the browser saves a still WebP
 longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name.
 
 To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete…** lists the
-affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
-On a public link, the **Assets** tab shows only public Assets associated with Concepts visible there, and isn't there
-when there are none.
+affected Concepts before permanent deletion.
+On a public link, the **Assets** tab shows the Assets that what the link shows uses, whose files can be opened and
+downloaded, and isn't there when there are none.
 
 - **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
   SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and
   12 MB of them, so that its export can still be imported, and the server at most `Assets:TotalMegabytes` (200) of all
   of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
-- **Personal at first.** Supplying a file is no permission to publish it, so every Asset starts personal: a public
-  link, an export without personal text and an agent whose token doesn't include personal text leave it out. Only the
-  journey's owner can make one public, and a public link then shows it beside the Concepts that link shows, with no
-  reader's name.
+- **Who sees it.** Everyone who can open the journey, and its exports and agents hold it too. While the journey has a
+  public link, anyone with that link sees an Asset linked with a Concept the link shows, or that the text there draws on,
+  with no reader's name: see [Asset rules](asset-rules.md). The app says so before you save a file or a place there, link an Asset, or save a Chat's Diagram. Keep what
+  others shouldn't see in a journey of its own.
 - **Linking.** Anyone who may add to the journey links an Asset with any of its Concepts, explored or not, and unlinks
   it. A link grants no access of its own.
 - **What stays.** Unlinking it, deleting a Concept or its branch, or writing a Concept afresh or bringing back an
@@ -537,10 +535,9 @@ when there are none.
 | `POST /api/journeys/{id}/assets` | Supplies an image or a PDF, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage` (neither), `documentInvalid` (a damaged PDF), `documentEncrypted`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
-| `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
 | `PUT /api/journeys/{id}/assets/{assetId}/title` | `{ "title": "Smith et al., 2024, Trust in the news" }`, one line of at most 120 characters with no web address, for the owner or whoever supplied it. Answers with the Asset. `400` `assetTitleInvalid`, `403` `assetNotYours`, `423` `locked`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}?uses=2` | Deletes it and its file. Without `uses`, or with a number other than how many Concepts it supports, one that supports any is refused with `409` `assetInUse` and `concepts`, the Concepts it supports. Answers `deleted` and `unlinked`, the Concepts it no longer supports. `403` `assetNotYours` for someone who neither owns the journey nor supplied it. |
-| `GET /api/public/{token}/assets` | On a public link: its public Assets that support a Concept the link shows, with only those Concepts, no `reader` or `agent`, and `url` the link's own. |
+| `GET /api/public/{token}/assets` | On a public link: the Assets that what it shows uses, with only the Concepts it shows, no `reader` or `agent`, and `url` the link's own. |
 | `GET /api/public/{token}/assets/{assetId}/file` | The file of one of those. |
 
 An Asset, as each answers it:
@@ -555,7 +552,6 @@ An Asset, as each answers it:
   "width": 1600,
   "height": 1200,
   "size": 412345,
-  "visibility": "personal",
   "addedAt": "2026-12-20T06:00:00Z",
   "reader": "Ada",
   "agent": null,
@@ -575,8 +571,8 @@ and refuses one that is damaged, cut short or missing a page (`documentInvalid`)
 is checked only to be there: what is on it isn't read then. A 5 MB PDF of thousands of pages is within the check's limits, which
 stop a file made to take the server long. It keeps the file exactly as supplied, beside images,
 and never draws it. It reads its text only when a question is asked of it or an agent searches it, as
-[below](#citing-a-pdf). Like any Asset it starts personal, links with any number of
-Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
+[below](#citing-a-pdf). Like any Asset it links with any number of
+Concepts, shows on a public link where what the link shows uses it, and goes in and out of exports as its own bytes.
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
 and its file is sent as a PDF, inline.
 
@@ -607,8 +603,8 @@ A reader or an agent can keep a place, a point or an area with a journey as a Ma
 - **What is refused**, whole and saying what to do instead: a shortened link (`maps.app.goo.gl`, as Google's Share gives), as it
   doesn't say where it leads and the server doesn't ask Google; directions, Street View and photos, maps made in My Maps,
   and saved lists.
-- **Like any Asset** it starts personal, links with any number of Concepts, and shows on a public link only once the owner
-  makes it public. That gives away the exact place, which may be someone's home. It counts among the 50 Assets a journey
+- **Like any Asset** it links with any number of Concepts, and shows on a public link where what the link shows uses it.
+  That gives away the exact place, which may be someone's home. It counts among the 50 Assets a journey
   keeps, and takes almost none of the 12 MB.
 - **Exports** carry it whole, as `map`, with `data` null, and an import takes it on any server, by the same rules as one
   given here. The link isn't in the file.
@@ -630,7 +626,6 @@ It is answered as any Asset is, with `kind` `Map`, `width` and `height` 0, and n
   "width": 0,
   "height": 0,
   "size": 85,
-  "visibility": "personal",
   "addedAt": "2026-12-27T21:00:00Z",
   "reader": "Ada",
   "agent": null,
@@ -656,15 +651,11 @@ page.
   file, up to about 24,000 characters, or half of that when the journey also uses Sources. It is told they are parts, and
   to say when they don't answer.
 - **The page** is counted from the first, as a PDF viewer counts, which may not be the number printed on it.
-- **Personal at first.** The answer starts personal, even when the PDF is public: it is left out of a public link and of
-  an export without personal text until the journey's owner makes it public. Its citations then show there as "A PDF kept
-  with this journey", without the PDF's title, page or words. "Tell me more" and later questions aren't given a personal
-  answer to go on from, unless they are asked of a PDF too. A [Chat](#chatting-about-a-concept), which only you see, is.
-- **Topics.** While an answer from a PDF is personal, only the journey's owner can explore it as its own topic or highlight
-  words in it, as the map shows a name taken from it. The same goes for making a topic from a reply in a Chat at that
-  Concept written after the answer was, as the Chat is told what it says.
-- **Written afresh**, such an answer is written from the PDFs it cites, and is personal again, as its owner has yet to
-  read the new text. Where the PDF has been deleted or can't be read now, it is written without it, and is still personal.
+- **Who sees it.** The answer is as any other text of the journey. On a public link it shows with the PDF's title, page
+  and words, and the PDF can be opened and downloaded there, even where it is linked with no Concept. The app says so
+  beside the choice of PDFs.
+- **Written afresh**, such an answer is written from the PDFs it cites. Where a PDF has been deleted or can't be read now,
+  it is written without it.
 - **A deleted PDF** leaves the answers that cite it as they are, with the words they cite.
 - **No text to read.** A scan is pictures of pages, perhaps with page numbers put on. The question is refused before anything is written or spent, and
   the message says why. The PDF stays with the journey, to open and link. Lapillos doesn't read words from pictures.
@@ -674,12 +665,10 @@ page.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
-| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic`, `/api/journeys/{id}/chat/topic` and `…/chat/suggestion`, and `/api/journeys/{id}/loose-topics` with a reply's `entry` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,
-for a link to the file at `#page=3`. Neither is there where its text is kept back. The Asset may have been deleted
-since. The `textComplete` event gives the new Section's `visibility`.
+for a link to the file at `#page=3`. The Asset may have been deleted since.
 
 ### Diagram Assets
 
@@ -718,14 +707,11 @@ Assets you already saved. You can always use **Save as Asset** on an editable jo
 - **Where it came from.** `derivation` says the Concept and Section it was found in, while they are kept, the Concept's
   name, where it was, which Version, and the model, provider or agent that wrote that Section: who wrote it, apart from
   `reader`, who kept it. Writing the Concept afresh, bringing back an earlier Version or deleting the branch leaves it.
-- **Personal.** Like any Asset, it starts personal. One copied from a personal Section can be made public only while
-  that Section is public, and never once that Section has gone: `409` `assetPersonalSource`. A public link shows a public
-  one without its `derivation`, which may name a Concept the link doesn't show.
+- **On a public link** it shows without its `derivation`, which may name a Concept the link doesn't show.
 - **Room.** Its text counts toward the same limits as images, in the journey and on the server, though it is kept in the
   database rather than on the disk.
 - **Exports** carry it with its `text` and `derivation` and no `data`, and an import takes it only if the server's
-  preview would draw it, linked again with the imported Concept and Section it came from. One copied from a personal
-  Section comes in personal unless that Section comes in public.
+  preview would draw it, linked again with the imported Concept and Section it came from.
 
 | Request | What it does |
 | --- | --- |
@@ -744,7 +730,6 @@ Assets answers it:
   "width": 0,
   "height": 0,
   "size": 34,
-  "visibility": "personal",
   "addedAt": "2026-12-20T16:00:00Z",
   "reader": "Ada",
   "agent": null,
@@ -760,8 +745,7 @@ Assets answers it:
     "model": "claude-…",
     "provider": "Anthropic",
     "agent": null,
-    "writtenAt": "2026-12-20T15:00:00Z",
-    "personal": false
+    "writtenAt": "2026-12-20T15:00:00Z"
   }
 }
 ```
@@ -780,13 +764,12 @@ write, and the owner's never applies to anyone else's writing. An agent writing 
 - **What doesn't.** Turning the choice on keeps nothing already written. Reading, bringing back an earlier Version and
   importing a journey keep nothing either.
 - **How.** It is the same operation as Save as Asset: each completed Mermaid fence the app draws, within 4,000
-  characters, in the new Sections is kept, starting personal, with who wrote it in `derivation`, the writer in `reader`
+  characters, in the new Sections is kept, with who wrote it in `derivation`, the writer in `reader`
   and their agent in `agent`. No AI is asked and no Version is made. Saving one by hand afterwards opens the copy kept.
 - **When it can't.** The writing is saved first and stays whatever happens. If the journey keeps as many Assets as it
   may, the Diagrams of that writing after the first that doesn't fit aren't kept, and if keeping one fails, the rest of
   that writing's aren't tried. Either is noted in the server's log, and the reader isn't told. Each can still be saved by
-  hand with **Save as Asset** once there is room. An agent's token gains no access by it: an agent that can't read
-  personal Assets can't read the ones kept for its Person.
+  hand with **Save as Asset** once there is room.
 
 | Request | What it does |
 | --- | --- |
@@ -830,7 +813,7 @@ A journey can hold the same topic twice, under two names. Its owner can merge on
 which is kept. The kept Concept keeps its name, its summary and its place, and takes in everything kept at the other:
 
 - the other's Sections, after its own, the first headed by the other's name, with their citations, highlights and media,
-  and the other's earlier versions after its own, which come back personal if they are brought back;
+  and the other's earlier versions after its own;
 - its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
   from;
 - its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;
@@ -840,8 +823,7 @@ which is kept. The kept Concept keeps its name, its summary and its place, and t
 A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
 nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they
 are, have a Section added that says how the Concept bears on what it was joined to, or have the whole text written afresh as
-one, which keeps the two texts as an earlier version. A Section added that way draws on no text marked personal, as it is
-public itself. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
+one, which keeps the two texts as an earlier version. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
 
 A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. Nor can a Concept be merged
 into one further down its own branch that is written from an item of a [Source](sources.md) tied to a Concept between them, as
@@ -878,7 +860,7 @@ Sources, or without any, and cite them like any Source. Write afresh also reads,
 topics made from that Section or from words highlighted in it, after the Concept's own: a question the text couldn't answer,
 and that became a topic with a page, can then be answered from it. Adding or removing a page changes no text and asks no AI. What
 was written from a page keeps its citations when the page is removed. Only a page's address and title are kept, so each
-use reads it as it is then. The list travels in the journey file, unless personal text is left out, and never shows on a
+use reads it as it is then. The list travels in the journey file, and never shows on a
 public link; a passage the text cites shows there as any Source's does, with its address.
 
 | Request | What it does |
@@ -922,8 +904,8 @@ may chat, including on a journey shared only to read; a public link can't.
 - **A Diagram from a reply:** ask for one, and for changes to it, until it is right. Each is drawn in the Chat. With edit
   access, **Save as Asset** beside one keeps it as a [Diagram Asset](#diagram-assets) linked with the Concept the Chat is
   about, and **Open it** shows it there. Only that Diagram leaves the Chat: its record says it came from a Chat about the
-  Concept, which model wrote it and when, and nothing else that was said. It adds no Section or Version, asks no AI, starts
-  personal, and stays when the Chat is cleared. Saving the same one again finds the Asset it became.
+  Concept, which model wrote it and when, and nothing else that was said. It adds no Section or Version, asks no AI,
+  and stays when the Chat is cleared. Saving the same one again finds the Asset it became.
 - **A page you give:** paste a link, and the server reads that page before the reply, which cites it, whether or not the
   Chat draws on Sources. Later replies read it again, so you can go on asking. **Add to topic** below the reply, with edit
   access, keeps the page with the Concept: see [Pages added to a topic](#pages-added-to-a-topic). A page that can't be
@@ -979,7 +961,7 @@ too, except:
 
 - **What the model is given:** an outline of the map, up to about 24,000 characters: each explored topic's name and
   summary, the Cross-links, and the names of the topics that wait. When a message names explored topics, their text comes
-  too, for up to four, up to about 8,000 characters each, without their personal Sections. When the journey is too large
+  too, for up to four, up to about 8,000 characters each. When the journey is too large
   for that, a note below the reply says how many topics were left out or cut short, which one whose Cross-links didn't all
   fit is too.
 - **Topics in a reply are links.** The first mention of each topic on the map leads to it: one explored opens, and one that
@@ -1091,7 +1073,7 @@ Admins can open **Menu → Settings → Bridges** to choose who can **Check Hops
 and when. Disabling checks leaves previously saved evidence in place.
 
 When a check finds no support, the AI gets one chance per Bridge try to repair just those stretches before
-the Bridge joins the map. Only Hops with public Passages are eligible. The repair prompt omits personal Passages. Each stretch keeps its endpoints and the whole Bridge
+the Bridge joins the map. Each stretch keeps its endpoints and the whole Bridge
 must fit the chosen reach. Every replacement Hop needs a supporting quote from a fresh check. If any are
 missing, or time or spending limits prevent another check, the original Bridge keeps its marks.
 A missing Wikipedia link or an unavailable check alone never starts a repair.
@@ -1100,8 +1082,7 @@ A quotation mark means a Source supplied a supporting quote. Select it to read t
 came from. A question mark means the model examined Passages but found no supporting quote. Neither result
 settles whether the Hop is true. If the check cannot run or finishes without a usable answer, the Wikipedia
 mark or hollow circle remains. These checks can add time and Cost. They use the same limits as the rest of
-the Bridge. A reader of a shared journey can see saved evidence, including personal quotes. Public links
-and files exported without personal text leave personal evidence out.
+the Bridge. Everyone who can open the journey sees the saved evidence, on its public link too.
 
 On the map, **Build a bridge** in the toolbar opens a panel beside the map, where the Chat goes and in its place, for
 anyone who may add to the journey; it shows how many Loose topics are waiting. It isn't there on public links or in
@@ -1405,19 +1386,18 @@ items were read." Any Source that can be explored, such as code repositories, is
 
 A Plex passage is drawn as a Record: its title and byline, then its lines as a small table, with its summary as
 ordinary text below. Its link is always called **Open in Plex**, never its address. Under a Concept's Sources, "Quoted
-from your Plex library for your own reading."
+from a Plex library."
 
 ## Agent tokens
 
 Where the server has `Mcp:Enabled` on, an agent such as Claude Code can read your journeys, and build new ones, with an
 agent token you make for it: one to read, or one to write too where `Mcp:Write` is on. A token works as you, for 1 to
-365 days, and is shown once. Unless you make it to include personal text, the agent reads your journeys as a public
-link shows them. What an agent writes is marked with the token's name. The routes, the tools and what the web app shows
+365 days, and is shown once. It reads all of every journey you can open. What an agent writes is marked with the token's name. The routes, the tools and what the web app shows
 are in [Lapillos as an MCP server](mcp-server.md).
 
-In the web app, **Agent tokens** in Menu, You lists your tokens: what each may do, whether it reads personal text, until
+In the web app, **Agent tokens** in Menu, You lists your tokens: what each may do, whether it searches your own Sources, until
 when it works and when it was last used, with **Revoke**. **Make a token** asks for a name, Read or Read and write (the
-second only where the server lets agents write), how many days it works, and whether it includes personal text. The
+second only where the server lets agents write), how many days it works, and, where the server lets agents search Sources, **Search my own Sources**. The
 token is then shown once, with Copy, and the `claude mcp add` line that connects Claude Code to this app. In development
 the web app passes `/mcp` on to the server, as it does `/api`, so that line works there too. An admin sees in People how
 many agent tokens each Person has, and **Revoke their agent tokens**.
@@ -1427,21 +1407,14 @@ agent" where it isn't yours), and the card's last line names it with the model i
 carries an **Agent** mark on the map, as a topic you thought of carries Yours. A public link shows these marks without
 anyone's name.
 
-The journey's owner decides what a public link leaves out. A Section marked personal shows **Personal** above it, and
-below each Section is **Make personal** or **Make public**. This also affects
-repository exports and agents without access to personal text. A Passage's note ends with
-**Make personal** or **Make public**: a public link keeps a personal Passage's title, not its text. A Passage from
-your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
-writes; one it marks personal stays so until you, or your own agent with access to personal text, make it public.
-
-The same text in an earlier Version is as personal as it is now, and an earlier Version brought back keeps personal
-each Section that takes the place of a personal one.
+An agent's text is part of the journey as any other is: everyone who can open the journey sees it, and anyone with its
+public link. An agent is told when a journey it reads is public.
 
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the
 map, and each card whose text is loaded reads it again. A public link doesn't ask. **Export for a repository**, in the
-Journey menu beside Export journey, downloads the journey as a file to commit beside the code: its public Assets with their files, no
-personal text, and nothing about who read it. An agent's `export_journey` with `forRepository` gives the same file.
+Journey menu beside Export journey, downloads the journey as a file to commit beside the code: its text and its Assets with their files, and
+nothing about who read it. An agent's `export_journey` with `forRepository` gives the same file.
 
 ## Sharing journeys
 
@@ -1452,12 +1425,14 @@ to read and add to. Everyone means every Person who can sign in, including those
 but never narrowed or undone, so Lapillos asks before each step. Under All journeys, Mine lists your own and Shared
 with me those others shared, with whose each is; search looks in both. On another Person's journey the Journey menu has no
 Share or Delete, and the masthead says whose it is. Shared to read, a journey can be read, its Versions and Replay
-seen and it can be exported, but nothing in it can be explored, asked or written again. Shared to add to, it works as
+seen, but nothing in it can be explored, asked or written again. Only its owner exports it. Shared to add to, it works as
 your own, at your own cost. Each Person keeps their own place and Visits in it.
 
 Share… also has a public link: an address anyone can read the journey at, without signing in, to send to someone who
-has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
-cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
+has no sign-in. It shows the whole journey: the map, each Concept's text with every quote, from your own Sources such as
+Zotero too, and the files it uses, which can be downloaded. It has nothing that writes and nothing of who read it. What is
+added later shows there at once. Before you turn it on, Share… says what would show. To share only part of a journey, make
+another one that holds just that. Turn
 off… stops the address working for good; turned on again, the link has a new address.
 
 While the public link is on, Share… can also put the journey on the **Public list**, which anyone who visits this
@@ -1512,7 +1487,7 @@ In the web app:
   room beside the menus, and the card says why it can't be added to.
 - **While someone else holds it:** the controls that change the journey are gone, as on a journey shared to read, and
   the card says "Bea locked it for editing, so it can't be added to until it is unlocked." Set goal and deleting a
-  Concept go too. Reading, Versions, Replay, export and the Chat stay.
+  Concept go too. Reading, Versions, Replay, the owner's export and the Chat stay.
 - **`423 locked` anywhere:** the server's message shows where the request was made, and the journey is loaded again,
   as the lock may have been taken since the page last looked.
 - **Loaded again** when the page comes back into view, and when the lock runs out, so a lock taken, renewed or let go

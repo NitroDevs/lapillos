@@ -32,70 +32,6 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Fact]
-    public async Task A_Section_marked_personal_while_it_is_written_afresh_keeps_those_after_it_personal()
-    {
-        var model = new Model();
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
-        int first = (await SectionsOf(journey.Id, lava, 1))[0].Id;
-        model.Refreshing = true;
-        model.WhileSummarizing = () => writer.SetSectionVisibilityAsync(journey.Id, first, Visibility.Personal);
-
-        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-
-        Assert.All(await SectionsOf(journey.Id, lava, 2), s => Assert.Equal(Visibility.Personal, s.Visibility));
-    }
-
-    [Fact]
-    public async Task A_personal_Section_made_public_while_it_is_written_afresh_comes_back_personal()
-    {
-        var model = new Model();
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
-        var sections = await SectionsOf(journey.Id, lava, 1);
-        foreach (var section in sections)
-        {
-            await writer.SetSectionVisibilityAsync(journey.Id, section.Id, Visibility.Personal);
-        }
-
-        model.Refreshing = true;
-        var gate = new TaskCompletionSource();
-        model.Gate = gate.Task;
-        var writing = await writer.RefreshAsync(journey.Id, People.Owner, lava);
-        // Its new text was told what the first one's says, which stays personal.
-        await writer.SetSectionVisibilityAsync(journey.Id, sections[1].Id, Visibility.Public);
-        gate.SetResult();
-        await Finish(writing);
-
-        Assert.All(await SectionsOf(journey.Id, lava, 2), s => Assert.Equal(Visibility.Personal, s.Visibility));
-    }
-
-    [Fact]
-    public async Task A_public_Section_written_afresh_is_not_told_what_a_personal_one_says()
-    {
-        var model = new Model();
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
-        int first = (await SectionsOf(journey.Id, lava, 1))[0].Id;
-        Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, first, Visibility.Personal));
-        model.Refreshing = true;
-
-        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-
-        Assert.All(model.Inputs, input => Assert.DoesNotContain("Already written afresh", input));
-        Assert.Equal([Visibility.Personal, Visibility.Public], (await SectionsOf(journey.Id, lava, 2)).Select(s => s.Visibility));
-    }
-
-    [Fact]
     public async Task Every_Section_is_written_afresh_and_the_old_text_is_kept_as_an_earlier_Version()
     {
         var model = new Model();
@@ -140,88 +76,6 @@ public sealed class ConceptRefreshTests : IDisposable
         Assert.Equal("Molten rock.", events.OfType<RefreshedEvent>().Single().Summary);
         Assert.Contains("Text written afresh:\nFresh.\n\n### Why is it hot?\n\nFresh.\n", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
         Assert.False(saved.Root.IsWriting);
-    }
-
-    [Fact]
-    public async Task The_summary_is_never_written_from_a_Section_kept_off_public_links()
-    {
-        var model = new Model();
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
-        model.Refreshing = true;
-
-        await MakePersonalAsync(s => s.Position == 0);
-        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-        Assert.Contains("Text written afresh:\n### Why is it hot?", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
-
-        await MakePersonalAsync(_ => true);
-        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-        Assert.Single(model.Summarized);
-        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
-        Assert.Equal("Molten rock.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
-
-        async Task MakePersonalAsync(Func<Section, bool> which)
-        {
-            await using var scope = services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            var found = await db.FindJourneyAsync(journey.Id, People.Owner, lava);
-            foreach (var section in found!.Concepts.Single(c => c.Id == lava).Sections.Where(which))
-            {
-                section.Visibility = Visibility.Personal;
-            }
-
-            Assert.True(await db.SaveChangesAsync() > 0);
-        }
-    }
-
-    [Fact]
-    public async Task The_summary_stays_when_a_Section_it_was_written_from_is_hidden_meanwhile()
-    {
-        var model = new Model();
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        model.Refreshing = true;
-        model.WhileSummarizing = async () =>
-        {
-            await using var scope = services.CreateAsyncScope();
-            int section = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Select(s => s.Id).SingleAsync();
-            Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, section, Visibility.Personal));
-        };
-
-        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-
-        Assert.Single(model.Summarized);
-        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
-        Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
-        Assert.Equal("Green.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
-    }
-
-    [Fact]
-    public async Task The_summary_is_written_without_a_Section_that_cites_a_personal_Passage_once_more()
-    {
-        var model = new Model { Uncited = "Why is it hot?" };
-        var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
-        int lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
-        await using (var scope = services.CreateAsyncScope())
-        {
-            int first = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Position == 0).Select(s => s.Id).SingleAsync();
-            Assert.Equal(VisibilityChange.Done, await writer.SetPassageVisibilityAsync(journey.Id, first, 1, Visibility.Personal));
-        }
-
-        model.Refreshing = true;
-        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
-
-        Assert.Equal(["Fresh.[1]", "### Why is it hot?\n\nFresh."], await TextOf(journey.Id, lava));
-        Assert.Contains("Text written afresh:\n### Why is it hot?", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
-        Assert.Equal("Molten rock.", events.OfType<RefreshedEvent>().Single().Summary);
     }
 
     [Theory]
@@ -619,8 +473,6 @@ public sealed class ConceptRefreshTests : IDisposable
         public List<string> Summarized { get; } = [];
         /// <summary>The summary it writes again, or null to run out of quota.</summary>
         public string? Summary { get; set; } = "Molten rock.";
-        /// <summary>Words that, in what it is given, have it cite nothing.</summary>
-        public string? Uncited { get; init; }
         public Func<Task> WhileSummarizing { get; set; } = () => Task.CompletedTask;
         public int Chosen { get; private set; }
 
@@ -644,7 +496,7 @@ public sealed class ConceptRefreshTests : IDisposable
                 throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider);
             }
 
-            string cites = input.Contains("<passages>") && (Uncited is null || !input.Contains(Uncited)) ? "[1]" : "";
+            string cites = input.Contains("<passages>") ? "[1]" : "";
             yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
         }
 

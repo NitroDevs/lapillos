@@ -66,7 +66,7 @@ public enum RequestKind
 /// <param name="Pages">Web pages the reader gave, to read beside the Sources, the first of them first.</param>
 /// <param name="Documents">
 /// The PDFs kept with the journey that the reader chose for this Question, or that a Section being written afresh was
-/// written from, already read. What is written from them starts personal.
+/// written from, already read.
 /// </param>
 /// <param name="Merge">
 /// For <see cref="RequestKind.TieTogether"/>, and for text written afresh, after another Concept was merged into this one:

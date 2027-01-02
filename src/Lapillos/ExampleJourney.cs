@@ -93,19 +93,19 @@ public static class ExampleJourney
             string writer = topic.Maybe("writer") ?? DefaultWriter;
             var section = new JourneyExport.SectionPart(
                 0, topic.Text, topic.One("model"), written, SourceUse.Off, null, [], [], null, SourceUse.Off,
-                Sources: [], Agent: new(writer, null, null), Visibility: Visibility.Public);
+                Sources: [], Agent: new(writer, null, null));
             concepts.Add(new(
                 ids[topic.Name], topic.Name, topic.Maybe("why") ?? "", parent is null ? null : ids[parent],
                 i == 0 ? ConceptOrigin.Start : ConceptOrigin.Suggested, side, tone, ExplorationStatus.Reading, topic.One("summary"), at, at, null,
                 [section], OtherNames: topic.Maybe("also")?.Split(',', StringSplitOptions.TrimEntries), Pages: PagesOf(topic.All("page", 2), now),
                 Events: [.. topic.All("event", 2).Select(e => new JourneyExport.EventPart(
-                    e[1], e[0], written, Visibility.Public, Agent: new(writer, null, null), Model: topic.One("model")))]));
+                    e[1], e[0], written, Agent: new(writer, null, null), Model: topic.One("model")))]));
             links.AddRange(topic.All("link", 2).Select((l, n) => new JourneyExport.CrossLinkPart(
                 $"l{i}.{n}", ids[topic.Name], ids.GetValueOrDefault(l[1]) ?? throw new InvalidDataException($"{topic.File} is linked with {l[1]}, which has no file."),
                 l[0], $"{topic.Name}, {l[0]}, {l[1]}", now)));
             assets.AddRange(topic.All("picture", 2).Select((p, n) => new JourneyExport.AssetPart(
                 $"a{i}.{n}", AssetKind.Image, AssetOrigin.Upload, p[1], "image/webp", 0, 0, now, [ids[topic.Name]],
-                Convert.ToBase64String(Bytes(Pictures + p[0])), Visibility.Public, Agent: writer)));
+                Convert.ToBase64String(Bytes(Pictures + p[0])), Agent: writer)));
         }
 
         // Then what is left to explore, each with the pages of the documentation it is written from once someone does.

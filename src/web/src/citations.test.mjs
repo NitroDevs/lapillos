@@ -4,7 +4,6 @@ import {
   citationParts,
   citedArticles,
   closestPart,
-  isPersonalFromPdf,
   linkOf,
   numberOffsets,
   openLabel,
@@ -173,7 +172,7 @@ test("films with one name are listed apart, each named by the site it links to",
   assert.equal(safeLink("https://www.tvmaze.com.example.com/shows/82"), null);
 });
 
-test("a citation from a PDF opens the file at its page, and is the owner's to make topics from while personal", () => {
+test("a citation from a PDF opens the file at its page", () => {
   const passage = {
     number: 1,
     title: "Field notes",
@@ -187,20 +186,12 @@ test("a citation from a PDF opens the file at its page, and is the owner's to ma
     linkOf(passage, "j1"),
     "/api/journeys/j1/assets/0193f6c2/file#page=3",
   );
-  assert.equal(linkOf({ ...passage, assetId: undefined }, "j1"), null);
-  const section = { text: "", passages: [passage], visibility: "personal" };
-  assert.equal(isPersonalFromPdf(section), true);
-  assert.equal(isPersonalFromPdf({ ...section, visibility: "public" }), false);
-  assert.equal(isPersonalFromPdf({ ...section, passages: [] }), false);
-  // Asked of a PDF, whether or not the answer cites it.
+  // On a public link, the app's own address would ask for a sign-in.
   assert.equal(
-    isPersonalFromPdf({
-      ...section,
-      passages: [],
-      sources: [{ sourceId: "documents", use: "NothingSuitable" }],
-    }),
-    true,
+    linkOf(passage, "j1", "t1"),
+    "/api/public/t1/assets/0193f6c2/file#page=3",
   );
+  assert.equal(linkOf({ ...passage, assetId: undefined }, "j1"), null);
 });
 
 test("a page a reader gave may be on any site, but only over https and with nothing hidden in its address", () => {

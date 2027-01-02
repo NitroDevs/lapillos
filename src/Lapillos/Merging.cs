@@ -46,8 +46,7 @@ public sealed record Merged(IReadOnlyList<(Concept Gone, Concept Into)> Folded, 
 /// <summary>What text written for a Concept that another was merged into keeps in mind.</summary>
 /// <param name="Links">How it is joined to the Concepts that merging brought it.</param>
 /// <param name="Names">Its other names, the merged Concept's among them.</param>
-/// <param name="Told">The public Sections it is given, by id. What is written is public only while they all are.</param>
-public sealed record MergeContext(IReadOnlyList<ConceptLink> Links, IReadOnlyList<string> Names, IReadOnlyList<int>? Told = null);
+public sealed record MergeContext(IReadOnlyList<ConceptLink> Links, IReadOnlyList<string> Names);
 
 /// <summary>One link of a Concept, which reads as a sentence: from, label, to.</summary>
 /// <param name="Other">The Concept at its other end.</param>

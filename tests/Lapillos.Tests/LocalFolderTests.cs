@@ -300,7 +300,7 @@ public sealed class LocalFolderTests : IDisposable
     }
 
     [Fact]
-    public async Task A_local_passage_has_no_link_and_its_text_is_the_readers_own()
+    public async Task A_local_passage_has_no_link()
     {
         var library = new RepositoryLibrary(new([new(Example, "", repo)], [], null, false), new ScriptedGitHub(), indexes,
             NullLogger<RepositoryLibrary>.Instance);
@@ -314,12 +314,6 @@ public sealed class LocalFolderTests : IDisposable
         Assert.Equal("example, a local folder", passage.Byline);
         Assert.Null(SourceCatalog.LinkOf(passage));
         Assert.True(GitRepositorySource.IsPassage(passage.ItemKey, passage.Locator));
-        Assert.True(JourneyExport.PassagePart.From(passage, keepText: false).TextKeptBack);
-        Assert.False(JourneyExport.PassagePart.From(new Passage(1, "README.md", null, "# Example", ScriptedGitHub.Commit, DateTime.UtcNow)
-        {
-            SourceId = GitRepositorySource.Id,
-            ItemKey = "example/search:file:README.md",
-        }, keepText: false).TextKeptBack);
         Assert.All(await source.ChildrenAsync(null, CancellationToken.None), i => Assert.Null(i.Link));
         Assert.All(await source.ChildrenAsync("~/example:folder:src", CancellationToken.None), i => Assert.Null(i.Link));
     }
@@ -468,13 +462,13 @@ public sealed class LocalFolderTests : IDisposable
         Assert.Contains(sections[0].GetProperty("passages").EnumerateArray(), p =>
             p.GetProperty("sourceId").GetString() == "git" && p.GetProperty("link").ValueKind == JsonValueKind.Null);
 
-        var leftOut = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export?personalText=false");
-        var passages = leftOut.GetProperty("concepts").EnumerateArray()
+        var file = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export");
+        var passages = file.GetProperty("concepts").EnumerateArray()
             .SelectMany(c => c.GetProperty("sections").EnumerateArray()).SelectMany(s => s.GetProperty("passages").EnumerateArray())
             .Where(p => p.GetProperty("source").GetString() == "git").ToList();
         Assert.NotEmpty(passages);
-        Assert.All(passages, p => Assert.Equal(("", true), (p.GetProperty("text").GetString(), p.GetProperty("textKeptBack").GetBoolean())));
-        var imported = await app.Client.PostAsync("/api/journeys/import", new StringContent(leftOut.GetRawText(), Encoding.UTF8, "application/json"));
+        Assert.All(passages, p => Assert.NotEqual("", p.GetProperty("text").GetString()));
+        var imported = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.GetRawText(), Encoding.UTF8, "application/json"));
         Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync());
     }
 
