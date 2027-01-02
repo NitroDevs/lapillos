@@ -83,11 +83,13 @@ public static partial class JourneyDating
         that has none, as many have: a wrong or trivial date is worse than none.
         events: at most {MostAsked} for a Concept, and fewer is better. Give each Event once, at the Concept that tells most about it.
         Leave out an Event the journey has already, also under another name or at another Concept, and one that another Concept
-        on the map is plainly about.
+        on the map is plainly about. A count or a total, such as how many laws were signed in a year, is no Event.
         name: what happened, in one line of at most {MapLimits.Name} characters, such as "Stamp Act repealed".
-        date: {AgentEventPart.Dates}
-        quote: words that give its date, or part of it, such as one end of a stretch, copied exactly and in one piece from one
-        of the passages of the same Concept: 8 letters to {DatedEvent.MaxQuote} characters. Leave it empty when no passage there gives the date.
+        date: {AgentEventPart.Dates} A double year for a single act before 1752, such as a charter granted in 1643/44, is one year
+        in two calendars and not a stretch: give the later, 1644.
+        quote: words that tell of this Event and give its date, or part of it, such as one end of a stretch, copied exactly and in
+        one piece from one of the passages of the same Concept: 8 letters to {DatedEvent.MaxQuote} characters. Words that give the same date for
+        something else won't do. Leave it empty when no passage there gives this Event's date.
 
         Take every date from the text or the passages of the Concepts given, never from what you know yourself. When a paper, a
         book or a page was published is no Event, unless the text itself tells of it as something that happened.
