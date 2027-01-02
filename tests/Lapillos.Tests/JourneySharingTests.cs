@@ -40,6 +40,7 @@ public sealed class JourneySharingTests : IAsyncDisposable
     [
         new(HttpMethod.Get, $"/api/journeys/{id}", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/export", null, JourneyAccess.Owner),
+        new(HttpMethod.Get, $"/api/journeys/{id}/export?for=markdown", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/history", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/sections", null, JourneyAccess.Read),
         new(HttpMethod.Put, $"/api/journeys/{id}/last-read", new { conceptId = root }, JourneyAccess.Read),
