@@ -490,6 +490,7 @@ const TABS: { id: CardTab; name: string }[] = [
   { id: "read", name: "Read" },
   { id: "sources", name: "Sources" },
   { id: "assets", name: "Assets" },
+  { id: "events", name: "Events" },
 ];
 
 /** An agent's mark: a spark, for what an agent such as Claude Code wrote or added. */
@@ -538,7 +539,8 @@ function CardFace({
   const tabs = TABS.filter(
     ({ id }) =>
       (id !== "sources" || sourceCount > 0 || actions.usesSources) &&
-      (id !== "assets" || !actions.isPublic || actions.assets.length > 0),
+      (id !== "assets" || !actions.isPublic || actions.assets.length > 0) &&
+      (id !== "events" || events.length > 0),
   );
   const tab = tabs.find((t) => t.id === panel?.tab)?.id ?? "read";
   /** How Assets was last opened here. It stays while the reader looks at another tab, with what was chosen in it. */
@@ -561,20 +563,35 @@ function CardFace({
         )
       : undefined;
   const sourcesPanel = useRef<HTMLDivElement>(null);
-  /** What has the keyboard under Sources. A Passage that goes from there takes it along. */
-  const inSources = useRef<HTMLElement | null>(null);
+  /** What has the keyboard under Sources or Events. A Passage or an Event that goes from there takes it along. */
+  const inPanel = useRef<{ on: HTMLElement; panel: HTMLElement } | null>(null);
   useLayoutEffect(() => {
-    if (!inSources.current || inSources.current.isConnected) return;
-    inSources.current = null;
+    if (!inPanel.current || inPanel.current.on.isConnected) return;
+    const { panel } = inPanel.current;
+    inPanel.current = null;
+    // With its last Event, the tab is gone too, and the text is back.
     if (document.activeElement === document.body)
-      sourcesPanel.current?.focus({ preventScroll: true });
+      (panel.isConnected ? panel : body.current)?.focus({
+        preventScroll: true,
+      });
   });
+  const keepFocus = {
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      inPanel.current = { on: e.target, panel: e.currentTarget };
+      actions.setCursor(concept.id);
+    },
+    onBlur: (e: React.FocusEvent<HTMLElement>) => {
+      // It keeps the keyboard while another window is used.
+      if (document.activeElement !== e.target) inPanel.current = null;
+    },
+  };
   const counts: Record<CardTab, number> = {
     read: 0,
     sources: sourceCount,
     assets: actions.assets.filter((a) =>
       a.concepts.some((c) => c.id === concept.id),
     ).length,
+    events: events.length,
   };
   const { showPanel } = actions;
   // The tab has to be showing before anything in it can be scrolled to.
@@ -943,7 +960,6 @@ function CardFace({
                 </ul>
               </div>
             )}
-            {events.length > 0 && <CardEvents events={events} />}
             <JourneyLinks concept={concept} />
             <p className="provenance">
               <span className="source">{sourceLabel(sections)}</span>{" "}
@@ -966,14 +982,7 @@ function CardFace({
           hidden={tab !== "sources"}
           tabIndex={0}
           data-stone={isOpen && tab === "sources" ? concept.id : undefined}
-          onFocus={(e) => {
-            inSources.current = e.target;
-            actions.setCursor(concept.id);
-          }}
-          onBlur={(e) => {
-            // It keeps the keyboard while another window is used.
-            if (document.activeElement !== e.target) inSources.current = null;
-          }}
+          {...keepFocus}
         >
           <div className="card-panel">
             {!!concept.pages?.length && (
@@ -984,6 +993,31 @@ function CardFace({
             ) : (
               <p>Nothing is cited in the text yet. {sourceLabel(sections)}</p>
             )}
+          </div>
+        </div>
+      )}
+      {reading && events.length > 0 && (
+        <div
+          className="text"
+          id={`${panelId}-events`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-events-tab`}
+          hidden={tab !== "events"}
+          tabIndex={0}
+          data-stone={isOpen && tab === "events" ? concept.id : undefined}
+          {...keepFocus}
+        >
+          <div className="card-panel card-events">
+            <p>Choose one to see it on the Timeline.</p>
+            <ul>
+              {events.map((e) => (
+                <li key={e.id}>
+                  <button onClick={() => actions.showEvent(e.id)}>
+                    <span>{e.years}</span> <b>{e.name}</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}
@@ -1097,43 +1131,6 @@ function CardFace({
         {concept.name}
       </div>
     </article>
-  );
-}
-
-/** How many Events a card lists before it is asked for the rest. */
-const FIRST_EVENTS = 5;
-
-/** The Concept's Events, each leading to itself on the Timeline. */
-function CardEvents({ events }: { events: CardEvent[] }) {
-  const actions = useContext(StoneActionsContext);
-  const [showsAll, setShowsAll] = useState(false);
-  const list = useRef<HTMLUListElement>(null);
-  return (
-    <div className="links card-events">
-      <h2>On the Timeline</h2>
-      <ul ref={list}>
-        {(showsAll ? events : events.slice(0, FIRST_EVENTS)).map((e) => (
-          <li key={e.id}>
-            <button onClick={() => actions.showEvent(e.id)}>
-              <span>{e.years}</span> <b>{e.name}</b>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!showsAll && events.length > FIRST_EVENTS && (
-        <button
-          onClick={() => {
-            flushSync(() => setShowsAll(true));
-            // The button is gone, and the first of the rest is where it was.
-            list.current?.children[FIRST_EVENTS].querySelector("button")?.focus(
-              { preventScroll: true },
-            );
-          }}
-        >
-          Show all {events.length}
-        </button>
-      )}
-    </div>
   );
 }
 

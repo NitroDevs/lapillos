@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { callTool } from "./callTool";
+import { turnTo } from "./card";
 
 // The Timeline shows a journey's dated Events. The scripted model writes the journey, and a copy of its file is given
 // Concepts, Events and Eras, as an agent would over MCP.
@@ -222,11 +223,14 @@ test("the keyboard reaches every Event, and the map comes back as it was", async
   ).toEqual([]);
 });
 
-/** What the open card says of its Concept's Events, and the way to one of them. */
+/** The open card's list of its Concept's Events, in a tab of their own, and the way to one of them. */
 const onCard = (page: Page) => page.locator(".card-events");
 const cardEvent = (page: Page, name: string) =>
   onCard(page).getByRole("button", { name });
-const text = (page: Page) => card(page).getByRole("tabpanel", { name: "Read" });
+const eventsPanel = (page: Page) =>
+  card(page).getByRole("tabpanel", { name: /^Events/ });
+const eventsTab = (page: Page) =>
+  card(page).getByRole("tab", { name: /^Events/ });
 
 test("an open Concept lists its Events, and leads to each on the Timeline", async ({
   page,
@@ -244,16 +248,14 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
     "Without a date": [],
   });
   await page.goto(`/journeys/${id}`);
-  await expect(
-    onCard(page).getByRole("heading", { name: "On the Timeline" }),
-  ).toBeVisible();
+  await expect(eventsTab(page)).toHaveText("Events2");
+  await turnTo(card(page), "Events");
   await expect(onCard(page).getByRole("listitem")).toHaveText([
     "1100 Glass is found",
     "1754 to 1763 Glass is cut",
   ]);
-  await expect(onCard(page).getByText(/^Show all/)).toHaveCount(0);
 
-  // From the start of the journey too, and not only to its first. The focus goes along, and comes back to the text.
+  // From the start of the journey too, and not only to its first. The focus goes along, and comes back to the list.
   await cardEvent(page, "Glass is cut").click();
   await expect(event(page, "Glass is cut")).toBeFocused();
   await expect(event(page, "Glass is cut")).toHaveAttribute(
@@ -265,7 +267,7 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
   ).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(view(page)).toHaveCount(0);
-  await expect(text(page)).toBeFocused();
+  await expect(eventsPanel(page)).toBeFocused();
   // Opened again without choosing, it is as it was left.
   await page.keyboard.press("t");
   await expect(event(page, "Glass is cut")).toHaveAttribute(
@@ -276,7 +278,7 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
 
   // One chosen on the card wins over where the Timeline was left.
   await page.keyboard.press("t");
-  await expect(text(page)).toBeFocused();
+  await expect(eventsPanel(page)).toBeFocused();
   await cardEvent(page, "Glass is found").focus();
   await page.keyboard.press("Enter");
   await expect(event(page, "Glass is found")).toBeFocused();
@@ -292,15 +294,11 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
   await expect(card(page)).toHaveCount(0);
   await page.keyboard.press("Enter");
 
-  // The first five in the order of time, and the rest in place.
+  // All of them, in the order of time. Another Concept opens at its text.
+  await expect(onCard(page)).toBeHidden();
+  await turnTo(card(page), "Events");
   const names = onCard(page).locator("li b");
-  const firings = long.map((e) => e.name);
-  await expect(names).toHaveText(firings.slice(0, 5));
-  await onCard(page).getByRole("button", { name: "Show all 8" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(names).toHaveText(firings);
-  await expect(cardEvent(page, "Firing 6")).toBeFocused();
-  await expect(onCard(page).getByText(/^Show all/)).toHaveCount(0);
+  await expect(names).toHaveText(long.map((e) => e.name));
   const { violations } = await new AxeBuilder({ page })
     .include(".card-events")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -318,17 +316,22 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
     view(page).locator('.mark[data-on][data-tip^="Firing 1"]'),
   ).toBeInViewport();
   await page.keyboard.press("t");
-  await expect(names).toHaveCount(8);
+  await expect(eventsPanel(page)).toBeFocused();
+  // Escape steps back to the text before the map.
+  await page.keyboard.press("Escape");
+  await expect(
+    card(page).getByRole("tabpanel", { name: "Read" }),
+  ).toBeFocused();
 
   await page.getByRole("button", { name: "Whole map", exact: true }).click();
   await stone(page, "Without a date").click();
   await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
     "Without a date",
   );
-  await expect(onCard(page)).toHaveCount(0);
+  await expect(eventsTab(page)).toHaveCount(0);
 });
 
-test("the open text keeps up with its Events", async ({ page, request }) => {
+test("the open card keeps up with its Events", async ({ page, request }) => {
   const id = await makeJourney(page, { "First glass": [] });
   const { token } = await (
     await request.post("/api/me/agent-tokens", {
@@ -350,7 +353,10 @@ test("the open text keeps up with its Events", async ({ page, request }) => {
   const lines = onCard(page).getByRole("listitem");
   const soon = { timeout: 20_000 };
   await date([{ name: "Glass is found", date: "1100" }]);
-  await expect(lines).toHaveText(["1100 Glass is found"], soon);
+  await expect(eventsTab(page)).toBeVisible(soon);
+  await turnTo(card(page), "Events");
+  await expect(lines).toHaveText(["1100 Glass is found"]);
+  await lines.getByRole("button").focus();
   await date([
     { name: "Glass is found", date: "1150" },
     { name: "Glass is cut", date: "1300" },
@@ -359,9 +365,14 @@ test("the open text keeps up with its Events", async ({ page, request }) => {
     ["1150 Glass is found", "1300 Glass is cut"],
     soon,
   );
+  // The line that had the focus went with its old date, and the last ones take the tab along.
+  await expect(eventsPanel(page)).toBeFocused();
+  await lines.first().getByRole("button").focus();
   await date([]);
-  await expect(onCard(page)).toHaveCount(0, soon);
-  await expect(card(page)).toBeVisible();
+  await expect(eventsTab(page)).toHaveCount(0, soon);
+  await expect(
+    card(page).getByRole("tabpanel", { name: "Read" }),
+  ).toBeFocused();
 });
 
 test("time stretches, and a very short Event has a close-up", async ({
@@ -1102,7 +1113,8 @@ test("a public link shows every Event, and nothing to edit them", async ({
   await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
     "Second glass",
   );
-  // Its text leads back to any of them.
+  // Its card leads back to any of them.
+  await turnTo(card(page), "Events");
   await cardEvent(page, "A private recipe").click();
   await expect(event(page, "A private recipe")).toBeFocused();
 });
@@ -1139,25 +1151,38 @@ test("on a phone the list is under the ribbon", async ({ page }) => {
 });
 
 test.describe("by touch", () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("on a phone the text leads to its Events", async ({ page }) => {
-    const id = await makeJourney(page, {
-      [START]: [
-        { name: "Glass is found", date: "1100" },
-        {
-          name: "A long argument over who may sell it, and where",
-          date: "1201~/1300?",
-        },
-      ],
-      "First glass": [{ name: "A ship is lost", date: "1250" }],
-    });
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+  test("on a phone the card leads to its Events", async ({ page }) => {
+    const id = await makeJourney(
+      page,
+      {
+        [START]: [
+          { name: "Glass is found", date: "1100" },
+          {
+            name: "A long argument over who may sell it, and where",
+            date: "1201~/1300?",
+          },
+        ],
+        "First glass": [{ name: "A ship is lost", date: "1250" }],
+      },
+      [],
+      {},
+      [],
+      true,
+    );
     await page.goto(`/journeys/${id}`);
+    // Beside the three others, on a narrow phone.
+    await expect(card(page).getByRole("tab")).toHaveCount(4);
+    const tab = (await eventsTab(page).boundingBox())!;
+    expect(tab.x + tab.width).toBeLessThanOrEqual(345);
+    expect(tab.height).toBeLessThan(50);
+    await turnTo(card(page), "Events");
     const long = cardEvent(page, "A long argument");
     await long.scrollIntoViewIfNeeded();
     // Wide enough for a finger, and no wider than the screen.
     const box = (await long.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.x + box.width).toBeLessThanOrEqual(345);
     await page.screenshot({ path: test.info().outputPath("card.png") });
     await long.tap();
     await expect(event(page, "A long argument")).toBeInViewport();
@@ -1165,7 +1190,7 @@ test.describe("by touch", () => {
       view(page).locator('.mark[data-on][data-tip^="A long"]'),
     ).toBeInViewport();
     await page.getByRole("button", { name: "Back to the text" }).tap();
-    await expect(text(page)).toBeFocused();
+    await expect(eventsPanel(page)).toBeFocused();
     await expect(long).toBeInViewport();
 
     // A list put away comes back with the Event chosen.

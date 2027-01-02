@@ -12,7 +12,7 @@ import type {
 import type { MergeWriting } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
-export type CardTab = "read" | "sources" | "assets";
+export type CardTab = "read" | "sources" | "assets" | "events";
 
 export interface CardPanel {
   conceptId: string;
