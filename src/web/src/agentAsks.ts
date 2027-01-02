@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   askAgent,
+  askBridge,
   askDates,
   cancelAsk,
   ConceptError,
@@ -43,12 +44,14 @@ export const ALREADY_TOPIC = "alreadyTopic";
 
 /** The Concept whose card an ask belongs to: the one that was pressed. */
 export const askedAt = (ask: AskView) =>
-  ask.kind === "dates" ? undefined : ask.conceptIds[0];
+  ask.kind === "dates" || ask.kind === "bridge" ? undefined : ask.conceptIds[0];
 
 export function askName(ask: AskView, name: string) {
   switch (ask.kind) {
     case "dates":
       return "Find dates";
+    case "bridge":
+      return `Bridge ${name}`;
     case "tellMeMore":
       return `${name} · Tell me more`;
     case "moreTopics":
@@ -76,12 +79,17 @@ export const exploredBy = (ask: AskView): string[] =>
 export function askLine(ask: AskView): string {
   const agent = ask.by ?? "Your agent";
   const dates = ask.kind === "dates";
+  const bridge = ask.kind === "bridge";
   switch (ask.state) {
     case "waiting":
       return "Waiting for your agent…";
     case "taken":
       return [
-        dates ? `${agent} is finding dates…` : `${agent} is writing…`,
+        dates
+          ? `${agent} is finding dates…`
+          : bridge
+            ? `${agent} is looking for a way…`
+            : `${agent} is writing…`,
         ask.progress && `${ask.progress.done} of ${ask.progress.of}.`,
         ask.note,
       ]
@@ -90,12 +98,18 @@ export function askLine(ask: AskView): string {
     case "done":
       return (
         ask.note ??
-        (dates ? `${agent} finished looking for dates.` : `${agent} wrote it.`)
+        (dates
+          ? `${agent} finished looking for dates.`
+          : bridge
+            ? `${agent} built it.`
+            : `${agent} wrote it.`)
       );
     case "declined":
     case "failed":
       if (dates)
         return `${agent} couldn’t finish looking for dates. ${ask.note ?? ""}`.trim();
+      if (bridge)
+        return `${ask.state === "declined" ? `${agent} found no way.` : `${agent} couldn’t build it.`} ${ask.note ?? ""}`.trim();
       return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
     case "cancelled":
       return "Cancelled.";
@@ -221,7 +235,7 @@ export function useAgentAsks(
   const ask = useCallback(
     async (
       conceptId: string | null,
-      kind?: Exclude<AskView["kind"], "dates">,
+      kind?: Exclude<AskView["kind"], "dates" | "bridge">,
       details?: Details,
     ) => {
       setError(null);
@@ -236,6 +250,18 @@ export function useAgentAsks(
           return ALREADY_TOPIC;
         setError(messageOf(e));
         return undefined;
+      } finally {
+        await look().catch(console.warn);
+      }
+    },
+    [journeyId, look],
+  );
+  /** Leaves a Bridge to the agent. Fails with why it can't be asked for, which is shown where it was pressed. */
+  const askForBridge = useCallback(
+    async (wish: Parameters<typeof askBridge>[1]) => {
+      setError(null);
+      try {
+        await askBridge(journeyId, wish);
       } finally {
         await look().catch(console.warn);
       }
@@ -284,6 +310,7 @@ export function useAgentAsks(
     asks,
     error,
     ask,
+    askForBridge,
     cancel,
     stopAsking,
     choose,

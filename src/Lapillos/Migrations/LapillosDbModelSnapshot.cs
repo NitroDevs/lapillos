@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102050757_Version49";
+    public override string LastMigrationId => "20270102070226_Version50";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -77,6 +77,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("AskedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("BridgeId")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("By")
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
@@ -105,6 +108,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("LooseTopicId")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Note")
                     .HasMaxLength(200)
                     .HasColumnType("TEXT");
@@ -113,6 +119,13 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reach")
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("ReplacingId")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("SectionId")

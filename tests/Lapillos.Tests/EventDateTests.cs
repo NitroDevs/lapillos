@@ -14,6 +14,7 @@ public sealed class EventDateTests
     [InlineData("1789/1801")]
     [InlineData("1789-04-30~/..")]
     [InlineData("1801-06/1801")]
+    [InlineData("-0593~")]
     [InlineData("-0043-03-15")]
     [InlineData("0000")]
     [InlineData("-01XX/0014")]
