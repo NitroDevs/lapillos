@@ -1,13 +1,13 @@
 # Exploring with your own agent
 
 With `Mcp:Asks` on, a reader can leave **Explore** and what else they ask of a topic to their own Agent, such as Claude Code, in the chat they have open:
-**Tell me more**, **More topics**, **Questions**, a topic from part of the text, **Write afresh**, a Section on the new links after a merge, and a new [Bridge](#building-a-bridge).
+**Tell me more**, **More topics**, **Questions**, a topic from part of the text, **Write afresh**, a Section on the new links after a merge, a new [Bridge](#building-a-bridge), and [Write the bridge](#writing-a-bridge).
 The click becomes an Ask. The agent hears of it, takes it, writes the topic with the tools [`/mcp`](mcp-server.md) has,
 and says how it went. The model chosen in the app isn't called. Why it works so is in
 [ADR 0043](adr/0043-asks-to-a-persons-own-agent.md), [ADR 0046](adr/0046-asks-about-a-topics-text.md) and
 [ADR 0048](adr/0048-agents-build-bridges-when-asked.md).
 
-It is off by default. With it on, readers can also leave it to their agent to [find dates for the Timeline](#finding-dates). **Write the bridge**, Chats and other features still use the in-app model, and the server needs one to start.
+It is off by default. With it on, readers can also leave it to their agent to [find dates for the Timeline](#finding-dates). Chats and other features still use the in-app model, and the server needs one to start.
 
 ## Turning it on
 
@@ -35,7 +35,8 @@ the window that merges two topics, go to the agent too. While a topic has an ope
 its text are off. One that was cancelled, declined or failed after a merge can be asked for again from the same line.
 
 **Bridge it** and **Bridge them** in Build a bridge, and **Try another** and **Reach further** on a Bridge's bar, go to the
-agent too. Each says how it goes where it was pressed, with **Cancel**. **Show** in the agent's list leads to a Bridge it built.
+agent too, as does **Write the bridge** there. Each says how it goes where it was pressed, with **Cancel**. **Show** in the
+agent's list leads to a Bridge it built or wrote.
 
 Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
 The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
@@ -78,12 +79,13 @@ while it waits, and each empty wait is another turn.
 | --- | --- |
 | `waiting` | It was pressed, or its agent went quiet. After an hour of waiting it is `expired` |
 | `taken` | An agent has it. If it neither writes for the Ask nor calls `report_ask` for 10 minutes, or its token is revoked, the Ask waits again |
-| `done`, `declined`, `failed` | The agent said so. For Explore, `done` is refused while the Concept has no text |
+| `done`, `declined`, `failed` | The agent said so. For Explore, `done` is refused while the Concept has no text, and for Write the bridge while any of its topics has none |
 | `cancelled` | The reader cancelled it. What the agent then writes for it is refused, and what it wrote before stays |
 
 - Pressing a topic again gives the same Ask while it is open. A Person has 10 open at most.
 - One explored some other way meanwhile is closed as done when an agent comes to take it, or to write its first part, and
-  gets no second text. In the app, exploring it with the in-app model cancels the reader's own Ask.
+  gets no second text. In the app, exploring it with the in-app model cancels the reader's own Ask. An Ask to write a Bridge
+  [goes on with the rest](#writing-a-bridge) in both cases.
 - A topic whose name another one on the map has explored isn't asked for: the app makes it a Cross-link, as it always does.
 - With two agents listening, the first to take it has it.
 - Ended ones are listed for an hour, the newest 20, then forgotten.
@@ -134,9 +136,32 @@ Kind `bridge`, to a Loose topic or between two explored Concepts.
   fails.
 - If an end is gone, or the Loose topic was joined some other way, `add_bridge` is refused with 409 `bridgeImpossible` and
   the Ask is closed as failed. `take_ask` closes such an Ask too.
-- The new topics have no text. Explore them one by one with the agent, or press **Write the bridge**, which uses the in-app model.
+- The new topics have no text. Explore them one by one, or press [**Write the bridge**](#writing-a-bridge).
 - In a journey that uses Wikipedia, the links between its articles are looked up for each Hop. Hops aren't checked against Sources, as that
   takes the in-app model.
+
+## Writing a Bridge
+
+Kind `writeBridge`, for a Bridge on the map, whoever built it. One Ask is for every topic on it that has no text.
+
+1. `take_ask` gives `material.crossing`: where the Bridge starts as `from`, what it ends on as `to`, with `toConceptId` when that
+   is a Concept explored already, and `why`, where somebody said. `stones` has the topics to write, in order, each with the
+   Hop `into` it and `outOf` it as sentences, and as `beforeId` the Concept to read first.
+2. The agent writes each with `add_section` and adds Related Topics under it with `add_concept`, with the `askId`. Text for a topic
+   is refused with 409 `notYet` while one before it has none. Each shows in the app as it is written, and the Ask's progress
+   counts them by itself.
+3. It finishes as `done` once all of them have text, but for any whose name another explored topic has by then: the map
+   can't hold both, so that one is refused with 409 `alreadyOnMap` and left.
+
+- A topic explored some other way meanwhile is refused with 409 `alreadyExplored`, and one deleted with 404. The Ask stays open, and the agent goes on
+  with the next.
+- If the reader cancels, what was written stays, and **Write the bridge** asks for the rest. If the agent goes quiet, the
+  Ask waits again, and the next agent is given the rest.
+- If the whole Bridge is removed, the Ask fails when it is taken, written for or finished, with 409 `bridgeImpossible`.
+- While an Ask to explore one of its topics is open, **Write the bridge** is refused with 409 `conceptBusy`, so that no
+  topic is written twice.
+- While it is open, **Explore** on one of its topics with **My agent** on gives the same Ask, and the in-app **Write the
+  bridge** is refused for that reader.
 
 ## Finding dates
 
@@ -189,7 +214,7 @@ Two chats with the same token are one agent to Lapillos. Each hears of an Ask, a
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
 clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` one of `explore`, `tellMeMore`,
-`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `tieTogether`, `bridge` and `dates`. An Ask
+`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `tieTogether`, `bridge`, `writeBridge` and `dates`. An Ask
 that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
 `maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
 `Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
@@ -219,6 +244,10 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
   to a Loose topic, where `from` may be left out, or `{ from, to, reach, why, replacing }` between two Concepts. It is refused as
   [the in-app one](using-the-app.md#loose-topics-and-bridges) is, and with 409 `bridging` while another is open for the same
   place. 429 `tooManyAsks` past 10 open.
+- `POST /api/journeys/{id}/bridges/{bridgeId}/askWrite` asks for a Bridge's topics to be written, with no body, and answers the Ask in
+  the same form, its `conceptIds` the topics with no text and `bridge.bridgeId` the Bridge. Pressed again while it is open, it
+  gives the same Ask. 404 for no such Bridge, 409 `nothingToWrite` if none is left to write, 409 `bridgeWriting` while the
+  in-app model writes it, 409 `conceptBusy` while one of them is being written, 429 `tooManyAsks` past 10 open.
 - `GET /api/me/asks` answers `{ listening, asks }`: the Person's open Asks and those that ended in the last hour, on every
   journey, and whether an agent of theirs listened in the last minute.
 - `DELETE /api/me/asks/{askId}` cancels one.

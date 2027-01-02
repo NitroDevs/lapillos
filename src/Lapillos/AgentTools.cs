@@ -343,9 +343,11 @@ public static class AgentTools
         int parent = JourneyEndpoints.IdOf(parentId);
         bool names = ask is { MakesTopic: true, TopicId: null };
         if (ask is not null && ask.Kind != Ask.Explore
-            && !(names || ask.Kind == Ask.Topics ? ask.ConceptIds[0] == parent : ask.MakesTopic && ask.TopicId == parent))
+            && !(names || ask.Kind == Ask.Topics ? ask.ConceptIds[0] == parent : ask.Explores(parent)))
         {
-            return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask is { MakesTopic: true, TopicId: { } made }
+            return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask.Kind == Ask.WriteBridge
+                ? "Use add_concept under a topic of the Bridge this ask is to write."
+                : ask is { MakesTopic: true, TopicId: { } made }
                 ? $"The topic of this ask is {View.Id(made)}. If its status is Reading, it had its text already, so finish the ask. Otherwise write it with add_section, and use add_concept under it."
                 : "Use add_concept under the Concept of an ask for topics, or for a topic of part of its text.");
         }
@@ -372,8 +374,11 @@ public static class AgentTools
             return Written(await writer.MakeTopicByAgentAsync(me.Person.Id, name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask!));
         }
 
-        return Written(await writer.AddConceptByAgentAsync(
-            journeyId, me.Person.Id, parent, name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask));
+        var result = await writer.AddConceptByAgentAsync(
+            journeyId, me.Person.Id, parent, name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask);
+        return result.Change == AgentChange.NotFound && ask is { Kind: Ask.WriteBridge }
+            ? await AgentAskTools.StoneGoneAsync(http, me, writer, ask, ct)
+            : Written(result);
     }
 
     [McpServerTool(Name = "add_section", Destructive = false)]
@@ -411,6 +416,7 @@ public static class AgentTools
         {
             return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask.Kind == Ask.Refresh
                 ? "Write this Concept's text with rewrite_concept."
+                : ask.Kind == Ask.WriteBridge ? "This ask is for the topics in material.crossing.stones only."
                 : "Add one Section to the Concept of a Question, Tell me more or Tie together ask, or write the topic you named for one.");
         }
 
@@ -442,8 +448,8 @@ public static class AgentTools
 
         var result = await writer.AddSectionByAgentAsync(
             journeyId, me.Person.Id, concept, checkedSection, me.Writer, summary?.Trim(), ask);
-        return result.Change == AgentChange.WrittenByOthers
-            ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
+        return result.Change == AgentChange.WrittenByOthers ? await AgentAskTools.ExploredMeanwhileAsync(http, me, ask!, ct)
+            : result.Change == AgentChange.NotFound && ask is { Kind: Ask.WriteBridge } ? await AgentAskTools.StoneGoneAsync(http, me, writer, ask, ct)
             : Written(result, linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
@@ -585,6 +591,8 @@ public static class AgentTools
             { Change: AgentChange.TextChanged } => Refused(StatusCodes.Status409Conflict, AskCodes.TextChanged,
                 "The Concept's text isn't the one asked about or read, or you gave another number of Sections than it has. Read it again " +
                 "with read_concept. If the Section asked about has gone, finish the ask as failed."),
+            { Change: AgentChange.NotYet, Existing: { } before } => Refused(StatusCodes.Status409Conflict, AskCodes.NotYet,
+                $"Write the Bridge in order: \"{before.Name}\", {View.Id(before)}, has no text yet and comes first."),
             { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
                 "This Concept is being written. Try again once it's done."),
             { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",

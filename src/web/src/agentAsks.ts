@@ -3,6 +3,7 @@ import {
   askAgent,
   askBridge,
   askDates,
+  askToWriteBridge,
   cancelAsk,
   ConceptError,
   fetchAsks,
@@ -44,7 +45,9 @@ export const ALREADY_TOPIC = "alreadyTopic";
 
 /** The Concept whose card an ask belongs to: the one that was pressed. */
 export const askedAt = (ask: AskView) =>
-  ask.kind === "dates" || ask.kind === "bridge" ? undefined : ask.conceptIds[0];
+  ask.kind === "dates" || ask.kind === "bridge" || ask.kind === "writeBridge"
+    ? undefined
+    : ask.conceptIds[0];
 
 export function askName(ask: AskView, name: string) {
   switch (ask.kind) {
@@ -52,6 +55,8 @@ export function askName(ask: AskView, name: string) {
       return "Find dates";
     case "bridge":
       return `Bridge ${name}`;
+    case "writeBridge":
+      return `Write the bridge ${name}`;
     case "tellMeMore":
       return `${name} · Tell me more`;
     case "moreTopics":
@@ -73,7 +78,28 @@ export function askName(ask: AskView, name: string) {
 
 /** The Concepts whose first text an ask has the agent write. */
 export const exploredBy = (ask: AskView): string[] =>
-  ask.kind === "explore" ? ask.conceptIds : ask.topicId ? [ask.topicId] : [];
+  ask.kind === "explore" || ask.kind === "writeBridge"
+    ? ask.conceptIds
+    : ask.topicId
+      ? [ask.topicId]
+      : [];
+
+/** What each topic an open ask has the agent write says of it: a Bridge's are written one after another. */
+export function askedTopics(
+  ask: AskView,
+  hasText: (conceptId: string) => boolean,
+): [string, string][] {
+  if (ask.kind !== "writeBridge")
+    return exploredBy(ask).map((id) => [id, askLine(ask)]);
+  return exploredBy(ask)
+    .filter((id) => !hasText(id))
+    .map((id, i) => [
+      id,
+      ask.state === "taken" && i > 0
+        ? "Your agent writes it after the one before."
+        : askLine({ ...ask, progress: null }),
+    ]);
+}
 
 /** What is said of an ask, after the topic's name. */
 export function askLine(ask: AskView): string {
@@ -110,7 +136,7 @@ export function askLine(ask: AskView): string {
         return `${agent} couldn’t finish looking for dates. ${ask.note ?? ""}`.trim();
       if (bridge)
         return `${ask.state === "declined" ? `${agent} found no way.` : `${agent} couldn’t build it.`} ${ask.note ?? ""}`.trim();
-      return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
+      return `${agent} didn’t write ${ask.kind === "writeBridge" ? "all of it" : "it"}. ${ask.note ?? ""}`.trim();
     case "cancelled":
       return "Cancelled.";
     case "expired":
@@ -235,7 +261,7 @@ export function useAgentAsks(
   const ask = useCallback(
     async (
       conceptId: string | null,
-      kind?: Exclude<AskView["kind"], "dates" | "bridge">,
+      kind?: Parameters<typeof askAgent>[2],
       details?: Details,
     ) => {
       setError(null);
@@ -268,6 +294,18 @@ export function useAgentAsks(
     },
     [journeyId, look],
   );
+  /** Leaves a Bridge's text to the agent. Fails as askForBridge does. */
+  const askToWrite = useCallback(
+    async (bridgeId: string) => {
+      setError(null);
+      try {
+        await askToWriteBridge(journeyId, bridgeId);
+      } finally {
+        await look().catch(console.warn);
+      }
+    },
+    [journeyId, look],
+  );
   const cancel = useCallback(
     async (askId: string) => {
       setError(null);
@@ -286,7 +324,9 @@ export function useAgentAsks(
   const stopAsking = useCallback(
     (conceptId: string) => {
       for (const a of openAsks.current)
-        if (exploredBy(a).includes(conceptId)) void cancel(a.id);
+        // One for a whole Bridge goes on with the rest of it.
+        if (a.kind !== "writeBridge" && exploredBy(a).includes(conceptId))
+          void cancel(a.id);
     },
     [cancel],
   );
@@ -311,6 +351,7 @@ export function useAgentAsks(
     error,
     ask,
     askForBridge,
+    askToWrite,
     cancel,
     stopAsking,
     choose,

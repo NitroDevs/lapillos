@@ -155,7 +155,7 @@ _Avoid_: API key
 
 **Ask**:
 Something a Person leaves to their own Agent by pressing it in the app, instead of to the in-app model: Explore,
-a Question, a topic from part of the text, Write afresh, a Bridge or Find dates, among others. It waits for an agent, is taken by one, and ends as done, declined, failed, cancelled or expired. Only an
+a Question, a topic from part of the text, Write afresh, a Bridge, Write the bridge or Find dates, among others. It waits for an agent, is taken by one, and ends as done, declined, failed, cancelled or expired. Only an
 Agent of the Person who asked ever hears of it.
 _Avoid_: Task, job, request
 
