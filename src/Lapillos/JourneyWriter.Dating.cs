@@ -35,27 +35,29 @@ public partial class JourneyWriter
     /// Presses Find dates: what is left to read of the whole journey is read from now on, a step at a time
     /// (<see cref="DateNextAsync"/>). Changes nothing where there is nothing to read.
     /// </summary>
-    public async Task StartDatesAsync(Guid journeyId, Guid ownerId)
+    public Task StartDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, async (db, journey, plan) =>
     {
-        // An agent may have read what an earlier press had left, which ends that one.
-        await ChangePlanAsync(journeyId, ownerId, (_, _) => { });
-        await ChangePlanAsync(journeyId, ownerId, (_, _, plan) =>
-        {
-            plan.State = plan.State with { Dating = (plan.State.Dating ?? DatingRecord.Unwanted).Pressed(plan.FinishedAt is not null) };
-            return Task.CompletedTask;
-        }, forDates: true);
-    }
+        bool isDone = plan.IsDone;
+        // An agent may have read what an earlier press had left, which ended that one.
+        var state = plan.State.Dating is { Run: not null } && journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan))
+            ? plan.State.Alone : plan.State;
+        plan.State = state with { Dating = (state.Dating ?? DatingRecord.Unwanted).Pressed(isDone) };
+    }, forDates: true);
 
     /// <summary>Gives up a press of Find dates that is underway. What was read and found stays.</summary>
     public Task<bool> StopDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, plan) =>
-        plan.State = plan.State with { Dating = plan.State.Dating is { } record ? record with { Run = null } : null });
+        plan.State = plan.State.Alone);
 
     /// <summary>
-    /// Reads the plan's next Concepts for dates, or the whole journey's while Find dates is underway, or looks for Eras once all were read. It goes on, and saves what it found,
+    /// Reads the plan's next Concepts for dates, or the next of a press of Find dates, or looks for Eras once all were read. It goes on, and saves what it found,
     /// if whoever asked leaves. Does nothing while another request looks across the same journey.
     /// </summary>
+    /// <param name="pressed">
+    /// For the press of Find dates that is underway, and nothing when none is. Otherwise for the plan alone, which wants dates
+    /// or doesn't whatever was pressed.
+    /// </param>
     /// <returns>Why finding dates should stop for now, or nothing.</returns>
-    public Task<string?> DateNextAsync(Guid journeyId, Guid ownerId)
+    public Task<string?> DateNextAsync(Guid journeyId, Guid ownerId, bool pressed = false)
     {
         if (!TryStartLooking(journeyId))
         {
@@ -70,7 +72,7 @@ public partial class JourneyWriter
                 string? stopped = null;
                 try
                 {
-                    stopped = await DateAsync(journeyId, ownerId);
+                    stopped = await DateAsync(journeyId, ownerId, pressed);
                 }
                 catch (Exception e)
                 {
@@ -93,16 +95,18 @@ public partial class JourneyWriter
         return ended.Task;
     }
 
-    private async Task<string?> DateAsync(Guid journeyId, Guid ownerId)
+    private async Task<string?> DateAsync(Guid journeyId, Guid ownerId, bool pressed)
     {
         // Read again, as another request may have done this since the last look.
-        if (await FindPlanAsync(journeyId, ownerId) is not var (journey, plan, texts) || plan.FinishedAt is not null)
+        if (await FindPlanAsync(journeyId, ownerId) is not var (journey, plan, texts)
+            || (pressed ? plan.State.Dating is not { Run: not null } : plan.IsDone))
         {
             return null;
         }
 
-        return journey.NextToDate(plan.State, texts) is { Count: > 0 } next ? await DateConceptsAsync(journey, ownerId, next)
-            : journey.IsNextToDivide(plan.State, texts) ? await FindErasAsync(journey, ownerId)
+        var state = pressed ? plan.State : plan.State.Alone;
+        return journey.NextToDate(state, texts) is { Count: > 0 } next ? await DateConceptsAsync(journey, ownerId, next)
+            : journey.IsNextToDivide(state, texts) ? await FindErasAsync(journey, ownerId)
             : null;
     }
 

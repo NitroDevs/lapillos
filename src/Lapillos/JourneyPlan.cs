@@ -42,6 +42,10 @@ public sealed record PlanState(
     /// <summary>Whether nobody ever planned the journey, and only what was read for its dates is kept.</summary>
     [JsonIgnore]
     public bool IsOnlyForDates => Stones.Length == 0;
+
+    /// <summary>The plan without the press of Find dates that may be underway, which isn't part of it.</summary>
+    [JsonIgnore]
+    public PlanState Alone => Dating is { Run: not null } record ? this with { Dating = record with { Run = null } } : this;
 }
 
 /// <summary>
@@ -54,8 +58,14 @@ public sealed class JourneyPlan(Guid journeyId, PlanState state)
     public Guid JourneyId { get; private set; } = journeyId;
     /// <summary>Replaced whole on each change.</summary>
     public PlanState State { get; set; } = state;
-    /// <summary>When everything agreed was written and checked, and dated if that was wanted. Empty while something remains.</summary>
+    /// <summary>
+    /// When everything agreed was written and checked, and dated if that was wanted. Empty while something remains, of it or of
+    /// a press of Find dates.
+    /// </summary>
     public DateTime? FinishedAt { get; set; }
+
+    /// <summary>Whether the plan itself has nothing left to do, also while a press of Find dates keeps it open.</summary>
+    public bool IsDone => FinishedAt is not null || State.Dating is { Run.PlanIsDone: true };
 }
 
 public enum StoneState { Pending, Writing, Failed, Written, Gone }
@@ -193,20 +203,27 @@ public static class PlanProgressRules
 
     /// <summary>Whether the next step looks for Eras, once no Concept is left to read but those that failed.</summary>
     public static bool IsNextToDivide(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
-        plan.Dating is { ErasProblem: null } record && (record.On || record.Run is not null) && JourneyDating.NeedsEras(journey, record)
+        plan.Dating is { ErasProblem: null } record && (record.Run is null ? record.On : !journey.DividesLater(plan)) && JourneyDating.NeedsEras(journey, record)
         && journey.NextToDate(plan, texts).Count == 0;
 
-    /// <summary>How far finding dates has come, or nothing when they were never wanted.</summary>
+    /// <summary>
+    /// Whether a press of Find dates leaves the Eras to the plan, which is still being written and looks for them once, when all
+    /// is dated.
+    /// </summary>
+    public static bool DividesLater(this KnowledgeJourney journey, PlanState plan) =>
+        plan.Dating is { On: true, Run.PlanIsDone: false } && !journey.IsFinished(plan);
+
+    /// <summary>How far finding dates has come for the plan, or nothing when they were never wanted. A press of Find dates is told apart.</summary>
     public static PlanDates? DatesOf(this KnowledgeJourney journey, JourneyPlan written, TextsNow texts)
     {
-        var plan = written.State;
+        var plan = written.State.Alone;
         if (plan.Dating is not { } record)
         {
             return null;
         }
 
         // A plan that is done stays so, even if its Concepts have gained text since.
-        bool finished = written.FinishedAt is not null || journey.IsDated(plan, texts);
+        bool finished = written.IsDone || journey.IsDated(plan, texts);
         var all = journey.OnMap(plan);
         var unread = texts.Unread(record.Read);
         bool Failed(Concept c) => record.Failures.Any(f => f.Id == c.Id && !f.Again);

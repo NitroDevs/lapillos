@@ -17,7 +17,10 @@ can have the in-app model do it too.
   relationships count as looked for, so no Cross-links are drawn. It answers as no plan to everything that is about one, and
   there is no new table or data version. The row is made once something is to be read, not by looking.
 - **A plan that has ended lends its record,** so nothing it read is read again, and has ended again once the press is done or
-  given up. While a plan is still being written, a press reads what has text by then, and the plan goes on as it would.
+  given up, even if a topic it had agreed was deleted since. While a plan is still being written, a press reads what has text
+  by then, and the plan goes on as it would. If that plan wants dates, the press leaves the Eras to it, as it looks for them
+  only once, when all is written.
+- **The plan's own steps never do a press's work.** They would spend past what was shown, and while an agent is asked.
 - **A press ends when everything was tried.** What couldn't be read is listed with why, and the next press tries it again,
   each Concept in a call of its own. A plan waits for its failures instead, as it has something agreed to finish.
 - **Two calls that fail in a row pause it,** as does an account out of credit, the spending threshold of the journey's plan,
@@ -39,7 +42,8 @@ Each answers with the same view: what is left to read, how far a press has come,
 | `POST /api/journeys/{id}/dates/next` | Does one step, while `more` is true. `stopped` says why it paused |
 | `DELETE /api/journeys/{id}/dates` | Gives up the press. What was found and read is kept |
 
-`GET /api/journeys/plans` lists a press that isn't done, with `findDates`.
+`GET /api/journeys/plans` lists a press that isn't done, with `findDates`. `onlyDates` still says whether the
+journey is written, as a plan may have more to do.
 
 ## Later
 
