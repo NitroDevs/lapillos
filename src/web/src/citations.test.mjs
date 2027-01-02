@@ -426,6 +426,26 @@ test("references from the Zotero library are listed apart from articles, without
   assert.equal(safeLink(null), null);
 });
 
+test("a paper quoted before and after its journal was known is listed once", () => {
+  const articles = citedArticles([
+    both("Off", "Cited", [
+      fromLibrary("Leaf", 1, "Smith, 2024", null),
+      {
+        ...fromLibrary("Leaf", 2, "Smith, 2024 · Journal of Botany", null),
+        text: "u",
+      },
+      fromLibrary("Leaf", 3, "Lee, 2023 · Journal of Botany", null),
+    ]),
+  ]);
+  assert.deepEqual(
+    articles.map((a) => [a.reference, a.passages.map((p) => p.numbers)]),
+    [
+      ["Smith, 2024 · Journal of Botany", [[1], [2]]],
+      ["Lee, 2023 · Journal of Botany", [[3]]],
+    ],
+  );
+});
+
 test("the label names the Zotero library, and why it gave nothing", () => {
   assert.equal(
     sourceLabel([

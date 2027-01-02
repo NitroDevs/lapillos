@@ -234,16 +234,25 @@ public sealed class TopicJourneyTests : IAsyncDisposable
 }
 
 /// <summary>A model that keeps what it is asked to write from, to see what the writing was given.</summary>
-internal sealed class Prompted(ILanguageModel inner, ConcurrentQueue<string> prompts, ConcurrentQueue<string>? named = null) : ILanguageModel
+internal sealed class Prompted(ILanguageModel inner, ConcurrentQueue<string> prompts, ConcurrentQueue<string>? named = null, Func<Task>? whileWriting = null) : ILanguageModel
 {
     public string Name => inner.Name;
 
-    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Prompted(inner.ForRequest(used), prompts, named);
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Prompted(inner.ForRequest(used), prompts, named, whileWriting);
 
-    public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct)
+    public async IAsyncEnumerable<string> StreamTextAsync(
+        string instructions, string input, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         prompts.Enqueue(input);
-        return inner.StreamTextAsync(instructions, input, ct);
+        if (whileWriting is not null)
+        {
+            await whileWriting();
+        }
+
+        await foreach (string chunk in inner.StreamTextAsync(instructions, input, ct))
+        {
+            yield return chunk;
+        }
     }
 
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)

@@ -515,6 +515,9 @@ when there are none.
   it. A link grants no access of its own.
 - **What stays.** Unlinking it, deleting a Concept or its branch, or writing a Concept afresh or bringing back an
   earlier version, leaves the Asset with the journey. Deleting the journey deletes its Assets and their files.
+- **Renaming one** is for the journey's owner, or whoever supplied it. Every quote from a PDF names it by its title, so
+  one renamed is called so there too, in the text now and in earlier Versions. A paper kept as a PDF reads well as a light
+  citation: "Smith et al., 2024, Trust in the news". The PDF's own words aren't changed, and nothing is written again.
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
@@ -535,6 +538,7 @@ when there are none.
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
 | `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
+| `PUT /api/journeys/{id}/assets/{assetId}/title` | `{ "title": "Smith et al., 2024, Trust in the news" }`, one line of at most 120 characters with no web address, for the owner or whoever supplied it. Answers with the Asset. `400` `assetTitleInvalid`, `403` `assetNotYours`, `423` `locked`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}?uses=2` | Deletes it and its file. Without `uses`, or with a number other than how many Concepts it supports, one that supports any is refused with `409` `assetInUse` and `concepts`, the Concepts it supports. Answers `deleted` and `unlinked`, the Concepts it no longer supports. `403` `assetNotYours` for someone who neither owns the journey nor supplied it. |
 | `GET /api/public/{token}/assets` | On a public link: its public Assets that support a Concept the link shows, with only those Concepts, no `reader` or `agent`, and `url` the link's own. |
 | `GET /api/public/{token}/assets/{assetId}/file` | The file of one of those. |

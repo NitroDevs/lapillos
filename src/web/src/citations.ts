@@ -104,7 +104,8 @@ const BY_ADDRESS = new Set(["pages", "films-tv"]);
 
 const keyOf = (p: PassageView) =>
   isFromZotero(p)
-    ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
+    ? // Older quotes of a paper don't say where it was published, after the dot.
+      `zotero ${p.citationKey ?? p.reference?.split(" · ")[0] ?? ""} ${p.title}`
     : p.assetId
       ? `documents ${p.assetId}`
       : BY_ADDRESS.has(sourceIdOf(p)) && p.articleUrl
@@ -135,6 +136,12 @@ export function citedArticles(sections: SectionView[]): CitedArticle[] {
           }),
         );
       }
+      // The newer quotes of a paper may say more of it.
+      if (
+        isFromZotero(passage) &&
+        (passage.reference?.length ?? 0) > (article.reference?.length ?? 0)
+      )
+        article.reference = passage.reference ?? null;
       const known = article.passages.find(
         (p) => p.passage.text === passage.text,
       );

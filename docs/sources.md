@@ -28,7 +28,7 @@ Every Source fills the same fields of a Passage, each in its own way:
 | `Heading` | The article's section, none for the introduction | Abstract, Full text or Web page | The page's section | The lines, such as "Lines 12 to 40" | What it is: Film, TV show, Season, Episode, Artist, Album or Track |
 | `Locator` | The article's revision | The item's version | None | The commit and lines, such as `<commit>:12-40`; for a folder that isn't a clone, a fingerprint of its files | Plex's rating key |
 | `ItemKey` | None | The item's key | The page's path | The repository and file | The Plex server and rating key, such as `5c41b7e0.../101` |
-| `Byline` | None | Authors and year, such as "Smith and Jones, 2024" | None | The repository and commit, such as "NitroDevs/lapillos at 5c41b7e" | Year and director, such as "1974, Roman Polanski", or artist and year |
+| `Byline` | None | Authors, year and where it was published, such as "Smith and Jones, 2024 · Nature" | None | The repository and commit, such as "NitroDevs/lapillos at 5c41b7e" | Year and director, such as "1974, Roman Polanski", or artist and year |
 | `Handle` | None | The citation key, such as `smith2024concrete` | None | The file and lines | None |
 | `Presentation` | Prose | Prose | Prose | Code | Record |
 
@@ -107,7 +107,7 @@ reference's title, abstract and tags, rarer words counting for more. It gives th
 each as a numbered passage.
 
 With both Sources on, Wikipedia's passages come first and the library's follow, in one set of numbers. A citation of a
-reference shows its title, its authors and year, such as "Smith and Jones, 2024", and its citation key, so that you
+reference shows its title, its authors, year and where it was published, such as "Smith and Jones, 2024 · Nature", and its citation key, so that you
 can find it in Zotero or cite it in LaTeX. References have no links. Notes and annotations are never read, and nothing
 is ever written to the library.
 

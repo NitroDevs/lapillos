@@ -1337,6 +1337,8 @@ public class Passage(int number, string title, string? heading, string text, str
     public required string SourceId { get; init; }
     /// <summary>The Wikipedia article it comes from, the title of the Zotero item, or the documentation page's title.</summary>
     public string Title { get; private set; } = title;
+    /// <summary>Calls it what its item is called now.</summary>
+    public void Retitle(string title) => Title = title;
     /// <summary>
     /// The part of the item it comes from: the article's or page's section, empty for the introduction. For Zotero,
     /// "Abstract", "Full text" (from a PDF) or "Web page" (from a saved page).
@@ -1348,7 +1350,7 @@ public class Passage(int number, string title, string? heading, string text, str
     public DateTime RetrievedAt { get; private set; } = retrievedAt;
     /// <summary>What the Source knows the item by: a Zotero item's key, or a documentation page's path.</summary>
     public string? ItemKey { get; init; }
-    /// <summary>Who wrote the item and when, such as "Smith and Jones, 2024".</summary>
+    /// <summary>Who wrote the item, when, and where it was published, such as "Smith and Jones, 2024 · Nature".</summary>
     public string? Byline { get; init; }
     /// <summary>A short handle to cite it by, such as a Zotero item's Better BibTeX key, <c>smith2024concrete</c>.</summary>
     public string? Handle { get; init; }

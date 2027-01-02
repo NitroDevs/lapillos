@@ -23,8 +23,8 @@ public sealed partial record PublicPreview(
     /// An article, a paper, a page or a file, by what the text, and the checks of a Bridge's Hops, quote from it. The same
     /// words count once.
     /// </summary>
-    /// <param name="Named">The link says its title. It doesn't for a PDF kept with the journey whose words it leaves out.</param>
-    /// <param name="Byline">Who wrote it and when, or which site or repository it is from, as its citations say.</param>
+    /// <param name="Named">The link says its title. It doesn't for a PDF whose words it leaves out, unless it shows the PDF itself.</param>
+    /// <param name="Byline">Who wrote it, when and where, or which site or repository it is from, as its citations say.</param>
     /// <param name="Personal">It is from a Source of the owner's own, such as Zotero, or a PDF kept with the journey.</param>
     /// <param name="KeptBack">How many of its quotes show without their words.</param>
     /// <param name="Topics">How many of the Concepts shown cite it.</param>
@@ -80,13 +80,15 @@ public sealed partial record PublicPreview(
             var timeline = Timelines.PublicOf(dated, map, ct);
             var events = timeline.Events.Select(e => e.Id).ToHashSet();
 
+            var files = assets.Where(a => AssetEndpoints.ShownPublicly(a.Asset)).ToList();
             var pictures = shown.SelectMany(w => w.Section.Media.Prepend(w.Section.Asset).OfType<Asset>())
                 .Where(PublicLinks.ShowsMedia).DistinctBy(m => (m.SourceId, m.Key));
             int closing = await db.Set<Bridge>().CountAsync(b => b.ClosingEvidence != null && db.Set<Concept>().Any(c => ids.Contains(c.Id) && c.BridgeId == b.Id), ct);
 
             return new PublicPreview(
-                map.Name, map.Goal, map.Concepts.Count, timeline.Events.Count, timeline.Eras.Count, WorksOf(shown, map),
-                [.. assets.Where(a => AssetEndpoints.ShownPublicly(a.Asset)).Select(a => FileOf(a) with { Title = AssetEndpoints.PublicTitle(a.Asset, a.Uses) })],
+                map.Name, map.Goal, map.Concepts.Count, timeline.Events.Count, timeline.Eras.Count,
+                WorksOf(shown, map, files.ToDictionary(a => a.Asset.Id, a => a.Asset.Title)),
+                [.. files.Select(a => FileOf(a) with { Title = AssetEndpoints.PublicTitle(a.Asset, a.Uses) })],
                 [.. pictures.Select(View.Of)],
                 [.. shown.Select(w => (w.Section.Agent?.Name, Sections: 1, Dates: 0))
                     .Concat(timeline.Events.Select(e => e.Agent).Concat(timeline.Eras.Select(e => e.Agent)).Select(a => (a?.Name, Sections: 0, Dates: 1)))
@@ -116,18 +118,20 @@ public sealed partial record PublicPreview(
     /// <param name="Words">Its words or, when the journey doesn't have them, something only this one has.</param>
     private sealed record Quote(string SourceId, string Item, string Title, string? Byline, bool Named, bool Personal, string ConceptId, string Words, bool KeptBack);
 
-    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown, PublicJourneyView map)
+    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown, PublicJourneyView map, Dictionary<Guid, string> files)
     {
         var cited = shown.SelectMany(w => w.Section.Passages.Select(p => new Quote(
-            p.SourceId, p.ItemKey ?? $"{p.Byline}\n{p.Title}", p.Title, p.Byline, Named: !p.KeptBack() || View.KeptBack(p).Title == p.Title,
+            p.SourceId, p.ItemKey ?? $"{p.Byline}\n{p.Title}", p.Title, p.Byline,
+            Named: !p.KeptBack() || View.KeptBack(p).Title == p.Title || (SuppliedDocuments.AssetOf(p) is { } pdf && files.GetValueOrDefault(pdf) == p.Title),
             SourceCatalog.IsPersonal(p.SourceId, p.ItemKey), View.Id(w.Concept), p.Text.Length > 0 ? p.Text : $"\n{p.Id}", p.KeptBack() || p.Text.Length == 0))).ToList();
-        // What a Hop's check quotes keeps only the title of its work, which the text may cite as well.
-        var works = cited.ToLookup(q => (q.SourceId, q.Title));
+        // What a Hop's check quotes keeps only the title of its work. The text may cite that work too, but a title many have,
+        // such as a file's path in two repositories, doesn't say which it is.
+        var works = cited.DistinctBy(q => (q.SourceId, q.Item)).ToLookup(q => (q.SourceId, q.Title));
         var checks = map.Concepts.Where(c => c.HopEvidence is { SourceId: not null, Title: not null, Quote.Length: > 0 }).Select(c =>
         {
             var check = c.HopEvidence!;
-            return works[(check.SourceId!, check.Title!)].FirstOrDefault() is { } same
-                ? same with { Named = true, ConceptId = c.Id, Words = check.Quote!, KeptBack = false }
+            return works[(check.SourceId!, check.Title!)].ToList() is [{ Personal: false } same]
+                ? same with { ConceptId = c.Id, Words = check.Quote!, KeptBack = false }
                 : new Quote(check.SourceId!, $"\n{check.Title}", check.Title!, null, Named: true, Personal: false, c.Id, check.Quote!, KeptBack: false);
         });
         return [.. cited.Concat(checks).GroupBy(q => (q.SourceId, q.Item)).Select(work =>
@@ -137,14 +141,13 @@ public sealed partial record PublicPreview(
                 return new WorkPart(
                     first.SourceId, first.Title, first.Byline, work.Any(q => q.Named), first.Personal, quotes.Count, quotes.Count(q => q.KeptBack),
                     work.Select(q => q.ConceptId).Distinct().Count(), quotes.Where(q => !q.KeptBack).Sum(q => q.Words.Length),
-                    first.SourceId == ZoteroSource.Id && !(first.Byline is { } byline && Who().IsMatch(byline) && When().IsMatch(byline)));
+                    first.SourceId == ZoteroSource.Id
+                        && !(first.Byline?.Split(ZoteroClient.WhereAfter)[0] is { } byline && WhoAndWhen().IsMatch(byline)));
             })
             .OrderByDescending(w => w.Quotes).ThenByDescending(w => w.Characters).ThenBy(w => w.Title, StringComparer.Ordinal)];
     }
 
-    [GeneratedRegex(@"\p{L}")]
-    private static partial Regex Who();
-
-    [GeneratedRegex(@"\b\d{4}\b")]
-    private static partial Regex When();
+    /// <summary>A name and then a year, "Smith et al., 2024", and not where it was published alone, as of a year's conference.</summary>
+    [GeneratedRegex(@"\p{L}.*\b\d{4}\)?$")]
+    private static partial Regex WhoAndWhen();
 }

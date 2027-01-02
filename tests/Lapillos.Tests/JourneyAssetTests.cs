@@ -295,6 +295,12 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         Assert.Equal("Bea", (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{hers}")).GetProperty("reader").GetString());
         var notHers = await bea.DeleteAsync($"/api/journeys/{id}/assets/{ada}?uses=1");
         Assert.Equal((HttpStatusCode.Forbidden, "assetNotYours"), (notHers.StatusCode, await CodeAsync(notHers)));
+        var notHersToName = await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{ada}/title", new { title = "Mine" });
+        Assert.Equal((HttpStatusCode.Forbidden, "assetNotYours"), (notHersToName.StatusCode, await CodeAsync(notHersToName)));
+        // Whoever supplied it may name it, and so may the owner.
+        Assert.Equal(HttpStatusCode.OK, (await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "Bea's" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "A crater" })).StatusCode);
+        Assert.Equal("A crater", (await GetJsonAsync(bea, $"/api/journeys/{id}/assets/{hers}")).GetProperty("title").GetString());
         var visibility = await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/visibility", new { visibility = "public" });
         Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (visibility.StatusCode, await CodeAsync(visibility)));
         Assert.Equal(HttpStatusCode.OK, (await bea.DeleteAsync($"/api/journeys/{id}/assets/{hers}?uses=1")).StatusCode);
