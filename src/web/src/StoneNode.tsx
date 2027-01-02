@@ -66,6 +66,14 @@ export interface CardLink {
   outgoing: boolean;
 }
 
+/** An Event of the open Concept, for the way to it on the Timeline. */
+export interface CardEvent {
+  id: number;
+  name: string;
+  /** When, as the ribbon says it. */
+  years: string;
+}
+
 export interface StoneData extends Record<string, unknown> {
   concept: Concept;
   isOpen: boolean;
@@ -80,6 +88,8 @@ export interface StoneData extends Record<string, unknown> {
   /** For a Related Topic whose name is already a Concept elsewhere. */
   alreadyOnMap: boolean;
   links: CardLink[];
+  /** Its Events, in the order of time. */
+  events: CardEvent[];
   /** Its Related Topics, when there is no room to see them beside the card. */
   topics: Concept[];
   /** How many Cross-links the pebble is marked with. */
@@ -480,6 +490,7 @@ const TABS: { id: CardTab; name: string }[] = [
   { id: "read", name: "Read" },
   { id: "sources", name: "Sources" },
   { id: "assets", name: "Assets" },
+  { id: "events", name: "Events" },
 ];
 
 /** An agent's mark: a spark, for what an agent such as Claude Code wrote or added. */
@@ -493,6 +504,7 @@ function CardFace({
   concept,
   isOpen,
   links,
+  events,
   topics,
   usesWikipedia,
   usesZotero,
@@ -527,7 +539,8 @@ function CardFace({
   const tabs = TABS.filter(
     ({ id }) =>
       (id !== "sources" || sourceCount > 0 || actions.usesSources) &&
-      (id !== "assets" || !actions.isPublic || actions.assets.length > 0),
+      (id !== "assets" || !actions.isPublic || actions.assets.length > 0) &&
+      (id !== "events" || events.length > 0),
   );
   const tab = tabs.find((t) => t.id === panel?.tab)?.id ?? "read";
   /** How Assets was last opened here. It stays while the reader looks at another tab, with what was chosen in it. */
@@ -550,20 +563,35 @@ function CardFace({
         )
       : undefined;
   const sourcesPanel = useRef<HTMLDivElement>(null);
-  /** What has the keyboard under Sources. A Passage that goes from there takes it along. */
-  const inSources = useRef<HTMLElement | null>(null);
+  /** What has the keyboard under Sources or Events. A Passage or an Event that goes from there takes it along. */
+  const inPanel = useRef<{ on: HTMLElement; panel: HTMLElement } | null>(null);
   useLayoutEffect(() => {
-    if (!inSources.current || inSources.current.isConnected) return;
-    inSources.current = null;
+    if (!inPanel.current || inPanel.current.on.isConnected) return;
+    const { panel } = inPanel.current;
+    inPanel.current = null;
+    // With its last Event, the tab is gone too, and the text is back.
     if (document.activeElement === document.body)
-      sourcesPanel.current?.focus({ preventScroll: true });
+      (panel.isConnected ? panel : body.current)?.focus({
+        preventScroll: true,
+      });
   });
+  const keepFocus = {
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      inPanel.current = { on: e.target, panel: e.currentTarget };
+      actions.setCursor(concept.id);
+    },
+    onBlur: (e: React.FocusEvent<HTMLElement>) => {
+      // It keeps the keyboard while another window is used.
+      if (document.activeElement !== e.target) inPanel.current = null;
+    },
+  };
   const counts: Record<CardTab, number> = {
     read: 0,
     sources: sourceCount,
     assets: actions.assets.filter((a) =>
       a.concepts.some((c) => c.id === concept.id),
     ).length,
+    events: events.length,
   };
   const { showPanel } = actions;
   // The tab has to be showing before anything in it can be scrolled to.
@@ -967,14 +995,7 @@ function CardFace({
           hidden={tab !== "sources"}
           tabIndex={0}
           data-stone={isOpen && tab === "sources" ? concept.id : undefined}
-          onFocus={(e) => {
-            inSources.current = e.target;
-            actions.setCursor(concept.id);
-          }}
-          onBlur={(e) => {
-            // It keeps the keyboard while another window is used.
-            if (document.activeElement !== e.target) inSources.current = null;
-          }}
+          {...keepFocus}
         >
           <div className="card-panel">
             {!!concept.pages?.length && (
@@ -985,6 +1006,31 @@ function CardFace({
             ) : (
               <p>Nothing is cited in the text yet. {sourceLabel(sections)}</p>
             )}
+          </div>
+        </div>
+      )}
+      {reading && events.length > 0 && (
+        <div
+          className="text"
+          id={`${panelId}-events`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-events-tab`}
+          hidden={tab !== "events"}
+          tabIndex={0}
+          data-stone={isOpen && tab === "events" ? concept.id : undefined}
+          {...keepFocus}
+        >
+          <div className="card-panel card-events">
+            <p>Choose one to see it on the Timeline.</p>
+            <ul>
+              {events.map((e) => (
+                <li key={e.id}>
+                  <button onClick={() => actions.showEvent(e.id)}>
+                    <span>{e.years}</span> <b>{e.name}</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

@@ -12,7 +12,7 @@ import type {
 import type { MergeWriting } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
-export type CardTab = "read" | "sources" | "assets";
+export type CardTab = "read" | "sources" | "assets" | "events";
 
 export interface CardPanel {
   conceptId: string;
@@ -83,6 +83,8 @@ export interface StoneActions {
   /** Asks the AI again for what a merge left to be written. */
   writeMerged: (id: string, writing: MergeWriting) => void;
   open: (id: string) => void;
+  /** Opens the Timeline with one of the open Concept's Events chosen. */
+  showEvent: (id: number) => void;
   /** What the reader's own agent is doing about a topic left to it, while it is. */
   askedOf: (id: string) => string | undefined;
   exploreInBackground: (id: string) => void;
