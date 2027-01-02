@@ -75,6 +75,8 @@ import { Logo } from "./Logo";
 import { Connections } from "./Connections";
 import { DeleteConcept } from "./DeleteConcept";
 import { DeleteJourney } from "./DeleteJourney";
+import { FindDates } from "./FindDates";
+import { datesLabel, useFindDates } from "./findingDates";
 import { foregroundOf, hasCrossLinks, useHover } from "./focus";
 import { Ground } from "./Ground";
 import { JourneyGoal } from "./JourneyGoal";
@@ -130,6 +132,7 @@ import {
   type DatedEvent,
   type Era,
 } from "./timelines";
+import { WriteJourney } from "./WriteJourney";
 
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
@@ -285,6 +288,8 @@ interface CanvasProps {
   saved: JourneyView;
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
+  /** The reader came to go on with a press of Find dates that was left. */
+  goesOnWithDates?: boolean;
   /** On a public link, the reader came from the Public list, which it leads back to. */
   fromList?: boolean;
   onLeave: () => void;
@@ -305,6 +310,7 @@ export function Canvas(props: CanvasProps) {
 function JourneyMap({
   saved,
   startAt,
+  goesOnWithDates = false,
   fromList = false,
   onLeave,
   onDeleted,
@@ -351,6 +357,8 @@ function JourneyMap({
     saved.id,
     saved.publicToken,
   );
+  /** Goes up whenever text was written, here or elsewhere, which Find dates may have to read. */
+  const [textChanges, setTextChanges] = useState(0);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -425,6 +433,7 @@ function JourneyMap({
       takeInPublic(view);
       lookForAssets();
       void lookForDates();
+      setTextChanges((n) => n + 1);
     },
   );
   /** Explore left to the reader's own agent, where the server offers it and they chose it. */
@@ -442,6 +451,32 @@ function JourneyMap({
     askToWrite,
     stopAsking,
   } = agent;
+  /** The journey's plan is being written here, as the reader chose to go on with it before the dates. */
+  const [writingPlan, setWritingPlan] = useState(false);
+  const dates = useFindDates({
+    journeyId: saved.id,
+    isEditor: canEdit && !isPublic,
+    changes: textChanges,
+    dated,
+    onFound: lookForDates,
+    onPlan: () => setWritingPlan(true),
+  });
+  const { press: findWithModel, close: closeDates } = dates;
+  /** Only the owner's money pays for the in-app model here. */
+  const mayFindWithModel = isOwner && canEdit && !isPublic;
+  /** Find dates was pressed before it is known who answers. */
+  const [datesHeld, setDatesHeld] = useState(false);
+  const findDatesNow = useCallback(() => {
+    if (!isKnown) return setDatesHeld(true);
+    if (!withAgent) return void findWithModel();
+    closeDates();
+    void askOwnAgent(null);
+  }, [isKnown, withAgent, findWithModel, closeDates, askOwnAgent]);
+  useEffect(() => {
+    if (!isKnown || !datesHeld) return;
+    setDatesHeld(false);
+    if (canEdit) findDatesNow();
+  }, [isKnown, datesHeld, canEdit, findDatesNow]);
   /** Asks for a Bridge whose end the reader has read and closed. */
   const [readAskIds, setReadAskIds] = useState<string[]>([]);
   const bridgesAsked = useMemo(
@@ -507,7 +542,10 @@ function JourneyMap({
   ).length;
   const wasWriting = useRef(0);
   useEffect(() => {
-    if (writing < wasWriting.current) lookForAssets();
+    if (writing < wasWriting.current) {
+      lookForAssets();
+      setTextChanges((n) => n + 1);
+    }
     wasWriting.current = writing;
   }, [writing, lookForAssets]);
   const flow = useReactFlow();
@@ -2086,17 +2124,35 @@ function JourneyMap({
   const dateAsks = agent.asks.filter((a) => a.kind === "dates");
   const findingDates = dateAsks.find(isOpenAsk);
   const latestDates = findingDates ?? dateAsks.at(-1);
-  const findDates = agent.isOn && (
+  /** Somebody else's journey is only dated by the reader's own agent, which they haven't chosen. */
+  const needsAgent = !mayFindWithModel && !withAgent;
+  const findDates = (agent.isOn || mayFindWithModel) && (
     <button
-      disabled={!!findingDates}
+      className="find-dates-button"
+      disabled={
+        needsAgent || datesHeld || !!findingDates || dates.phase === "running"
+      }
       onClick={() => {
         if (card.small && !inTimeline) showWholeMap();
-        void askOwnAgent(null);
+        findDatesNow();
       }}
     >
-      Find dates
+      {needsAgent ? "Find dates (tick My agent)" : datesLabel(dates.view)}
     </button>
   );
+  const datesPanel = mayFindWithModel && dates.phase !== "closed" && (
+    <FindDates dates={dates} />
+  );
+  const wentOn = useRef(false);
+  useEffect(() => {
+    if (!goesOnWithDates || !mayFindWithModel || wentOn.current) return;
+    wentOn.current = true;
+    if (card.small) showWholeMap();
+    // It was the in-app model's, whatever is chosen for what is asked next.
+    void findWithModel();
+    // Once, as the journey opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
   const options = (
     <>
@@ -2166,7 +2222,7 @@ function JourneyMap({
       {agent.isOn && (
         <label
           className="agent-choice"
-          data-tip="Leave Explore, Questions, Bridges and what else you ask of a topic to your agent"
+          data-tip="Leave Explore, Questions, Bridges, Find dates and what else you ask of a topic to your agent"
         >
           <input
             type="checkbox"
@@ -2734,7 +2790,7 @@ function JourneyMap({
         {inTimeline && (
           <Timeline
             dates={
-              agent.isOn && (
+              findDates && (
                 <div className="find-dates">
                   {findDates}
                   {latestDates && <p role="status">{askLine(latestDates)}</p>}
@@ -2744,6 +2800,7 @@ function JourneyMap({
                     </button>
                   )}
                   {agent.error && <p role="alert">{agent.error}</p>}
+                  {datesPanel}
                 </div>
               )
             }
@@ -2877,27 +2934,43 @@ function JourneyMap({
               }}
             />
           )}
-        {agent.follows &&
-          !(card.small && isOpen && !agent.error) &&
-          !isReplaying &&
-          !inTimeline && (
-            <AskPanel
-              asks={agent.asks}
-              withAgent={withAgent}
-              listening={agent.listening}
-              isAtWork={agent.isAtWork}
-              error={agent.error}
-              nameOf={(id) => concepts[id]?.name}
-              bridgeName={bridgeName}
-              bridgeEnd={(ask) => {
-                const made = bridges.find((b) => b.id === ask.bridge?.bridgeId);
-                return made && stonesOf(made).at(-1)?.id;
-              }}
-              onShow={(id) => follow(id, "find")}
-              onCancel={(id) => void agent.cancel(id)}
-              onOpen={(id) => handlers.current.open(id)}
-            />
-          )}
+        {!isReplaying && !inTimeline && (
+          <div className="map-panels">
+            {!(card.small && isOpen && !dates.problem) && datesPanel}
+            {agent.follows && !(card.small && isOpen && !agent.error) && (
+              <AskPanel
+                asks={agent.asks}
+                withAgent={withAgent}
+                listening={agent.listening}
+                isAtWork={agent.isAtWork}
+                error={agent.error}
+                nameOf={(id) => concepts[id]?.name}
+                bridgeName={bridgeName}
+                bridgeEnd={(ask) => {
+                  const made = bridges.find(
+                    (b) => b.id === ask.bridge?.bridgeId,
+                  );
+                  return made && stonesOf(made).at(-1)?.id;
+                }}
+                onShow={(id) => follow(id, "find")}
+                onCancel={(id) => void agent.cancel(id)}
+                onOpen={(id) => handlers.current.open(id)}
+              />
+            )}
+          </div>
+        )}
+        {writingPlan && (
+          <WriteJourney
+            id={saved.id}
+            onOpen={() => {}}
+            onClose={() => {
+              setWritingPlan(false);
+              void reload();
+              void lookForDates();
+              void dates.look().catch(console.warn);
+            }}
+          />
+        )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
         <nav
           className="toolbar"

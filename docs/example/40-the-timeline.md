@@ -11,7 +11,7 @@ page: docs/using-the-app.md | Using the app
 page: docs/mcp-server.md | Lapillos as an MCP server
 event: 2026-12-30 | The Timeline
 ---
-The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates. The app's AI can find them for a journey it writes from a plan, and an agent can add them to any journey you can edit.
+The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates. Press **Find dates** to have the app's AI look for them in a journey of your own. It shows what that costs before it starts, and later reads only what is new. An agent can add dates to any journey you can edit.
 
 **Try it here.** This journey is dated with the days its features arrived, so its Timeline is the story of Lapillos so far.
 

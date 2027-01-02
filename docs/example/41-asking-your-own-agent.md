@@ -18,7 +18,7 @@ You may have an agent open already, such as Claude Code, that can reach your fil
 
 **One choice for every journey.** You don't set it for each journey: it holds for all of them in the browser you ticked it in. Another browser, or another device, has a choice of its own and starts unticked.
 
-**Find dates** is the exception. That button always asks your agent, ticked or not.
+**Find dates** goes by it too. Ticked, your agent looks for the dates. Unticked, the app's AI does, in a journey of your own, and shows you the cost first.
 
 **While you wait.** The topic says that it is waiting for your agent, then who is writing. You can cancel at any time, and what was written before stays. If no agent takes it within an hour, it is dropped, and you can ask again.
 

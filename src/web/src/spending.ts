@@ -115,6 +115,12 @@ export function money(dollars: number): string {
 export const roughly = (dollars: number) =>
   dollars > 0 && dollars < 0.01 ? "less than $0.01" : `$${dollars.toFixed(2)}`;
 
+/** What each call for dates takes beside the text it reads: its rules, and the whole map in outline. */
+const outlineTokens = (calls: number, onMap: number) =>
+  calls * (1020 + 63 * onMap);
+const DATES_PER_CONCEPT = 130;
+const DATES_PER_CALL = 350;
+
 /**
  * About how many tokens finding a planned journey's dates takes, its start included in the Concepts. Measured with
  * gpt-6.2-sol on two journeys that cite Wikipedia: see issue 280. Each call gets its rules and the whole map in outline.
@@ -123,10 +129,20 @@ export function datingTokens(concepts: number, detailed: boolean) {
   const calls = Math.ceil(concepts / 8) + 1;
   return {
     calls,
-    input: (detailed ? 1600 : 1200) * concepts + calls * (1020 + 63 * concepts),
-    output: 130 * concepts + calls * 350,
+    input: (detailed ? 1600 : 1200) * concepts + outlineTokens(calls, concepts),
+    output: DATES_PER_CONCEPT * concepts + calls * DATES_PER_CALL,
   };
 }
+
+/** The same for text that is there already, whose length is known, in a journey with so many Concepts on its map. */
+export const readingTokens = (
+  text: { concepts: number; calls: number; characters: number },
+  onMap: number,
+) => ({
+  // Four characters to a token is the usual rule of thumb.
+  input: text.characters / 4 + outlineTokens(text.calls, onMap),
+  output: DATES_PER_CONCEPT * text.concepts + text.calls * DATES_PER_CALL,
+});
 
 /** A cost in dollars, or that its model has no price set, when no call it counts has one. */
 export const priced = (cost: CostView) =>
