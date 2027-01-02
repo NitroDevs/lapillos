@@ -230,9 +230,32 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   const share = page.getByRole("dialog", { name: `Share “${concept}”` });
   await expect(share).toContainText("Off.");
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const preview = page.getByRole("dialog", {
+    name: `Make “${concept}” public?`,
+  });
+  await expect(preview).toContainText("1 topic");
+  await expect(preview).not.toContainText("Worth a look first");
+  await preview.getByRole("button", { name: "Not now" }).click();
+  await expect(share).toContainText("Off.");
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   expect(address).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
 
+  const refreshed = page.waitForResponse((r) =>
+    r.url().endsWith("/public/preview"),
+  );
+  await share.getByRole("button", { name: "What it shows" }).click();
+  await refreshed;
+  const review = page.getByRole("dialog", {
+    name: /What the public link shows/,
+  });
+  await expect(review).toContainText("They won’t see");
+  await expect(
+    review.getByRole("button", { name: "Make it public" }),
+  ).toHaveCount(0);
+  await review.getByRole("button", { name: "Done" }).click();
+  await expect(share.getByLabel("The public link")).toHaveValue(address);
   // Someone else, with no cookies of this app's.
   const stranger = await browser.newContext();
   const theirs = await stranger.newPage();
@@ -268,6 +291,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
 
   // On again, it is a new address.
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   await expect(share.getByLabel("The public link")).not.toHaveValue(address);
 });
 
@@ -286,6 +310,7 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
     0,
   );
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   await expect(share).toContainText("Not on it.");
   await share.getByRole("button", { name: "Put it on the list" }).click();
@@ -382,6 +407,7 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   await expect(ask).toContainText("off the Public list");
   await ask.getByRole("button", { name: "Turn off", exact: true }).click();
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   await expect(share).toContainText("Not on it.");
 
   // So does archiving, which says so in the menu.
@@ -499,6 +525,21 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByText("1 private asset", { exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lava layers" })
+    .click();
+  await expect(
+    dialog.getByRole("heading", { name: "Lava layers" }),
+  ).toBeFocused();
+  await expect(dialog).not.toContainText("Saved as an Asset.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   await page.keyboard.press("Escape");
   const visitor = await browser.newPage();
@@ -655,6 +696,7 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   const visitor = await browser.newPage();
   visitor.on("request", (r) => {

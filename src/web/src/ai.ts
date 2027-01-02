@@ -290,6 +290,53 @@ export interface JourneyLock {
   until: string;
 }
 
+export interface PublicPreview {
+  name: string;
+  goal: string | null;
+  topics: number;
+  events: number;
+  eras: number;
+  works: {
+    sourceId: string;
+    title: string;
+    byline: string | null;
+    named: boolean;
+    personal: boolean;
+    quotes: number;
+    keptBack: number;
+    topics: number;
+    characters: number;
+    unattributed: boolean;
+  }[];
+  files: JourneyAsset[];
+  pictures: AssetView[];
+  agents: { name: string; sections: number; dates: number }[];
+  hidden: {
+    sections: {
+      id: number;
+      concept: AssetUse;
+      fromDocuments: boolean;
+      quotes: number;
+      agent: string | null;
+    }[];
+    files: JourneyAsset[];
+    events: {
+      id: number;
+      concept: AssetUse;
+      name: string;
+      date: string;
+      uncited: boolean;
+    }[];
+    hopChecks: number;
+    startedFrom: AssetUse[];
+  };
+}
+
+export const fetchPublicPreview = async (id: string): Promise<PublicPreview> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(id)}/public/preview`)
+  ).json();
+
 /** A journey's public link: an address anyone can read it at, with no sign-in. */
 export interface PublicLink {
   /** The whole address, or, with no sign-in, the path to put after the app's own. */
