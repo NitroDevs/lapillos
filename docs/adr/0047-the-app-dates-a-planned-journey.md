@@ -38,9 +38,11 @@ plan ([ADR 0035](0035-a-journey-plan-is-kept-by-the-server.md)) can now find the
   Concept isn't dated twice.
 - **The journey counts as written without its dates.** The plan stays open, on the start page, while something is left to read.
   A Concept with no dates isn't left: many have none, and the server can't tell that from a miss.
+  Once done, the plan stays done: text added later doesn't open it again by itself.
 - **A call that fails is recorded and passed over, and two in a row stop,** as in writing. Trying again gives each Concept a
-  call of its own, as one that is refused takes its group with it. An account out of credit or a refused key stops at once,
-  with nothing held against the Concepts.
+  call of its own, as one that is refused takes its group with it, and goes on past one refused again. Only the provider not
+  answering, twice in a row, stops that. An account out of credit or a refused key stops at once, with nothing held against
+  the Concepts.
 - **Eras are looked for once, when every Concept was tried,** from the journey's Events, if it has at least 5 and no Eras.
 - **No new data version.** The plan is JSON in one column, where the record is one more optional part, and a cost's kind is
   text. A build of the same version from before this drops the record when it changes a plan, and can't read the costs of the

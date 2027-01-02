@@ -95,14 +95,14 @@ public partial class JourneyWriter
                     },
                 };
             },
-            (record, why) =>
+            (record, why, isProviders) =>
             {
-                // Those tried again go alone and past one that fails again, so they don't count as in a row.
+                // Those tried again go alone and past one that is refused again. Only the provider's own trouble stops them.
                 bool again = record.Failures.Any(f => f.Again && group.Exists(g => g.Id == f.Id));
                 return record with
                 {
                     Failures = [.. record.Failures.Where(f => !group.Exists(g => g.Id == f.Id)), .. group.Select(g => new DatingFailure(g.Id, why))],
-                    FailedInARow = again ? record.FailedInARow : record.FailedInARow + 1,
+                    FailedInARow = again && !isProviders ? 0 : record.FailedInARow + 1,
                 };
             });
     }
@@ -116,15 +116,15 @@ public partial class JourneyWriter
             JourneyDating.Divide(now, found, model, at);
             plan.State = plan.State with { Dating = record with { ErasAt = at, FailedInARow = 0 } };
         },
-        (record, why) => record with { ErasProblem = why });
+        (record, why, _) => record with { ErasProblem = why });
 
     /// <summary>One call to the model for dates, with what it cost recorded, and what became of it saved with the plan.</summary>
     /// <param name="keep">Puts what was found, by the model named, on the journey and in the plan as they are now.</param>
-    /// <param name="failed">What the record says once the call failed for a reason.</param>
+    /// <param name="failed">What the record says once the call failed for a reason, and whether the provider didn't answer at all.</param>
     /// <returns>Why finding dates should stop for now, or nothing.</returns>
     private async Task<string?> LookForDatesAsync<T>(
         Guid journeyId, Guid ownerId, Func<ILanguageModel, CancellationToken, Task<T>> look,
-        Func<T, string, LapillosDb, KnowledgeJourney, JourneyPlan, DatingRecord, Task> keep, Func<DatingRecord, string, DatingRecord> failed)
+        Func<T, string, LapillosDb, KnowledgeJourney, JourneyPlan, DatingRecord, Task> keep, Func<DatingRecord, string, bool, DatingRecord> failed)
     {
         ConcurrentQueue<ModelUsage> used = [];
         var writer = model.ForRequest(used.Enqueue);
@@ -149,11 +149,12 @@ public partial class JourneyWriter
                 return why;
             }
 
+            bool isProviders = e is LanguageModelException { Problem: ModelProblem.Unavailable } or OperationCanceledException;
             bool stops = false;
             await ChangePlanAsync(journeyId, ownerId, (_, plan) =>
             {
                 var before = plan.State.Dating ?? DatingRecord.Empty;
-                var after = failed(before, why);
+                var after = failed(before, why, isProviders);
                 stops = after.FailedInARow > before.FailedInARow && after.FailedInARow >= DatingFailuresInARow;
                 plan.State = plan.State with { Dating = after };
             });
