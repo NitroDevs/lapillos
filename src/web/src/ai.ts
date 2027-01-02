@@ -864,13 +864,13 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: RequestKind | "refresh" | "dates" | "bridge";
+  kind: RequestKind | "refresh" | "dates" | "bridge" | "writeBridge";
   question: string | null;
   /** The words the topic is made of, for 'highlight'. */
   highlight: string | null;
   /** What a Section or Highlight became, once the agent named it. */
   topicId: string | null;
-  /** The Bridge to build, for 'bridge'. */
+  /** The Bridge to build, for 'bridge', or to write, for 'writeBridge'. */
   bridge: {
     /** The Loose topic it ends on, or null between two Concepts. */
     looseTopicId: string | null;
@@ -878,13 +878,14 @@ export interface AskView {
     why: string | null;
     /** The Bridge that goes once the new one is saved. */
     replacing: string | null;
-    /** The one the agent built, once it has. */
+    /** The one the agent built, once it has, or the one to write. */
     bridgeId: string | null;
   } | null;
   journeyId: string;
   /**
    * The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. For
-   * 'bridge' where it starts, if the reader chose, and the Concept it ends on, if it does.
+   * 'bridge' where it starts, if the reader chose, and the Concept it ends on, if it does. For 'writeBridge' the topics
+   * that had no text, in order.
    */
   conceptIds: string[];
   state:
@@ -930,11 +931,26 @@ export const askBridge = async (
     })
   ).json();
 
+/** Leaves the text of a Bridge's topics that have none to the reader's own agent. */
+export const askToWriteBridge = async (
+  journeyId: string,
+  bridgeId: string,
+): Promise<AskView> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/bridges/${encodeURIComponent(bridgeId)}/askWrite`,
+      { method: "POST" },
+    )
+  ).json();
+
 /** Leaves a topic or a follow-up to the reader's own agent. */
 export const askAgent = async (
   journeyId: string,
   conceptId: string,
-  kind: Exclude<AskView["kind"], "dates" | "bridge"> = "explore",
+  kind: Exclude<
+    AskView["kind"],
+    "dates" | "bridge" | "writeBridge"
+  > = "explore",
   details?: Details,
 ): Promise<AskView> =>
   (

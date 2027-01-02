@@ -655,3 +655,122 @@ test("the reader's agent builds Bridges, tries another in place of one, and says
   expect(paid).toEqual([]);
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("the reader's agent writes a whole Bridge in order, can be stopped, and goes on with the rest", async ({
+  page,
+  request,
+}, info) => {
+  test.slow();
+  const { token, id: tokenId } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: { name: "Claude Code", access: "write", days: 1 },
+    })
+  ).json();
+  const tool = (name: string, args: Record<string, unknown>) =>
+    callTool(request, token, name, args);
+  const root = `Kelp ${Date.now().toString(36)}`;
+  const { id: journeyId, rootId } = await tool("start_journey", { name: root });
+  const write = (conceptId: string, text: string, askId?: string) =>
+    tool("add_section", {
+      journeyId,
+      conceptId,
+      askId,
+      section: { text, model: "test", passages: [] },
+      summary: text,
+    });
+  await write(rootId, "Kelp is a brown seaweed.");
+  const loose = (await (
+    await request.post(`/api/journeys/${journeyId}/loose-topics`, {
+      data: { name: "Jazz" },
+    })
+  ).json()) as { id: string };
+  await request.post(`/api/journeys/${journeyId}/askBridge`, {
+    data: { looseTopic: loose.id, from: rootId, reach: "middling" },
+  });
+  const building = await tool("take_ask", {});
+  const { conceptIds: stones } = (await tool("add_bridge", {
+    journeyId,
+    askId: building.askId,
+    hops: ["Percussion", "Rhythm", "Jazz"].map((name) => ({
+      name,
+      label: "leads to",
+      why: "",
+    })),
+  })) as { conceptIds: string[] };
+  await tool("finish_ask", { askId: building.askId, outcome: "done" });
+
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  // Nothing here may ask the in-app model.
+  const paid: string[] = [];
+  page.on("request", (req) => {
+    if (/\/(write|explore)$/.test(new URL(req.url()).pathname))
+      paid.push(req.url());
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/journeys/${journeyId}?concept=${rootId}`);
+  const stone = (name: string) => page.locator(".stone", { hasText: name });
+  const agentPanel = page.getByRole("region", { name: "Your agent" });
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  const press = bar.getByRole("button", { name: "Write the bridge" });
+  await agentPanel
+    .getByRole("button", { name: /^Show Bridge .*to Jazz$/ })
+    .click();
+
+  // Pressed, it waits, and nothing else can be done to the Bridge.
+  await press.click();
+  await expect(bar).toContainText("Waiting for your agent…");
+  await expect(press).toBeDisabled();
+  await expect(
+    bar.getByRole("button", { name: "Remove bridge" }),
+  ).toBeDisabled();
+  await expect(agentPanel).toContainText("Write the bridge to Jazz");
+  await picture(page, info, "waiting");
+
+  // Each topic shows its text as it is written.
+  let taken = await tool("take_ask", {});
+  expect(taken.kind).toBe("writeBridge");
+  expect(taken.conceptIds).toEqual(stones);
+  await expect(bar).toContainText("Claude Code is writing…");
+  await expect(stone("Percussion")).toContainText("Claude Code is writing…");
+  await expect(stone("Rhythm")).toContainText(
+    "Your agent writes it after the one before.",
+  );
+  await write(stones[0], "Drums keep time.", taken.askId);
+  await expect(bar).toContainText("1 of 3.");
+  await expect(stone("Percussion")).toContainText("Drums keep time.");
+  await expect(stone("Rhythm")).toContainText("Claude Code is writing…");
+  await picture(page, info, "writing");
+
+  // Stopped, what it wrote stays, and the rest is asked for again.
+  await bar.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(press).toBeEnabled();
+  await expect(stone("Percussion")).toContainText("Drums keep time.");
+  await press.click();
+  await expect(bar).toContainText("Waiting for your agent…");
+  taken = await tool("take_ask", {});
+  expect(taken.conceptIds).toEqual(stones.slice(1));
+  await tool("finish_ask", {
+    askId: taken.askId,
+    outcome: "failed",
+    note: "My search is down.",
+  });
+  await expect(bar).toContainText(
+    "Claude Code didn’t write it. My search is down.",
+  );
+  await press.click();
+  taken = await tool("take_ask", {});
+  await write(stones[1], "Beats in a pattern.", taken.askId);
+  await write(stones[2], "Music that swings.", taken.askId);
+  await tool("finish_ask", { askId: taken.askId, outcome: "done" });
+  await expect(stone("Jazz")).toContainText("Music that swings.");
+  await expect(press).toHaveCount(0);
+  await expect(agentPanel).toContainText(
+    "Write the bridge to Jazz Claude Code wrote it.",
+  );
+  await picture(page, info, "written");
+  expect(paid).toEqual([]);
+
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});

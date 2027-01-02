@@ -38,6 +38,9 @@ public class Ask
 
     /// <summary>The <see cref="Kind"/> that has a <see cref="Lapillos.Bridge"/> built (ADR 0048).</summary>
     public const string Bridge = "bridge";
+
+    /// <summary>The <see cref="Kind"/> that has each stone of a Bridge on the map that has no text yet written, in order (ADR 0048).</summary>
+    public const string WriteBridge = "writeBridge";
     public const int MaxKind = 20;
 
     /// <summary>The longest <see cref="Note"/>.</summary>
@@ -57,8 +60,9 @@ public class Ask
 
     /// <summary>
     /// The Concepts it is about: for <see cref="Dates"/> those to date, where none means the whole journey, for
-    /// <see cref="Bridge"/> where it starts, if that was chosen, and the Concept it ends on, if it does, and for any other the one that was pressed, with those a merge joined it to after it for <see cref="Tie"/> and
-    /// <see cref="Refresh"/>. Not kept as rows that point at Concepts, as whether each is still on the map is looked up when
+    /// <see cref="Bridge"/> where it starts, if that was chosen, and the Concept it ends on, if it does, for
+    /// <see cref="WriteBridge"/> the stones that had no text, in order, and for any other the one that was pressed, with those a
+    /// merge joined it to after it for <see cref="Tie"/> and <see cref="Refresh"/>. Not kept as rows that point at Concepts, as whether each is still on the map is looked up when
     /// the ask is taken.
     /// </summary>
     public List<int> ConceptIds { get; init; } = [];
@@ -87,7 +91,7 @@ public class Ask
     /// <summary>The Bridge that the new one replaces once it is saved. It may be gone once the ask is taken.</summary>
     public Guid? ReplacingId { get; init; }
 
-    /// <summary>The Bridge the agent built.</summary>
+    /// <summary>The Bridge the agent built, or the one to write.</summary>
     public Guid? BridgeId { get; set; }
     public AskState State { get; set; }
     public DateTime AskedAt { get; init; }
@@ -122,12 +126,15 @@ public class Ask
         && (LooseTopicId is { } loose ? other.LooseTopicId == loose : other.LooseTopicId is null && ConceptIds.ToHashSet().SetEquals(other.ConceptIds));
 
     /// <summary>Whether it has this Concept's first text written.</summary>
-    public bool Explores(int conceptId) => Kind == Explore ? ConceptIds.Contains(conceptId) : MakesTopic && TopicId == conceptId;
+    public bool Explores(int conceptId) =>
+        Kind is Explore or WriteBridge ? ConceptIds.Contains(conceptId) : MakesTopic && TopicId == conceptId;
 
     /// <summary>Whether asking for the other would be asking for this again.</summary>
     public bool IsSameAs(Ask other) => JourneyId == other.JourneyId
-        // A topic being written for a Section or Highlight is being explored.
-        && ((other.Kind == Explore && MakesTopic && Explores(other.ConceptIds[0]))
+        // A topic being written for a Section, a Highlight or a whole Bridge is being explored.
+        && ((other.Kind == Explore && (MakesTopic || Kind == WriteBridge) && Explores(other.ConceptIds[0]))
+            // The rest of a Bridge is written once, however many of its stones have their text since.
+            || (Kind == WriteBridge && other.Kind == WriteBridge && BridgeId == other.BridgeId)
             // The whole text is written afresh once, whatever a merge has joined the Concept to since.
             || (Kind == Refresh && other.Kind == Refresh && ConceptIds[0] == other.ConceptIds[0])
             // One at a time, as for the in-app model: a second would only be refused by what the first puts on the map.
@@ -169,14 +176,14 @@ public record AskView(
         ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt,
         ask.Kind == Ask.Question ? ask.Words : null, ask.Kind == Ask.Highlight ? ask.Words : null,
         ask.TopicId is { } topic ? View.Id(topic) : null,
-        ask.Kind == Ask.Bridge ? new(ask.LooseTopicId, ask.Reach ?? BridgeReach.Middling, ask.Words, ask.ReplacingId, ask.BridgeId) : null);
+        ask.Kind is Ask.Bridge or Ask.WriteBridge ? new(ask.LooseTopicId, ask.Reach ?? BridgeReach.Middling, ask.Words, ask.ReplacingId, ask.BridgeId) : null);
 }
 
 /// <summary>The Bridge an ask is for. Its Concepts are the ask's.</summary>
 /// <param name="LooseTopicId">Empty for a Bridge between two Concepts.</param>
 /// <param name="Why">The reader's steer, if they gave one.</param>
 /// <param name="Replacing">The Bridge the new one replaces.</param>
-/// <param name="BridgeId">The one the agent built, once it has.</param>
+/// <param name="BridgeId">The one the agent built, once it has, or the one to write.</param>
 public record BridgeAskView(Guid? LooseTopicId, BridgeReach Reach, string? Why, Guid? Replacing, Guid? BridgeId);
 
 /// <summary>What is asked for beside its kind and Concepts.</summary>
@@ -187,9 +194,10 @@ public record BridgeAskView(Guid? LooseTopicId, BridgeReach Reach, string? Why, 
 /// <param name="LooseTopicId">For a Bridge to a Loose topic.</param>
 /// <param name="Reach">For a Bridge.</param>
 /// <param name="ReplacingId">For a Bridge in place of one there is.</param>
+/// <param name="BridgeId">For a Bridge to write.</param>
 public record AskDetails(
     string? Words = null, IReadOnlyList<Guid>? Documents = null, int? SectionId = null, int? Start = null,
-    Guid? LooseTopicId = null, BridgeReach? Reach = null, Guid? ReplacingId = null);
+    Guid? LooseTopicId = null, BridgeReach? Reach = null, Guid? ReplacingId = null, Guid? BridgeId = null);
 
 /// <summary>A Person's open asks and those that ended in the last hour, oldest first.</summary>
 /// <param name="Listening">Whether an agent of theirs is listening for asks, or was a moment ago.</param>
@@ -212,6 +220,12 @@ public static class AskCodes
 
     /// <summary>409: none of the Concepts to date has text.</summary>
     public const string NothingToDate = "nothingToDate";
+
+    /// <summary>409: no stone of the Bridge is left to write.</summary>
+    public const string NothingToWrite = "nothingToWrite";
+
+    /// <summary>409: a stone before this one on the Bridge has no text yet.</summary>
+    public const string NotYet = "notYet";
 
     /// <summary>409: the ask is for dates, and text or a Concept was to be added for it.</summary>
     public const string AskForDates = "askForDates";
@@ -287,6 +301,7 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
                 LooseTopicId = details?.LooseTopicId,
                 Reach = details?.Reach,
                 ReplacingId = details?.ReplacingId,
+                BridgeId = details?.BridgeId,
                 AskedAt = now,
                 WaitingSince = now,
             };
@@ -312,6 +327,10 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
 
     public Task<Ask?> FindAsync(Guid personId, Guid id, CancellationToken ct = default) =>
         WithAsync(personId, (_, mine, _) => mine.Find(a => a.Id == id), ct);
+
+    /// <summary>Whether the Person has an open ask for this Bridge's stones to be written.</summary>
+    public Task<bool> IsToWriteAsync(Guid personId, Guid bridgeId, CancellationToken ct = default) =>
+        WithAsync(personId, (_, mine, _) => mine.Exists(a => a.IsOpen && a.Kind == Ask.WriteBridge && a.BridgeId == bridgeId), ct);
 
     /// <summary>The Person's asks that wait and came after a place in the queue, and what completes when one of theirs changes.</summary>
     public async Task<(IReadOnlyList<Ask> Waiting, Task Changed)> WaitingAfterAsync(Guid personId, long after, CancellationToken ct = default)
@@ -531,7 +550,7 @@ public record AskBridgeRequest(
 /// <summary>The app's own routes for asks, all 404 while <see cref="McpSettings.Asks"/> is off.</summary>
 public static class AskEndpoints
 {
-    /// <param name="Kind">Any but <see cref="Ask.Dates"/> and <see cref="Ask.Bridge"/>. Each of the others is only for the kinds that <see cref="Ask"/> says.</param>
+    /// <param name="Kind">Any but <see cref="Ask.Dates"/>, <see cref="Ask.Bridge"/> and <see cref="Ask.WriteBridge"/>. Each of the others is only for the kinds that <see cref="Ask"/> says.</param>
     /// <param name="Section">The position of the Section, for <see cref="Ask.OwnTopic"/> and <see cref="Ask.Highlight"/>.</param>
     /// <param name="Joined">The Concepts a merge joined it to, for <see cref="Ask.Tie"/>, and for <see cref="Ask.Refresh"/> after one.</param>
     public record AgentRequest(
@@ -626,6 +645,27 @@ public static class AskEndpoints
                 new(found.Why, LooseTopicId: order.LooseTopicId, Reach: order.Reach, ReplacingId: order.ReplacingId), ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
+        app.MapPost("/api/journeys/{id:guid}/bridges/{bridgeId:guid}/askWrite", async (
+            Guid id, Guid bridgeId, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+        {
+            var journey = await writer.FindAsync(id, me.Id);
+            if (journey?.Bridges.Find(b => b.Id == bridgeId) is not { } bridge)
+            {
+                return Results.NotFound();
+            }
+
+            if (bridge.IsWriting)
+            {
+                return BridgeEndpoints.Refused(BridgeRefusal.Writing);
+            }
+
+            var stones = ToWrite(journey, bridge).ToList();
+            return stones.Count == 0
+                ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToWrite, "Every topic of this bridge is explored on the map already.")
+                : stones.Exists(s => s.IsWriting) ? BridgeEndpoints.Refused(BridgeRefusal.Busy)
+                : await AskAsync(asks, me.Id, Ask.WriteBridge, id, [.. stones.Select(s => s.Id)], new(Reach: bridge.Reach, BridgeId: bridge.Id), ct);
+        }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
+
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
         mine.MapGet("", async (AgentAsks asks, CurrentPerson me, CancellationToken ct) => Results.Json(await asks.OfAsync(me.Id, ct), SignIn.Json));
         mine.MapDelete("{askId:guid}", async (Guid askId, AgentAsks asks, CurrentPerson me, CancellationToken ct) =>
@@ -686,6 +726,19 @@ public static class AskEndpoints
     /// <param name="asked">Every one on the map, when empty.</param>
     public static IEnumerable<Concept> ToDate(KnowledgeJourney journey, IReadOnlyCollection<int> asked) =>
         journey.Concepts.Where(c => c.ExploredAt is not null && (asked.Count == 0 || asked.Contains(c.Id)));
+
+    /// <summary>
+    /// A Bridge's stones with no text yet, in order. One whose name is another explored Concept's can't be written, as the
+    /// map can't hold both explored.
+    /// </summary>
+    public static IEnumerable<Concept> ToWrite(KnowledgeJourney journey, Bridge bridge) =>
+        journey.StonesOf(bridge).Where(s => s.ExploredAt is null && AlreadyThere(journey, s) is null);
+
+    /// <summary>What an ask to write a Bridge has left to write, in order, or nothing at all once that Bridge is off the map.</summary>
+    public static List<Concept>? ToWrite(KnowledgeJourney journey, Ask ask) =>
+        journey.Bridges.Find(b => b.Id == ask.BridgeId) is { } bridge
+            ? [.. ToWrite(journey, bridge).Where(s => ask.ConceptIds.Contains(s.Id))]
+            : null;
 
     /// <summary>The other Concept that has a topic's name, where the map can't hold both explored.</summary>
     public static Concept? AlreadyThere(KnowledgeJourney journey, Concept topic) =>

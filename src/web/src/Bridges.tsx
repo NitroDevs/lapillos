@@ -84,7 +84,7 @@ export type Bridging = {
 export function askedBridges(asks: AskView[]): Bridging[] {
   const seen: { ask: BridgeAsk; bridgeId?: string }[] = [];
   return asks.toReversed().flatMap((a): Bridging[] => {
-    if (!a.bridge) return [];
+    if (a.kind !== "bridge" || !a.bridge) return [];
     const { looseTopicId, reach, why, replacing } = a.bridge;
     const at = {
       ask: looseTopicId
@@ -1022,9 +1022,9 @@ export function BridgeBar({
   withAgent,
   onCancelAsk,
 }: {
-  /** Another goes to the reader's own agent. Writing its stones doesn't. */
+  /** Another, and writing its stones, goes to the reader's own agent. */
   withAgent: boolean;
-  /** Stops waiting for that agent, while it has another to find. */
+  /** Stops waiting for that agent, while it has another to find or its stones to write. */
   onCancelAsk: (() => void) | null;
   /** Some of its stones are still Unexplored, and the reader may write them. */
   canWrite: boolean;
@@ -1150,9 +1150,13 @@ export function BridgeBar({
                 {(canWrite || writing) && (
                   <button
                     className="write-bridge"
-                    disabled={working || !!capped}
+                    disabled={working || cantAsk}
                     onClick={onWrite}
-                    data-tip="Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
+                    data-tip={
+                      withAgent
+                        ? "Your agent writes each of its topics in turn, from the first to the last."
+                        : "Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
+                    }
                   >
                     {writing ? "Writing the bridge…" : "Write the bridge"}
                   </button>

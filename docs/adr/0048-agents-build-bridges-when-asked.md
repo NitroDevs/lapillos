@@ -28,6 +28,11 @@ still had to pay the in-app model for a Bridge. This replaces that line, and onl
   check each Hop itself, and its Hops show no assessment rather than one nobody made.
 - **Its stones are a Bridge's stones,** with the same origin and the reader who asked. They have no text yet, so there is
   nothing to mark as the agent's.
+- **Writing a Bridge is one Ask too,** of the kind `writeBridge` ([issue 293](https://github.com/NitroDevs/lapillos/issues/293)),
+  for every stone that has no text. It is one press, one line in the list and one **Cancel**. The agent writes with `add_section`, and the server holds it
+  to the Bridge's order, as each stone follows on from the one before.
+- **That Ask goes on past what it can't write.** A stone someone else explored is skipped, where for Explore it ends the
+  Ask. It fails only once the whole Bridge has gone. What was written stays, whoever stops.
 
 ## Considered
 
@@ -35,6 +40,8 @@ still had to pay the in-app model for a Bridge. This replaces that line, and onl
   shared journey it puts up to eight topics on everyone's map. It can be allowed later if it is missed.
 - **Adding the stones one at a time.** The reader would see it grow, and would keep half a Bridge when the agent
   stopped.
+- **An Ask for each stone to write.** A Bridge at far reach would take most of the ten a Person may have open, two agents
+  could write neighbours at the same moment, and stopping would take a **Cancel** for each.
 - **Taking the agent's word for what supports each Hop.** An assessment says that Lapillos found the quote in a Source.
   The agent's own can come later, with Passages the server can check.
 
@@ -42,5 +49,6 @@ still had to pay the in-app model for a Bridge. This replaces that line, and onl
 
 - The database is version 50: an Ask keeps its Loose topic, reach, the Bridge it replaces and the one it made. Journey files
   are as they were but for the number.
-- **Write the bridge** still uses the in-app model. Leaving it to the agent is the next part of step 3.
+- An open Ask to write a Bridge keeps the in-app model from writing that Bridge for the same Person. Another Person who
+  may edit can still have it written: whoever writes a stone first has it, and the other goes on with the next.
 - There is no cap or **one more try** with the agent: its cost is its own plan's.

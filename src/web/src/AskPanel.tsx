@@ -76,7 +76,8 @@ export function AskPanel({
             <ul>
               {asks.toReversed().map((ask) => {
                 const conceptId = askedAt(ask);
-                const isBridge = ask.kind === "bridge";
+                const isBridge =
+                  ask.kind === "bridge" || ask.kind === "writeBridge";
                 const madeId = isBridge
                   ? bridgeEnd(ask)
                   : (ask.topicId ?? conceptId);
