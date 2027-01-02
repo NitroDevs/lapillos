@@ -35,7 +35,9 @@ const quotesOf = (quotes: number, withoutWords: number) =>
     ? `${count(quotes, "quote")} without ${quotes === 1 ? "its" : "their"} words`
     : together(
         count(quotes - withoutWords, "quote"),
-        withoutWords ? `and ${withoutWords} more without their words` : "",
+        withoutWords
+          ? `and ${withoutWords} more without ${withoutWords === 1 ? "its" : "their"} words`
+          : "",
       );
 
 type Work = PublicPreview["works"][number];

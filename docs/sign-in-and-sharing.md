@@ -180,8 +180,9 @@ What the routes do, for the web app:
   or null when it is off. It is always null for anyone but the owner. Everyone who may read the journey is told in
   `public` whether it has one, as what they add then shows on it, but not its address.
 - `GET /api/public/{token}` answers `{ name, rootId, subject, sources, updatedAt, concepts, crossLinks }`. `concepts`
-  holds only explored Concepts that can be reached from the root, with the same fields as in a journey's view, but
-  `status` is always `reading`, `opened` and `writing` are false, `reader` and `readerId` are null. There is no owner, access, sharing, Visits, place to pick up again, costs or Versions.
+  holds the explored Concepts that can be reached from the root, and the unexplored stones of a Bridge that leads to
+  something explored, with the same fields as in a journey's view, but
+  `status` is `reading` or, for such a stone, `unexplored`, `opened` and `writing` are false, `reader` and `readerId` are null. There is no owner, access, sharing, Visits, place to pick up again, costs or Versions.
 - `GET /api/public/{token}/concepts/{conceptId}/sections` answers a Concept's current Sections as
   `GET /api/journeys/{id}/concepts/{conceptId}/sections` does, for an explored Concept, and an empty list for any other.
   Every Passage has `textKeptBack`, which is true only for one that came without its words, in a file of an earlier release.
