@@ -72,6 +72,8 @@ interface Props {
 
 /** What the masthead covers above the ribbon. */
 const ABOVE = 50;
+/** The room left under the ribbon, before the toolbar. */
+const BELOW = 16;
 /** How much further each press stretches time. */
 const STEP = 1.6;
 /** How wide a very short Event is, close up. */
@@ -245,8 +247,6 @@ export function Timeline({
   onShowEra,
 }: Props) {
   const { events, eras } = timeline;
-  /** What the toolbar covers below the ribbon. On a small screen it stands under it, and covers nothing. */
-  const below = wayBack === null ? 72 : 16;
   const scroller = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [stretch, setStretch] = useState(place.current.stretch);
@@ -293,7 +293,7 @@ export function Timeline({
     return last - first;
   }, [events, eras]);
   const fit = size.w
-    ? longestFitting(size.w, size.h - ABOVE - below) / years
+    ? longestFitting(size.w, size.h - ABOVE - BELOW) / years
     : 0;
   const most = mostPerYear(years, fit);
   const perYear =
@@ -306,11 +306,11 @@ export function Timeline({
             eras,
             perYear,
             size.w,
-            pitchFor(size.w, size.h - ABOVE - below),
+            pitchFor(size.w, size.h - ABOVE - BELOW),
             measure,
           )
         : null,
-    [events, eras, perYear, size, fontsReady, below],
+    [events, eras, perYear, size, fontsReady],
   );
   const chosen = events.find((e) => e.id === chosenId) ?? null;
   const mark = drawing?.marks.find((m) => m.event === chosen);
@@ -321,7 +321,7 @@ export function Timeline({
     return drawing.yearAt(
       nearestTo(drawing.ribbon, {
         x: box.clientWidth / 2,
-        y: box.scrollTop + (box.clientHeight - ABOVE - below) / 2,
+        y: box.scrollTop + (box.clientHeight - ABOVE - BELOW) / 2,
       }),
     );
   };
@@ -350,7 +350,7 @@ export function Timeline({
   const isInView = (m: Mark<DatedEvent>) => {
     const box = scroller.current!;
     const y = spotAt(drawing!.ribbon, m.middle).y + ABOVE - box.scrollTop;
-    return y > ABOVE + 30 && y < box.clientHeight - below - 30;
+    return y > ABOVE + 30 && y < box.clientHeight - BELOW - 30;
   };
   const stretchTo = (next: number, year?: number) => {
     const held = mark && isInView(mark) ? drawing!.yearAt(mark.middle) : null;
@@ -362,10 +362,10 @@ export function Timeline({
     const box = scroller.current;
     if (!box || !drawing || wanted.current === null) return;
     const spot = spotAt(drawing.ribbon, drawing.placeOf(wanted.current));
-    box.scrollTop = spot.y - (box.clientHeight - ABOVE - below) / 2;
+    box.scrollTop = spot.y - (box.clientHeight - ABOVE - BELOW) / 2;
     wanted.current = null;
     place.current.year = middleNow.current();
-  }, [drawing, place, below]);
+  }, [drawing, place]);
 
   // Choosing on one side brings it into view on the other.
   useEffect(() => {
@@ -389,7 +389,7 @@ export function Timeline({
       box.scrollTo({
         top:
           spotAt(drawing.ribbon, at.middle).y -
-          (box.clientHeight - ABOVE - below) / 2,
+          (box.clientHeight - ABOVE - BELOW) / 2,
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     // Only for a new choice: stretching time keeps its own place.
@@ -453,7 +453,7 @@ export function Timeline({
             aria-hidden="true"
             style={{
               width: drawing.ribbon.width,
-              height: drawing.ribbon.height + below,
+              height: drawing.ribbon.height + BELOW,
               marginTop: ABOVE,
             }}
           >
