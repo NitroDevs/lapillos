@@ -313,9 +313,10 @@ public static class AgentAskTools
         }
 
         if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { Kind: Ask.WriteBridge, State: AskState.Taken } whole
-            && whole.TokenId == me.TokenId && await writer.FindAsync(whole.JourneyId, me.Person.Id) is { } journey)
+            && whole.TokenId == me.TokenId)
         {
-            if (AskEndpoints.ToWrite(journey, whole) is not { } left)
+            // A journey deleted at this moment has no Bridge either.
+            if (await writer.FindAsync(whole.JourneyId, me.Person.Id) is not { } journey || AskEndpoints.ToWrite(journey, whole) is not { } left)
             {
                 return await BridgeGoneAsync(me, asks, whole, ct);
             }
