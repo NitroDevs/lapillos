@@ -11,6 +11,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
 {
     private const string Shared = "Newspapers were the first to print it.";
     private const string Private = "Trust in the news fell in 1998.";
+    private const string Checked = "Type could be moved, and used again.";
     private const string Pdf = "0198a0000000700080000000000000d1";
 
     private RunningApp app = null!;
@@ -27,19 +28,29 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var preview = await PreviewAsync(id);
 
         Assert.Equal(("Trust in the news", "Why it fell"), (Str(preview, "name"), Str(preview, "goal")));
-        Assert.Equal((3, 1, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
+        Assert.Equal((4, 1, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
         Assert.Equal(
         [
+            // The journey came without these words, so that nothing says whether two are the same.
+            new("zotero", "A lost paper", "Jones, 2021", true, true, 3, 3, 1, 0, false),
             // Both of its quotes are kept back, as today every quote from Zotero is.
-            new("zotero", "A survey of readers", "Smith et al., 2024", true, 2, 2, 1, 0, false),
+            new("zotero", "A survey of readers", "Smith et al., 2024", true, true, 2, 2, 1, 0, false),
             // Cited by two topics, in the same words.
-            new("wikipedia", "Newspaper", null, false, 1, 0, 2, Shared.Length, false),
-            new("pages", "On trust", "example.org", false, 1, 0, 1, 7, false),
-            new("zotero", "No one's paper", "2020", true, 1, 1, 1, 0, true),
+            new("wikipedia", "Newspaper", null, true, false, 1, 0, 2, Shared.Length, false),
+            // Quoted only where the map shows what a Hop rests on.
+            new("wikipedia", "Movable type", null, true, false, 1, 0, 1, Checked.Length, false),
+            new("pages", "On trust", "example.org", true, false, 1, 0, 1, 7, false),
+            new("zotero", "No one's paper", "2020", true, true, 1, 1, 1, 0, true),
         ], Works(preview));
-        Assert.Equal([("Claude Code", 1)], preview.GetProperty("agents").EnumerateArray().Select(a => (Str(a, "name"), Int(a, "sections"))));
-        var file = Assert.Single(preview.GetProperty("files").EnumerateArray());
-        Assert.Equal(("Front page", "Image"), (Str(file, "title"), Str(file, "kind")));
+        Assert.Equal([("Claude Code", 1, 0), ("Dating agent", 0, 1)],
+            preview.GetProperty("agents").EnumerateArray().Select(a => (Str(a, "name"), Int(a, "sections"), Int(a, "dates"))));
+        // The one that two topics show is there once.
+        Assert.Equal([("Presses", "Image"), ("A press at work", "Audio")],
+            preview.GetProperty("pictures").EnumerateArray().Select(p => (Str(p, "article"), Str(p, "kind"))));
+        var files = preview.GetProperty("files").EnumerateArray().ToList();
+        // A Diagram isn't named for the topic it was found in, as the link doesn't show that one.
+        Assert.Equal([("Front page", "Image"), ("Timeline", "Diagram")], files.Select(f => (Str(f, "title"), Str(f, "kind"))).Order());
+        var file = files.Find(f => Str(f, "title") == "Front page");
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync(Str(file, "url"))).StatusCode);
         // Asking turns nothing on.
         Assert.Equal(JsonValueKind.Null, (await GetAsync($"/api/journeys/{id}")).GetProperty("publicLink").ValueKind);
@@ -57,7 +68,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         Assert.Equal(["The survey"], hidden.GetProperty("files").EnumerateArray().Select(f => Str(f, "title")));
         Assert.Equal([("Marked personal", false), ("Only Zotero says so", false), ("Said nowhere now", true)],
             hidden.GetProperty("events").EnumerateArray().Select(e => (Str(e, "name"), e.GetProperty("uncited").GetBoolean())).Order());
-        Assert.Equal(1, Int(hidden, "hopChecks"));
+        // The one of a Hop to Printing is personal, and the one that closes a Bridge never shows.
+        Assert.Equal(2, Int(hidden, "hopChecks"));
         Assert.Equal(["Printing"], hidden.GetProperty("startedFrom").EnumerateArray().Select(c => Str(c, "name")));
     }
 
@@ -82,9 +94,9 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var after = await MatchesAsync(id);
         Assert.Empty(after.GetProperty("hidden").GetProperty("sections").EnumerateArray());
         Assert.Empty(after.GetProperty("hidden").GetProperty("files").EnumerateArray());
-        Assert.Equal(2, after.GetProperty("files").GetArrayLength());
-        // The answer shows now, and what it cites from the PDF still without its words.
-        Assert.Contains(new("documents", "The survey", null, true, 1, 1, 1, 0, false), Works(after));
+        Assert.Equal(3, after.GetProperty("files").GetArrayLength());
+        // The answer shows now, and what it cites from the PDF still without its words, or its title.
+        Assert.Contains(new("documents", "The survey", null, false, true, 1, 1, 1, 0, false), Works(after));
     }
 
     [Fact]
@@ -99,10 +111,10 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     private sealed record Work(
-        string? SourceId, string? Title, string? Byline, bool Personal, int Quotes, int KeptBack, int Topics, int Characters, bool Unattributed);
+        string? SourceId, string? Title, string? Byline, bool Named, bool Personal, int Quotes, int KeptBack, int Topics, int Characters, bool Unattributed);
 
     private static List<Work> Works(JsonElement preview) => [.. preview.GetProperty("works").EnumerateArray().Select(w => new Work(
-        Str(w, "sourceId"), Str(w, "title"), Str(w, "byline"), w.GetProperty("personal").GetBoolean(), Int(w, "quotes"), Int(w, "keptBack"),
+        Str(w, "sourceId"), Str(w, "title"), Str(w, "byline"), w.GetProperty("named").GetBoolean(), w.GetProperty("personal").GetBoolean(), Int(w, "quotes"), Int(w, "keptBack"),
         Int(w, "topics"), Int(w, "characters"), w.GetProperty("unattributed").GetBoolean()))];
 
     /// <summary>Turns the link on, and checks the preview against each of the public routes.</summary>
@@ -110,7 +122,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     {
         var preview = await PreviewAsync(id);
         string open = "/api/public/" + Str(await PutAsync($"/api/journeys/{id}/public"), "link")!.Split('/')[^1];
-        var concepts = (await GetAsync(open)).GetProperty("concepts").EnumerateArray().ToList();
+        var map = await GetAsync(open);
+        var concepts = map.GetProperty("concepts").EnumerateArray().ToList();
         var timeline = await GetAsync($"{open}/timeline");
         var files = (await GetAsync($"{open}/assets")).EnumerateArray().ToList();
         List<JsonElement> sections = [];
@@ -124,30 +137,59 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             (Int(preview, "events"), Int(preview, "eras")));
         Assert.Equal(files.Select(f => (Str(f, "id"), Str(f, "title"))),
             preview.GetProperty("files").EnumerateArray().Select(f => (Str(f, "id"), Str(f, "title"))));
-        Assert.Equal(sections.Count(s => s.GetProperty("agent").ValueKind != JsonValueKind.Null),
-            preview.GetProperty("agents").EnumerateArray().Sum(a => Int(a, "sections")));
+        var agents = preview.GetProperty("agents").EnumerateArray().ToList();
+        var dates = timeline.GetProperty("events").EnumerateArray().Concat(timeline.GetProperty("eras").EnumerateArray());
+        Assert.Equal((sections.Count(Agent), dates.Count(Agent)), (agents.Sum(a => Int(a, "sections")), agents.Sum(a => Int(a, "dates"))));
+        Assert.Equal(
+            sections.SelectMany(s => new[] { s.GetProperty("asset") }.Concat(Parts(s, "media"))).Where(a => a.ValueKind == JsonValueKind.Object)
+                .Select(a => a.GetRawText()).Distinct(),
+            preview.GetProperty("pictures").EnumerateArray().Select(p => p.GetRawText()));
         var passages = sections.SelectMany(s => s.GetProperty("passages").EnumerateArray()).ToList();
-        Assert.Equal(passages.Where(p => !p.GetProperty("textKeptBack").GetBoolean()).Select(p => Str(p, "text")).Distinct().Sum(t => t!.Length),
+        var checks = concepts.Select(c => c.GetProperty("hopEvidence")).Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+        // Every title the public page gives is named, and no other.
+        Assert.Equal(passages.Concat(checks).Select(p => Str(p, "title")).Where(t => t != SuppliedDocuments.KeptBackTitle).Distinct().Order(),
+            Works(preview).Where(w => w.Named).Select(w => w.Title).Order());
+        Assert.Equal(passages.Where(p => !p.GetProperty("textKeptBack").GetBoolean()).Select(p => Str(p, "text"))
+                .Concat(checks.Select(c => Str(c, "quote"))).Distinct().Sum(t => t!.Length),
             Works(preview).Sum(w => w.Characters));
         Assert.Equal(passages.Count(p => p.GetProperty("textKeptBack").GetBoolean()), Works(preview).Sum(w => w.KeptBack));
         // Nothing that is left out is there after all.
-        string all = string.Concat(sections.Select(s => s.GetRawText())) + timeline.GetRawText();
+        string all = map.GetRawText() + string.Concat(sections.Concat(files).Select(s => s.GetRawText())) + timeline.GetRawText();
         Assert.DoesNotContain(Private, all);
         Assert.All(preview.GetProperty("hidden").GetProperty("events").EnumerateArray(), e => Assert.DoesNotContain(Str(e, "name")!, all));
         return preview;
+
+        static bool Agent(JsonElement part) => part.TryGetProperty("agent", out var agent) && agent.ValueKind == JsonValueKind.Object;
+        static IEnumerable<JsonElement> Parts(JsonElement of, string name) =>
+            of.TryGetProperty(name, out var parts) && parts.ValueKind == JsonValueKind.Array ? parts.EnumerateArray() : [];
     }
 
     /// <summary>
     /// A journey with something of each kind that a public link shows and leaves out. Its topics: the start, a Bridge to
-    /// Printing with one Hop, Newspapers, and Radio, which nobody has explored.
+    /// Printing with one Hop, Newspapers, another way there by Movable type, and Radio, which nobody has explored.
     /// </summary>
     private async Task<string> ImportAsync()
     {
         var at = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-        const string Loose = "t0198a0000000700080000000000000a1", Bridge = "b0198a0000000700080000000000000b1";
+        const string Loose = "t0198a0000000700080000000000000a1", Bridge = "b0198a0000000700080000000000000b1", Way = "b0198a0000000700080000000000000b2";
+        static object File(string article, string name, string kind, int size, string? mediaType = null) => new
+        {
+            article,
+            url = $"https://upload.wikimedia.org/wikipedia/commons/1/1a/{name}",
+            width = size,
+            height = size,
+            author = "A. Printer",
+            licence = "CC BY-SA 4.0",
+            pageUrl = WikipediaClient.ArticleUrl($"File:{name}"),
+            source = "wikipedia",
+            kind,
+            mediaType,
+        };
+        object presses = File("Presses", "Presses.jpg", "Image", 640);
         object Passage(int number, string source, string title, string text, string? itemKey = null, string? byline = null, string visibility = "public") =>
-            new { number, source, title, heading = (string?)null, text, retrievedAt = at, itemKey, byline, visibility };
-        object Section(int position, string text, object[] passages, string visibility = "public", object? agent = null, object[]? sources = null) =>
+            new { number, source, title, heading = (string?)null, text, textKeptBack = text.Length == 0, retrievedAt = at, itemKey, byline, visibility };
+        object Section(int position, string text, object[] passages, string visibility = "public", object? agent = null, object[]? sources = null,
+            object? asset = null, object[]? media = null) =>
             new
             {
                 position,
@@ -157,7 +199,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                 wikipedia = "Off",
                 zotero = "Off",
                 topicId = (string?)null,
-                asset = (object?)null,
+                asset,
+                media,
                 highlights = Array.Empty<object>(),
                 passages,
                 visibility,
@@ -171,7 +214,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                 name,
                 why = "",
                 parentId,
-                origin = parentId is null ? "Start" : bridgeId is null ? "Suggested" : "Loose",
+                origin = parentId is null ? "Start" : bridgeId is null ? "Suggested" : looseTopicId is null ? "Bridge" : "Loose",
                 side = 1,
                 tone = 0,
                 status = sections.Length > 0 ? "Reading" : "Unexplored",
@@ -218,7 +261,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                         Passage(1, "zotero", "A survey of readers", Private, "SMITH024", "Smith et al., 2024"),
                         Passage(2, "zotero", "A survey of readers", "Readers said so.", "SMITH024", "Smith et al., 2024"),
                         Passage(3, "wikipedia", "Newspaper", Shared),
-                    ]),
+                    ], asset: presses, media: [File("A press at work", "Press.ogg", "Audio", 0, "audio/ogg")]),
                     Section(1, "Others agree.[1][2]",
                         [Passage(1, "zotero", "No one's paper", "It fell.", "NOBODY20", "2020"), Passage(2, "pages", "On trust", "It did.", "https://example.org/trust", "example.org")],
                         agent: new { name = "Claude Code", readerId = (Guid?)null, reader = (string?)null }),
@@ -229,23 +272,38 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                     Event("In print", Shared), Event("Only Zotero says so", Private), Event("Marked personal", visibility: "personal"),
                     Event("Said nowhere now", "Words of a text that was written again."),
                 ]),
-                Concept("c2", "Newspapers", "c1", [Section(0, "They print.[1]", [Passage(1, "wikipedia", "Newspaper", Shared)])]),
+                Concept("c2", "Newspapers", "c1", [Section(0, "They print.[1][2][3][4]",
+                    [Passage(1, "wikipedia", "Newspaper", Shared), .. Enumerable.Range(2, 3).Select(n => Passage(n, "zotero", "A lost paper", "", "JONES021", "Jones, 2021"))],
+                    asset: presses)]),
                 Concept("c3", "Radio", "c1", []),
                 Concept("c4", "Printing", "c1", [Section(0, "It spread.", [])], anchor: new { sourceId = "plex", itemKey = "item/12" },
                     bridgeId: Bridge, hopLabel: "began with", looseTopicId: Loose,
                     hopEvidence: new { sourceId = "zotero", title = "A survey of readers", quote = "Readers said so.", personal = true }),
+                Concept("c5", "Movable type", "c1", [Section(0, "It moved.", [])], bridgeId: Way, hopLabel: "needed",
+                    hopEvidence: new { sourceId = "wikipedia", title = "Movable type", quote = Checked, personal = false }),
             },
-            crossLinks = Array.Empty<object>(),
+            crossLinks = new[] { new { id = "x1", @from = "c5", to = "c2", label = "made possible", reads = "Movable type made possible Newspapers", createdAt = at } },
             visits = Array.Empty<object>(),
             looseTopics = new[] { new { id = Loose, name = "Printing", why = (string?)null, reader = (string?)null, createdAt = at } },
-            bridges = new[] { new { id = Bridge, fromId = "c1", reach = "Close", reader = (string?)null, createdAt = at } },
-            assets = new[]
+            bridges = new object[]
+            {
+                new { id = Bridge, fromId = "c1", reach = "Close", reader = (string?)null, createdAt = at },
+                new { id = Way, fromId = "c1", toId = "c2", reach = "Close", reader = (string?)null, createdAt = at,
+                    closingEvidence = new { sourceId = "wikipedia", title = "Newspaper", quote = Shared, personal = false } },
+            },
+            assets = new object[]
             {
                 Asset("a0198a0000000700080000000000000c1", "Image", "Front page", "image/png", Images.Png, "public", "c1", "c3"),
                 Asset("a" + Pdf, "Document", "The survey", "application/pdf", Pdfs.Plain(), "personal", "c1"),
                 Asset("a0198a0000000700080000000000000c3", "Image", "A radio", "image/gif", Images.Gif, "personal", "c3"),
+                new
+                {
+                    id = "a0198a0000000700080000000000000c4", kind = "Diagram", origin = "Extraction", title = "Timeline from Radio", mediaType = DiagramTitles.MediaType,
+                    width = 0, height = 0, addedAt = at, conceptIds = new[] { "c1" }, data = (string?)null, visibility = "public", text = "timeline\n  1998 : It fell",
+                    derivation = new { conceptId = "c3", conceptName = "Radio", sectionId = (int?)null, at = 0, version = 1, model = "scripted", provider = (string?)null, agent = (string?)null, writtenAt = at, personal = false },
+                },
             },
-            eras = new[] { new { name = "The fall", date = "1990/2010", writtenAt = at } },
+            eras = new[] { new { name = "The fall", date = "1990/2010", writtenAt = at, agent = new { name = "Dating agent", readerId = (Guid?)null, reader = (string?)null } } },
         });
         return Str(made, "id")!;
     }

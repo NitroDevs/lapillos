@@ -416,13 +416,16 @@ public static class PublicLinks
                 ? View.KeptBack(p)
                 : View.Of(p))],
             Agent = s.Agent is { } agent ? agent with { ReaderId = null, Reader = null } : null,
-            Asset = s.Asset is { } asset && !SourceCatalog.IsPersonal(asset.SourceId, asset.Key) ? view.Asset : null,
-            Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key))),
+            Asset = s.Asset is { } asset && ShowsMedia(asset) ? view.Asset : null,
+            Media = View.Of(s.Media.Where(ShowsMedia)),
             Topic = s.Topic?.ExploredAt is null ? null : view.Topic,
             Highlights = [.. s.Highlights.Where(h => h.Topic.ExploredAt is not null).OrderBy(h => h.Id)
                 .Select(h => new HighlightView(h.Words, h.Start, new(View.Id(h.Topic), h.Topic.Name)))],
         };
     }
+
+    /// <summary>A Section's picture, sound or film that a public link shows: one that isn't from the owner's own Sources.</summary>
+    internal static bool ShowsMedia(Asset media) => !SourceCatalog.IsPersonal(media.SourceId, media.Key);
 
     internal static IResult Unknown() => SignIn.Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
         "This public link isn't one Lapillos made, or its owner has turned it off.");

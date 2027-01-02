@@ -13,12 +13,17 @@ namespace Lapillos;
 /// <param name="Events">How many dated Events its Timeline shows.</param>
 /// <param name="Works">What its text quotes, the most quoted first.</param>
 /// <param name="Files">The Assets it shows, each named as it is there, with its address in the app.</param>
-/// <param name="Agents">The agents that wrote parts of its text, which may draw on things it doesn't show.</param>
+/// <param name="Pictures">The pictures, sound and film its text came with from its Sources, each once, with who made it and its licence.</param>
+/// <param name="Agents">The agents that wrote parts of its text or dated things, which may draw on things it doesn't show.</param>
 public sealed partial record PublicPreview(
     string Name, string? Goal, int Topics, int Events, int Eras, IReadOnlyList<PublicPreview.WorkPart> Works,
-    IReadOnlyList<JourneyAssetView> Files, IReadOnlyList<PublicPreview.AgentPart> Agents, PublicPreview.HiddenPart Hidden)
+    IReadOnlyList<JourneyAssetView> Files, IReadOnlyList<AssetView> Pictures, IReadOnlyList<PublicPreview.AgentPart> Agents, PublicPreview.HiddenPart Hidden)
 {
-    /// <summary>An article, a paper, a page or a file, by what the text quotes from it. The same words count once.</summary>
+    /// <summary>
+    /// An article, a paper, a page or a file, by what the text, and the checks of a Bridge's Hops, quote from it. The same
+    /// words count once.
+    /// </summary>
+    /// <param name="Named">The link says its title. It doesn't for a PDF kept with the journey whose words it leaves out.</param>
     /// <param name="Byline">Who wrote it and when, or which site or repository it is from, as its citations say.</param>
     /// <param name="Personal">It is from a Source of the owner's own, such as Zotero, or a PDF kept with the journey.</param>
     /// <param name="KeptBack">How many of its quotes show without their words.</param>
@@ -26,13 +31,14 @@ public sealed partial record PublicPreview(
     /// <param name="Characters">How long the words shown are together.</param>
     /// <param name="Unattributed">It is a paper from Zotero that doesn't say who wrote it, or when.</param>
     public sealed record WorkPart(
-        string SourceId, string Title, string? Byline, bool Personal, int Quotes, int KeptBack, int Topics, int Characters, bool Unattributed);
+        string SourceId, string Title, string? Byline, bool Named, bool Personal, int Quotes, int KeptBack, int Topics, int Characters, bool Unattributed);
 
     /// <param name="Name">What its token is called.</param>
-    public sealed record AgentPart(string Name, int Sections);
+    /// <param name="Dates">How many of the Events and Eras shown it gave.</param>
+    public sealed record AgentPart(string Name, int Sections, int Dates);
 
     /// <summary>What belongs to the Concepts shown and is left out, as it is personal.</summary>
-    /// <param name="HopChecks">How many checks of a Bridge's Hops.</param>
+    /// <param name="HopChecks">How many checks of a Bridge's Hops. The one of a Hop that closes a Bridge never shows.</param>
     /// <param name="StartedFrom">The Concepts that don't say which item of a personal Source they were started from.</param>
     public sealed record HiddenPart(
         IReadOnlyList<SectionPart> Sections, IReadOnlyList<JourneyAssetView> Files, IReadOnlyList<EventPart> Events, int HopChecks,
@@ -74,11 +80,19 @@ public sealed partial record PublicPreview(
             var timeline = Timelines.PublicOf(dated, map, ct);
             var events = timeline.Events.Select(e => e.Id).ToHashSet();
 
+            var pictures = shown.SelectMany(w => w.Section.Media.Prepend(w.Section.Asset).OfType<Asset>())
+                .Where(PublicLinks.ShowsMedia).DistinctBy(m => (m.SourceId, m.Key));
+            int closing = await db.Set<Bridge>().CountAsync(b => b.ClosingEvidence != null && db.Set<Concept>().Any(c => ids.Contains(c.Id) && c.BridgeId == b.Id), ct);
+
             return new PublicPreview(
-                map.Name, map.Goal, map.Concepts.Count, timeline.Events.Count, timeline.Eras.Count, WorksOf(shown),
+                map.Name, map.Goal, map.Concepts.Count, timeline.Events.Count, timeline.Eras.Count, WorksOf(shown, map),
                 [.. assets.Where(a => AssetEndpoints.ShownPublicly(a.Asset)).Select(a => FileOf(a) with { Title = AssetEndpoints.PublicTitle(a.Asset, a.Uses) })],
-                [.. shown.Where(w => w.Section.Agent is not null).GroupBy(w => w.Section.Agent!.Name)
-                    .Select(g => new AgentPart(g.Key, g.Count())).OrderByDescending(a => a.Sections).ThenBy(a => a.Name, StringComparer.Ordinal)],
+                [.. pictures.Select(View.Of)],
+                [.. shown.Select(w => (w.Section.Agent?.Name, Sections: 1, Dates: 0))
+                    .Concat(timeline.Events.Select(e => e.Agent).Concat(timeline.Eras.Select(e => e.Agent)).Select(a => (a?.Name, Sections: 0, Dates: 1)))
+                    .Where(a => a.Name is not null).GroupBy(a => a.Name!)
+                    .Select(g => new AgentPart(g.Key, g.Sum(a => a.Sections), g.Sum(a => a.Dates)))
+                    .OrderByDescending(a => a.Sections).ThenByDescending(a => a.Dates).ThenBy(a => a.Name, StringComparer.Ordinal)],
                 new(
                     [.. written.Where(w => !ShowsSection(w.Section)).Select(w => new SectionPart(
                         w.Section.Id, Of(w.Concept), w.Section.DrawsOnDocuments, w.Section.Passages.Count, w.Section.Agent?.Name))],
@@ -86,7 +100,7 @@ public sealed partial record PublicPreview(
                     [.. Timelines.Of(dated, Timelines.Reader.OfAll, ct).Events.Where(e => names.ContainsKey(e.ConceptId) && !events.Contains(e.Id))
                         .Select(e => new EventPart(e.Id, new(e.ConceptId, names[e.ConceptId]), e.Name, e.Date,
                             e is { Visibility: Visibility.Public, Citation: null }))],
-                    concepts.Count(c => c.HopEvidence is { } checkedHop && checkedHop.Visible(false) is null),
+                    concepts.Count(c => c.HopEvidence is { } checkedHop && checkedHop.Visible(false) is null) + closing,
                     [.. concepts.Where(c => c.Anchor is { } item && SourceCatalog.IsPersonal(item.SourceId, item.ItemKey)).Select(Of)]));
 
             static AssetUseView Of(Concept c) => new(View.Id(c), c.Name);
@@ -97,21 +111,36 @@ public sealed partial record PublicPreview(
 
     private static readonly Func<Section, bool> ShowsSection = PublicLinks.ShowsSection.Compile();
 
-    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown) =>
-        [.. shown.SelectMany(w => w.Section.Passages.Select(p => (w.Concept, Passage: p)))
-            // A Source that gives its items no key, as Wikipedia, knows them by title.
-            .GroupBy(q => (q.Passage.SourceId, Item: q.Passage.ItemKey ?? $"{q.Passage.Byline}\n{q.Passage.Title}"))
-            .Select(work =>
+    /// <summary>Words the link quotes, or a citation it shows without them.</summary>
+    /// <param name="Item">What tells its work from the Source's others: its key or, from one that gives none, as Wikipedia, its title.</param>
+    /// <param name="Words">Its words or, when the journey doesn't have them, something only this one has.</param>
+    private sealed record Quote(string SourceId, string Item, string Title, string? Byline, bool Named, bool Personal, string ConceptId, string Words, bool KeptBack);
+
+    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown, PublicJourneyView map)
+    {
+        var cited = shown.SelectMany(w => w.Section.Passages.Select(p => new Quote(
+            p.SourceId, p.ItemKey ?? $"{p.Byline}\n{p.Title}", p.Title, p.Byline, Named: !p.KeptBack() || View.KeptBack(p).Title == p.Title,
+            SourceCatalog.IsPersonal(p.SourceId, p.ItemKey), View.Id(w.Concept), p.Text.Length > 0 ? p.Text : $"\n{p.Id}", p.KeptBack() || p.Text.Length == 0))).ToList();
+        // What a Hop's check quotes keeps only the title of its work, which the text may cite as well.
+        var works = cited.ToLookup(q => (q.SourceId, q.Title));
+        var checks = map.Concepts.Where(c => c.HopEvidence is { SourceId: not null, Title: not null, Quote.Length: > 0 }).Select(c =>
+        {
+            var check = c.HopEvidence!;
+            return works[(check.SourceId!, check.Title!)].FirstOrDefault() is { } same
+                ? same with { Named = true, ConceptId = c.Id, Words = check.Quote!, KeptBack = false }
+                : new Quote(check.SourceId!, $"\n{check.Title}", check.Title!, null, Named: true, Personal: false, c.Id, check.Quote!, KeptBack: false);
+        });
+        return [.. cited.Concat(checks).GroupBy(q => (q.SourceId, q.Item)).Select(work =>
             {
-                var first = work.First().Passage;
-                var quotes = work.GroupBy(q => q.Passage.Text).Select(g => (Words: g.Key, KeptBack: g.All(q => q.Passage.KeptBack() || g.Key.Length == 0))).ToList();
+                var first = work.First();
+                var quotes = work.GroupBy(q => q.Words).Select(g => (Words: g.Key, KeptBack: g.All(q => q.KeptBack))).ToList();
                 return new WorkPart(
-                    first.SourceId, first.Title, first.Byline, SourceCatalog.IsPersonal(first.SourceId, first.ItemKey), quotes.Count,
-                    quotes.Count(q => q.KeptBack), work.Select(q => q.Concept.Id).Distinct().Count(),
-                    quotes.Where(q => !q.KeptBack).Sum(q => q.Words.Length),
+                    first.SourceId, first.Title, first.Byline, work.Any(q => q.Named), first.Personal, quotes.Count, quotes.Count(q => q.KeptBack),
+                    work.Select(q => q.ConceptId).Distinct().Count(), quotes.Where(q => !q.KeptBack).Sum(q => q.Words.Length),
                     first.SourceId == ZoteroSource.Id && !(first.Byline is { } byline && Who().IsMatch(byline) && When().IsMatch(byline)));
             })
             .OrderByDescending(w => w.Quotes).ThenByDescending(w => w.Characters).ThenBy(w => w.Title, StringComparer.Ordinal)];
+    }
 
     [GeneratedRegex(@"\p{L}")]
     private static partial Regex Who();

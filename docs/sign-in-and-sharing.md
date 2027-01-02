@@ -719,24 +719,30 @@ something else than they do.
 | --- | --- |
 | `name`, `goal` | The starting Concept's name, and the journey's goal, or null |
 | `topics`, `events`, `eras` | How many Concepts, Events and Eras the link shows |
-| `works` | What its text quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, keptBack, topics, characters, unattributed }` |
+| `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, named, personal, quotes, keptBack, topics, characters, unattributed }` |
 | `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them |
-| `agents` | The agents that wrote parts of its text: `{ name, sections }` |
+| `pictures` | The pictures, sound and film its text came with from Wikimedia, each once, as a Section's `asset` and `media` have them |
+| `agents` | The agents it names, as they wrote parts of its text or dated things: `{ name, sections, dates }` |
 | `hidden` | What belongs to the Concepts it shows and is left out: `{ sections, files, events, hopChecks, startedFrom }` |
 
-- **A work** is an article, a paper, a page or a PDF. `quotes` counts the same words once, however many Sections quote
-  them, `topics` says how many Concepts do, and `characters` how long the words shown are together. `personal` says that
-  it comes from a Source of the owner's own, and `keptBack` how many of its quotes show without their words.
+- **A work** is an article, a paper, a page or a PDF that the text quotes, or a check of a Bridge's Hop on the map.
+  `quotes` counts the same words once, however many Sections quote them, `topics` says how many Concepts do, and
+  `characters` how long the words shown are together. `personal` says that it comes from a Source of the owner's own, and
+  `keptBack` how many of its quotes show without their words.
+- **`named`** is false where the link doesn't say the title, which is there for the owner alone: a PDF kept with the
+  journey whose words are left out shows as "A PDF kept with this journey".
 - **`unattributed`** marks a paper from Zotero whose byline has no name or no year, so that the owner can put that right
   in Zotero.
 - **An agent** may have written from things the journey doesn't name, which no list can show. Who the agent wrote for
   isn't in the answer.
 - **`hidden.sections`** has `{ id, concept, fromDocuments, quotes, agent }` for each personal Section, and
   **`hidden.events`** `{ id, concept, name, date, uncited }` for each Event, where `uncited` is a public one whose quoted
-  words are no longer in the text. `hidden.hopChecks` counts the checks of a Bridge's Hops that stay out, and
-  `hidden.startedFrom` names the Concepts that were started from a personal item and don't say which.
+  words are no longer in the text. `hidden.hopChecks` counts the checks of a Bridge's Hops that stay out, as
+  that of the Hop that closes one always does, and `hidden.startedFrom` names the Concepts that were started from a
+  personal item and don't say which.
 - **What is never public** isn't in the list, as no public link shows it: the owner's name, who read what, Chats, costs,
-  Versions and topics nobody explored. A Bridge's stones are the exception, and count among `topics`.
+  Versions, the web pages readers added to a Concept, the tray of Loose topics, and topics nobody explored. A Bridge's
+  stones are the exception, and count among `topics`.
 
 ### The Public list
 
