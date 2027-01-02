@@ -1531,12 +1531,12 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   // Full height is kept for next time.
   const before = await height();
   await panel.getByRole("button", { name: "Full height" }).click();
-  await expect.poll(height).toBeGreaterThan(before + 80);
+  await expect.poll(height).toBeGreaterThan(before + 50);
   await page.waitForTimeout(900);
   await page.screenshot({ path: test.info().outputPath("full.png") });
   await page.reload();
   await expectReading(page, root);
-  await expect.poll(height).toBeGreaterThan(before + 80);
+  await expect.poll(height).toBeGreaterThan(before + 50);
   await panel.getByRole("button", { name: "Shorter panel" }).click();
   await expect.poll(height).toBe(before);
 });

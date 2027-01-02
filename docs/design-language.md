@@ -247,10 +247,11 @@ A row of small buttons under what they act on: `.section-tray`.
 - Always words. An icon alone can't say whose sight an eye means.
 - At most three. A fourth goes in a menu.
 
-The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. On a phone it
-keeps Back and Map, and `MapOptions.tsx` has the rest behind one button. The Timeline has one of its own, and both start
-with the Map | Timeline switch on a journey with dates. On a phone, Timeline is one of the options, and the Timeline's
-toolbar starts with the way back.
+The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. It
+runs along the bottom of the window at every size, 50px high, and the card stops above it. On a phone it keeps Back and
+Map, and `MapOptions.tsx` has the rest behind one button at its end. The Timeline has one of its own in the same place,
+and both start with the Map | Timeline switch on a journey with dates. On a phone, Timeline is one of the options, and
+the Timeline's toolbar starts with the way back.
 
 ### Tooltips
 
@@ -409,15 +410,16 @@ tooltips they both need, [first](#0-first).
 | Space above and below      | 70, 74               | 62, 70                                                              |
 | At 1280 × 720              | 576                  | 588                                                                 |
 | At 1440 × 1100             | 800                  | 924                                                                 |
-| Full height at 1440 × 1100 | none                 | 1072                                                                |
+| Full height at 1440 × 1100 | none                 | 1030                                                                |
 | Width                      | 460 to 700           | the same, so lines stay easy to read                                |
 
 `h = max(380, min(room, round(innerHeight * 0.84), 1000))`, in `cardSize` (`Canvas.tsx:126`).
 
-**Full height** leaves 14 above and below. If the card would then cover the masthead, which is when
-`(mapWidth() - w) / 2 < 320`, keep 62 above. The toolbar and the keys hide: Escape and close still lead to the map. The
-browser remembers the choice (`lapillos.tallCard`). The height changes in `--base`, and the camera keeps the card in the
-middle. There is no such button on a small screen, where the card is full height already.
+**Full height** leaves 14 above, and 6 between the card and the toolbar. If the card would then cover the
+masthead, which is when `(mapWidth() - w) / 2 < 320`, keep 62 above. The keys hide, as the card would be under them, until
+the reader zooms or moves the map away from it. The toolbar stays. At first both hid, and came back only below 75% zoom,
+so zooming in again seemed to lose them. The browser remembers the choice (`lapillos.tallCard`). The height changes in
+`--base`, and the camera keeps the card in the middle. There is no such button on a small screen, where the card is full height already.
 
 Most of the gain at 720 comes from the tabs and the menu: today 346 of 576px are left for text.
 
@@ -651,7 +653,7 @@ and "Overview" are different things.
 The measurements and the faults above are from the code or the screen. These choices aren't settled by them, and are
 easy to change:
 
-- 84% as the card's usual height, and hiding the toolbar at full height.
+- 84% as the card's usual height.
 - Two menus, Journey and Menu, in place of one.
 - A Section's tray without a fill until it is pointed at.
 - The Assets mark on stones, and tooltips on marks but not on stones.
