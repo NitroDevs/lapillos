@@ -56,26 +56,45 @@ public partial class JourneyWriter
             return Task.CompletedTask;
         });
 
-    private async Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Func<LapillosDb, KnowledgeJourney, JourneyPlan, Task> change)
+    /// <param name="forDates">
+    /// Gives a journey with no plan one only for its dates, if it then has something to read for them.
+    /// </param>
+    private async Task<bool> ChangePlanAsync(
+        Guid journeyId, Guid ownerId, Func<LapillosDb, KnowledgeJourney, JourneyPlan, Task> change, bool forDates = false)
     {
         await changing.WaitAsync();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            if (await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId) is not { } plan
+            var now = clock.GetUtcNow().UtcDateTime;
+            var kept = await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId);
+            if ((kept ?? (forDates ? new(journeyId, PlanState.OnlyForDates(now)) { FinishedAt = now } : null)) is not { } plan
                 || await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner) is not { } journey)
             {
                 return false;
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
-            bool wanted = plan.State.Dating is { On: true }, finished = plan.FinishedAt is not null;
+            var (before, wasDone) = (plan.State, plan.IsDone);
             await change(db, journey, plan);
-            journey.JoinWaiting(plan, clock.GetUtcNow().UtcDateTime);
-            // Read after the change, which may be the first to want dates. What was dated before stays so whatever text it gained.
-            bool isDated = (finished && wanted) || journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan));
-            plan.FinishedAt = journey.IsFinished(plan.State) && isDated ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
+            journey.JoinWaiting(plan, now);
+            // Read after the change, which may be the first to want dates.
+            var texts = await TextsForDatesAsync(db, journey, plan);
+            var alone = plan.State.Alone;
+            // What was done stays so, whatever became of its Concepts or their text since, until there is more to write, to join or
+            // to date.
+            bool isDone = (wasDone && alone.Stones == before.Stones && alone.LinkedAt == before.LinkedAt
+                    && !(alone.Dating is { On: true } && before.Dating is not { On: true }))
+                || (journey.IsFinished(alone) && journey.IsDated(alone, texts));
+            bool isPressed = plan.State.Dating is { Run: not null } && !journey.IsDated(plan.State, texts);
+            plan.State = isPressed ? plan.State with { Dating = plan.State.Dating! with { Run = plan.State.Dating.Run! with { PlanIsDone = isDone } } } : alone;
+            plan.FinishedAt = isDone && !isPressed ? plan.FinishedAt ?? now : null;
+            if (kept is null && isPressed)
+            {
+                db.Add(plan);
+            }
+
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;
@@ -182,9 +201,15 @@ public partial class JourneyWriter
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            return await db.Plans
-                .Where(p => p.JourneyId == journeyId && db.Journeys.Any(j => j.Id == journeyId && j.OwnerId == ownerId))
-                .ExecuteDeleteAsync() > 0;
+            if (await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId && db.Journeys.Any(j => j.Id == journeyId && j.OwnerId == ownerId))
+                is not { State.IsOnlyForDates: false } plan)
+            {
+                return false;
+            }
+
+            db.Remove(plan);
+            await db.SaveChangesAsync();
+            return true;
         }
         finally
         {

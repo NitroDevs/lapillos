@@ -20,11 +20,32 @@ public sealed record DatingFailure(int Id, string Message, bool Again = false);
 /// <param name="ErasAt">When Eras were last looked for.</param>
 /// <param name="ErasProblem">Why looking for Eras failed at the last try.</param>
 /// <param name="FailedInARow">How many calls have failed since the last that didn't.</param>
+/// <param name="Run">The press of Find dates that is underway, if one is. It reads the whole journey, whatever a plan wants.</param>
 public sealed record DatingRecord(
-    bool On, int[] Read, DatingFailure[] Failures, DateTime? ErasAt = null, string? ErasProblem = null, int FailedInARow = 0)
+    bool On, int[] Read, DatingFailure[] Failures, DateTime? ErasAt = null, string? ErasProblem = null, int FailedInARow = 0,
+    DatingRun? Run = null)
 {
     public static DatingRecord Empty { get; } = new(true, [], []);
+
+    /// <summary>What a journey has whose plan, if it had one, never wanted dates.</summary>
+    public static DatingRecord Unwanted { get; } = new(false, [], []);
+
+    /// <summary>With what failed to be tried again: each Concept in a call of its own, and the Eras.</summary>
+    public DatingRecord TryAgain() =>
+        this with { Failures = [.. Failures.Select(f => f with { Again = true })], ErasProblem = null, FailedInARow = 0 };
+
+    /// <summary>With Find dates pressed: what failed is tried again, and a run that is underway goes on.</summary>
+    /// <param name="planIsDone">Whether the plan had nothing left to do, or there was none.</param>
+    public DatingRecord Pressed(bool planIsDone) => TryAgain() with
+    {
+        Run = Run is null ? new(0, planIsDone) : Run with { Tried = Math.Max(0, Run.Tried - Failures.Count(f => !f.Again)) },
+    };
 }
+
+/// <summary>A press of Find dates, from when it was made until nothing is left for it, or its reader gives it up.</summary>
+/// <param name="Tried">How many Concepts it has read, or failed to.</param>
+/// <param name="PlanIsDone">Whether the journey's plan itself has nothing left to do, so that it has ended once the press has.</param>
+public sealed record DatingRun(int Tried, bool PlanIsDone);
 
 /// <summary>Which Sections each Concept's text has now, by their ids.</summary>
 public sealed class TextsNow
@@ -158,26 +179,47 @@ public static partial class JourneyDating
 
     /// <summary>Whether Eras are still to be looked for. Never where the journey has some, whoever gave them.</summary>
     public static bool NeedsEras(KnowledgeJourney journey, DatingRecord record) =>
-        record.ErasAt is null && journey.Eras.Count == 0 && EventsIn(journey) >= LeastForEras;
+        MayNeedEras(journey, record) && EventsIn(journey) >= LeastForEras;
+
+    /// <summary>As <see cref="NeedsEras"/>, once the journey has enough Events.</summary>
+    public static bool MayNeedEras(KnowledgeJourney journey, DatingRecord record) => record.ErasAt is null && journey.Eras.Count == 0;
 
     /// <summary>As many of these as one call takes, from the first on.</summary>
-    public static List<Reading> Group(IReadOnlyList<Reading> waiting)
-    {
-        List<Reading> group = [];
-        int length = 0;
-        foreach (var next in waiting.Take(MostConcepts))
-        {
-            length += next.Length;
-            if (group.Count > 0 && length > MostText)
-            {
-                break;
-            }
+    public static List<Reading> Group(IReadOnlyList<Reading> waiting) => [.. waiting.Take(Fit([.. waiting.Select(w => w.Length)]))];
 
-            group.Add(next);
+    /// <summary>How many Concepts one call takes, from the first on, by the length of what is read of each.</summary>
+    private static int Fit(IReadOnlyList<int> lengths)
+    {
+        int length = 0, fit = 0;
+        while (fit < Math.Min(lengths.Count, MostConcepts) && (fit == 0 || length + lengths[fit] <= MostText))
+        {
+            length += lengths[fit++];
         }
 
-        return group;
+        return fit;
     }
+
+    /// <summary>How many calls it takes to read Concepts of these lengths, one after the other.</summary>
+    public static int CallsFor(IReadOnlyList<int> lengths)
+    {
+        int calls = 0;
+        for (int at = 0; at < lengths.Count; at += Fit([.. lengths.Skip(at).Take(MostConcepts)]))
+        {
+            calls++;
+        }
+
+        return calls;
+    }
+
+    /// <summary>
+    /// How many characters these Concepts' text and the Passages it cites have, by the Concept's id. A little more than is
+    /// read, as a Passage that two Sections cite counts twice.
+    /// </summary>
+    public static Task<Dictionary<int, int>> LengthsAsync(LapillosDb db, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default) =>
+        db.Set<Section>().AsNoTracking().Where(s => conceptIds.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
+            .Select(s => new { ConceptId = EF.Property<int?>(s, "ConceptId")!.Value, Length = s.Text.Length + s.Passages.Sum(p => p.Text.Length) })
+            .GroupBy(s => s.ConceptId).Select(g => new { g.Key, Length = g.Sum(s => s.Length) })
+            .ToDictionaryAsync(g => g.Key, g => g.Length, ct);
 
     /// <summary>The text of these Concepts now, in the order given, with the Passages it cites.</summary>
     public static async Task<List<Reading>> ReadAsync(LapillosDb db, IReadOnlyList<Concept> concepts, CancellationToken ct = default)

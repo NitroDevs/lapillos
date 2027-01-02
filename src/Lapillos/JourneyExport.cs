@@ -13,6 +13,7 @@ public static class ExportPurposes
 {
     /// <summary>A file to commit with a repository's code (ADR 0017).</summary>
     public const string Repository = "commit";
+    public const string Markdown = "markdown";
 
     /// <summary>
     /// What a page of a release before version 48 asks for, and says that nothing personal is in. It is refused, as all of

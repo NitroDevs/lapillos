@@ -98,11 +98,6 @@ Checking that a citation's Passage supports its sentence is built ([Checking cit
 The browser loads a Concept's image from Wikimedia, which sees the reader's address. The server could fetch and serve
 it instead, as Plex's posters would be.
 
-### Markdown with citation keys
-
-A journey exported as Markdown, with `[@citekey]` citations from Zotero's citation keys, ready for notes or a paper
-that use the same `.bib` file.
-
 ## Exploring
 
 ### Generate a complete Knowledge Journey
@@ -123,8 +118,9 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 [ADR 0039](adr/0039-the-timeline-winds-and-stands-in-for-the-map.md). What may come later, none of which changes what is
 stored:
 
-- the in-app model for **Find dates**, which is built for the reader’s own agent, on a journey explored topic by topic. For
-  a planned journey it is built ([ADR 0047](adr/0047-the-app-dates-a-planned-journey.md)). Correcting and removing Events
+- the in-app model for **Find dates** on a journey explored topic by topic, which the server can do and the app doesn't offer
+  yet ([ADR 0049](adr/0049-find-dates-reads-a-whole-journey.md)). For a planned journey it is built
+  ([ADR 0047](adr/0047-the-app-dates-a-planned-journey.md)). Correcting and removing Events
   in the app is built. Adding one by hand isn't, and neither is changing Eras;
 - a chosen Concept's Cross-links across time. Lighting up an Era's Concepts on the map is built;
 - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
