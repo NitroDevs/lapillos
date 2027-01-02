@@ -884,15 +884,18 @@ function JourneyMap({
     setIsOpen(true);
     moveCamera("card");
   };
+  const visit = (target: string) => {
+    markOpened(target);
+    replay.stop();
+    setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
+    show(target);
+  };
   const open = (id: string) => {
     if (!canEdit && concepts[id]?.status === "Unexplored") return;
     const target = explore(id); // May be an existing Concept with the same name.
     // There is nothing to read until the agent has written it. The reader stays where they are meanwhile.
     if (isLeft && isUnexplored(concepts, target)) return setCursor(target);
-    markOpened(target);
-    replay.stop();
-    setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
-    show(target);
+    visit(target);
   };
   const back = () => {
     if (!isOpen) return open(activeId);
@@ -2308,6 +2311,21 @@ function JourneyMap({
             }}
             archived={archived}
             hasGoal={!!goal}
+            onTopic={(id) => {
+              setShowingShare(false);
+              visit(id);
+            }}
+            onFile={(selectedId) => {
+              setShowingShare(false);
+              visit(journey.rootId);
+              setPanel({
+                conceptId: journey.rootId,
+                tab: "assets",
+                whole: true,
+                selectedId,
+                opened: opening(),
+              });
+            }}
             onClose={() => setShowingShare(false)}
           />
         )}

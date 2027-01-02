@@ -7448,3 +7448,33 @@ i.key-line.tree-cross {
     border-left: 0;
   }
 }
+
+.preview {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.preview h3 {
+  margin: 1em 0 0.4em;
+}
+.preview p,
+.preview details {
+  margin: 0 0 0.75em;
+}
+.preview summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.preview ul {
+  max-height: 32dvh;
+  overflow: auto;
+  padding: 0 1.4em;
+  margin: 0.5em 0;
+}
+.preview li {
+  padding: 0.3em 0;
+}
+.preview small {
+  display: block;
+  color: var(--ink-soft);
+}

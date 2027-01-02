@@ -209,8 +209,7 @@ The web app's side of slice 6, built:
   `textKeptBack` shows its title and reference and says its text is kept back. A 404 says the link isn't one Lapillos
   made, or its owner turned it off, and a 429 says to wait, in the server's words.
 - On a journey the owner owns, in the Share panel: a public link switch, the link to copy while it is on, and Turn off,
-  which asks first and says the old address stops working for good. While `personalText` is true, the switch says the
-  page leaves out personal Sources' text, but the model's own words may still paraphrase it.
+  which asks first and says the old address stops working for good.
 - `ownerOnly` and `publicLimit` shown in the server's words.
 
 The Public list, data version 40, as in [ADR 0034](adr/0034-listed-journeys-have-an-address-of-their-own.md):
@@ -709,6 +708,10 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 - **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
 
 ### The Public preview
+
+In Share, **Turn on the public link** opens the preview. Only **Make it public** turns the link on.
+Once it is on, **What it shows** beside **Copy link** opens a fresh preview. Expand a count to see its list.
+The preview flags Zotero papers missing an author or year and works quoted at least ten times.
 
 `GET /api/journeys/{id}/public/preview` tells the owner what the journey's public link shows, before they turn it on and
 at any time after. It asks nothing of a model and changes nothing. It is 403 `ownerOnly` for anyone else who can read the
