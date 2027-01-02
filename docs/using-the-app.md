@@ -495,6 +495,9 @@ For images, the browser saves a still WebP
 (or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
 longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name.
 
+**Rename…** gives an Asset another title. For a PDF, both that and the title asked for as it is added suggest a light
+citation, as its quotes show it.
+
 To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete…** lists the
 affected Concepts before permanent deletion.
 On a public link, the **Assets** tab shows the Assets that what the link shows uses, whose files can be opened and
@@ -513,7 +516,7 @@ downloaded, and isn't there when there are none.
   it. A link grants no access of its own.
 - **What stays.** Unlinking it, deleting a Concept or its branch, or writing a Concept afresh or bringing back an
   earlier version, leaves the Asset with the journey. Deleting the journey deletes its Assets and their files.
-- **Renaming one** is for the journey's owner, or whoever supplied it. Every quote from a PDF names it by its title, so
+- **Renaming one** is for the journey's owner, or whoever supplied it, and only they see **Rename…**. Every quote from a PDF names it by its title, so
   one renamed is called so there too, in the text now and in earlier Versions. A paper kept as a PDF reads well as a light
   citation: "Smith et al., 2024, Trust in the news". The PDF's own words aren't changed, and nothing is written again.
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
@@ -560,7 +563,8 @@ An Asset, as each answers it:
 }
 ```
 
-One whose file is missing from the server also has `"fileMissing": true`, in the list and on its own.
+One whose file is missing from the server also has `"fileMissing": true`, in the list and on its own. In the list, one the
+reader may rename also has `"mayRename": true`.
 
 ### Document Assets
 

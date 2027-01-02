@@ -650,7 +650,9 @@ function Start({
                             className="button inline start-from-open"
                             onClick={() => setBrowsing(source)}
                           >
-                            Start from something in {wordsFor(source.id).name}
+                            Start from something in{" "}
+                            {wordsFor(source.id).yours ??
+                              wordsFor(source.id).name}
                           </button>
                         )}
                       {source.id === "plex" && isAdmin && <PlexStatus />}

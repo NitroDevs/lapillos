@@ -6470,6 +6470,9 @@ i.key-line.tree-cross {
 .asset-upload :is(h2, p) {
   margin: 0;
 }
+.asset-rename {
+  margin-bottom: 14px;
+}
 .asset-file {
   display: flex;
   flex-wrap: wrap;

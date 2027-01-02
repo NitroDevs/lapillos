@@ -57,7 +57,7 @@ test("a journey starts from an album in the Plex library, and cites it as a Reco
   await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources).toContainText(
-    "Simon & Garfunkel, 1968, your Plex library",
+    "Simon & Garfunkel, 1968, a Plex library",
   );
   await expect(sources).toContainText("Quoted from a Plex library.");
 

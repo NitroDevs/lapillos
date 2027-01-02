@@ -51,11 +51,16 @@ public static class AssetEndpoints
         var journeys = app.MapGroup("/api/journeys");
 
         // Every Asset of the journey, oldest first, or only those that support one Concept (concept=c12).
-        journeys.MapGet("{id:guid}/assets", async (Guid id, LapillosDb db, AssetStore store, CancellationToken ct, string? concept = null) =>
+        journeys.MapGet("{id:guid}/assets", async (
+            Guid id, LapillosDb db, AssetStore store, CurrentPerson me, HttpContext http, CancellationToken ct, string? concept = null) =>
         {
             int? conceptId = concept is null ? null : JourneyEndpoints.IdOf(concept);
             var found = await ListAsync(db, id, conceptId, ct);
-            return Results.Json(found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(id, a.Id), store)), JourneyEndpoints.Json);
+            var access = JourneyAccessRules.Found(http);
+            return Results.Json(found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(id, a.Id), store) with
+            {
+                MayRename = access == JourneyAccess.Owner || (access == JourneyAccess.Edit && a.PersonId == me.Id),
+            }), JourneyEndpoints.Json);
         }).RequireJourney(JourneyAccess.Read);
 
         // One Asset, with the Concepts it supports: what to tell the reader before it is deleted.

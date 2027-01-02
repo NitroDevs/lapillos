@@ -42,6 +42,11 @@ export function StartFromItem({
 }: StartFromItemProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const words = wordsFor(sourceId);
+  // Only somebody who may write from it gets here.
+  const name = words.yours ?? words.name;
+  const title = words.yours
+    ? words.yours[0].toUpperCase() + words.yours.slice(1)
+    : words.subject;
   /** The items opened, from the top: each level's items are under the last. */
   const [trail, setTrail] = useState<SourceItem[]>([]);
   const [items, setItems] = useState<SourceItem[] | null>(null);
@@ -112,7 +117,7 @@ export function StartFromItem({
       }}
     >
       <header className="dialog-heading">
-        <h2 id="start-from-title">Start from {words.name}</h2>
+        <h2 id="start-from-title">Start from {name}</h2>
         <CloseButton onClose={onClose} />
       </header>
       {searchable ? (
@@ -154,7 +159,7 @@ export function StartFromItem({
               aria-current={trail.length === 0 ? "location" : undefined}
               onClick={() => setTrail([])}
             >
-              {words.subject}
+              {title}
             </button>
             {trail.map((item, i) => (
               <span key={item.key}>
@@ -184,7 +189,7 @@ export function StartFromItem({
         </p>
       )}
       {items && items.length > 0 && (
-        <ul aria-label={at ? `In ${at.name}` : words.subject}>
+        <ul aria-label={at ? `In ${at.name}` : title}>
           {items.map((item) => {
             const link = safeLink(item.link);
             return (

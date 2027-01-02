@@ -75,7 +75,7 @@ export function numberOffsets(sections: SectionView[]): number[] {
   });
 }
 
-/** An article, or a reference in the reader's Zotero library, with the pieces of it that a Concept cites. */
+/** An article, or a reference in a Zotero library, with the pieces of it that a Concept cites. */
 export interface CitedArticle {
   /** Tells apart two references with the same title. */
   key: string;
@@ -222,9 +222,14 @@ export function closestPart(
 const MODEL_ONLY =
   "Source: Model. Written by AI and not checked against references.";
 
-/** How the card names a Source: in a list, at the start of a sentence, in "draw on …", and what it gives. */
+/**
+ * How the app names a Source: in a list, at the start of a sentence, in "draw on …", and what it gives. Anyone may read
+ * these, on a public link too, so none of them says "your".
+ */
 interface SourceWords {
   name: string;
+  /** What to call it to somebody who may write from it, where that differs. */
+  yours?: string;
   subject: string;
   drawOn: string;
   one: string;
@@ -239,9 +244,10 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     many: "articles",
   },
   zotero: {
-    name: "your Zotero library",
-    subject: "Your Zotero library",
-    drawOn: "your library",
+    name: "a Zotero library",
+    yours: "your Zotero library",
+    subject: "The Zotero library",
+    drawOn: "the Zotero library",
     one: "reference",
     many: "references",
   },
@@ -274,16 +280,17 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     many: "documents",
   },
   pages: {
-    name: "pages you gave",
-    subject: "The pages you gave",
-    drawOn: "pages you gave",
+    name: "pages readers gave",
+    subject: "The pages readers gave",
+    drawOn: "pages readers gave",
     one: "page",
     many: "pages",
   },
   plex: {
-    name: "your Plex library",
-    subject: "Your Plex library",
-    drawOn: "your Plex library",
+    name: "a Plex library",
+    yours: "your Plex library",
+    subject: "The Plex library",
+    drawOn: "the Plex library",
     one: "title",
     many: "titles",
   },
@@ -433,8 +440,8 @@ export function sourceLabel(sections: SectionView[]): string {
       empty.length === 1
         ? `${wordsFor(empty[0]).subject} had nothing suitable.`
         : empty.length === 2
-          ? `Neither ${wordsFor(empty[0]).name} nor ${wordsFor(empty[1]).name} had anything suitable.`
-          : `None of ${listed(empty.map((id) => wordsFor(id).name))} had anything suitable.`;
+          ? `Neither ${wordsFor(empty[0]).drawOn} nor ${wordsFor(empty[1]).drawOn} had anything suitable.`
+          : `None of ${listed(empty.map((id) => wordsFor(id).drawOn))} had anything suitable.`;
     return `Source: Model. ${nothing} Written by AI and not checked against references.`;
   }
   return MODEL_ONLY;
