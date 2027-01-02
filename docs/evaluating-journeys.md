@@ -428,7 +428,8 @@ comparison of names. Must include was more reliable when the reader knew what be
 
 For [#257](https://github.com/NitroDevs/lapillos/issues/257), on 2 January 2027. Colonies and the Presidency were planned, written
 and dated again with `gpt-6.2-sol`, 8 Concepts a call and low thinking, as [ADR 0047](adr/0047-the-app-dates-a-planned-journey.md)
-has it. Claude Code ran it and reported in [#282](https://github.com/NitroDevs/lapillos/pull/282). No call failed.
+has it. Claude Code ran it and reported in [#282](https://github.com/NitroDevs/lapillos/pull/282). No call failed. "Guessed
+before" is the design's formula for these numbers of Concepts. #282 gives $0.50 for the Presidency, rounded up in the trial's plan.
 
 | Dates only | Section length | Concepts | Calls | Tokens in | Tokens out | Cost | Guessed before |
 | --- | --- | --- | --- | --- | --- | --- | --- |

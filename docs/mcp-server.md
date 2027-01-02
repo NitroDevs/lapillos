@@ -220,9 +220,10 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
   or another: one President's page may give the day the next began.
 
-  A double year for one act isn't a stretch. In England and its colonies before 1752 it is one year in two calendars, and
-  the later is given: 14 March 1643/44 is `1644-03-14`. Anywhere else, as in 594/3 BCE, it may be either, and the earlier
-  is given as about: `-0593~`.
+  A double year for one act isn't a stretch. Before 1752, a day or month from January to March with one is a single year in
+  two calendars, as the new year came in March in one of them. The later is given: 14 March 1643/44 is `1644-03-14`. An
+  English or colonial year alone is taken the same way. Any other may be either year, and the earlier is given as about:
+  an act in the winter of 1607/08 is `1607~`, and one in 594/3 BCE is `-0593~`.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, for the owner also those
   the app's own model gave it or a file brought, and
