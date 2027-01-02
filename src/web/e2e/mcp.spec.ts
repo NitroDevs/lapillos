@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { callTool } from "./callTool";
 import { webUrl } from "./ports";
 
 // Lapillos as an MCP server: agent tokens are made in You, shown once, and work against /mcp.
@@ -76,35 +72,6 @@ test("an agent token is made in You, shown once with the command to connect, wor
   });
   expect(refused.status()).toBe(401);
 });
-
-/** Calls one of the MCP server's tools with an agent token, answering the text of its result as JSON. */
-async function callTool(
-  request: APIRequestContext,
-  token: string,
-  name: string,
-  args: Record<string, unknown>,
-) {
-  const response = await request.post("/mcp", {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json, text/event-stream",
-    },
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    },
-  });
-  expect(response.status()).toBe(200);
-  const body = await response.text();
-  // A streamed answer comes as one event.
-  const json = /^data: (.*)$/m.exec(body)?.[1] ?? body;
-  const said = JSON.parse(json) as {
-    result: { content: { text: string }[] };
-  };
-  return JSON.parse(said.result.content[0].text);
-}
 
 test("what an agent writes is marked as its own, and nothing in it is marked personal", async ({
   page,
