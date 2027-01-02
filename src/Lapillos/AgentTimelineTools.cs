@@ -30,7 +30,7 @@ public static class AgentTimelineTools
     [McpServerTool(Name = "set_timeline", Destructive = true, Idempotent = true)]
     [Description(
         "Dates Concepts of a journey, and divides its time into Eras. For each Concept given, its events replace every Event " +
-        "agents gave it for this Person, so give them all. One a Person corrected by hand stays as it is. eras replaces all the journey's Eras. What " +
+        "agents gave it for this Person, and in their own journey those of the app's own model, so give them all. One a Person corrected by hand stays as it is. eras replaces all the journey's Eras. What " +
         "is left out stays as it was, so date a large journey a few Concepts at a time. All of a call is saved, or none, with " +
         "every problem and where it is. Read the Concept first with read_concept, and give the few Events a reader would want on a " +
         "timeline, each once, at the Concept that tells most about it, with a quote where a Passage there dates it.")]

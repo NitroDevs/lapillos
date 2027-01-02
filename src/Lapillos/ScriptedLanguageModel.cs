@@ -130,6 +130,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     {
         string json = instructions.StartsWith(JourneyPlans.Rules, StringComparison.Ordinal) ? JourneyPlans.Scripted(input)
             : instructions == JourneyRelationships.Rules ? JourneyRelationships.Scripted(input)
+            : instructions == JourneyDating.Rules ? JourneyDating.Scripted(input)
+            : instructions == JourneyDating.EraRules ? JourneyDating.ScriptedEras(input)
             : instructions == ArticleChoice.Rules ? """{ "article": 1 }"""
             : instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)
             : instructions == HopRepair.Rules ? HopRepair.Scripted(input)

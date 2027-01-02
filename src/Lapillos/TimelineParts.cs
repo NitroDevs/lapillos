@@ -40,7 +40,7 @@ public record AgentEraPart(
 
 public static partial class JourneyImport
 {
-    /// <summary>An Event from a file or an agent, checked, with any problem's path within it.</summary>
+    /// <summary>An Event from a file, an agent or the app's own model, checked, with any problem's path within it.</summary>
     /// <exception cref="ImportException">Something in it can't be taken.</exception>
     internal static DatedEvent EventFrom(
         string? name, string? date, string? quote, AgentWriter? agent, string? model, DateTime writtenAt)
@@ -55,7 +55,7 @@ public static partial class JourneyImport
         };
     }
 
-    /// <summary>An Era from a file or an agent, checked, with any problem's path within it.</summary>
+    /// <summary>An Era from a file, an agent or the app's own model, checked, with any problem's path within it.</summary>
     /// <exception cref="ImportException">Something in it can't be taken.</exception>
     internal static Era EraFrom(string? name, string? date, Concept? concept, AgentWriter? agent, string? model, DateTime writtenAt) =>
         new(TimelineName(name, "An Era"), TimelineDate(date).Text, writtenAt) { Concept = concept, Agent = agent, Model = model };

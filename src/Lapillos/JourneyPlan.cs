@@ -23,10 +23,12 @@ public sealed record PlanProposal(string Name, string Parent, string Why, string
 /// <param name="Links">Cross-links that wait for a Concept to be written.</param>
 /// <param name="Proposals">Concepts the reader may still add.</param>
 /// <param name="LinkedAt">When the whole map's relationships were last looked for. Empty until every Concept was tried.</param>
+/// <param name="Dating">What was read for the Timeline's dates. Empty when the reader never wanted any, as in a plan kept before.</param>
 public sealed record PlanState(
     string Approach, string Grouping, string Reference, string[] Inventory, PlanStone[] Stones,
     int MaxConcepts, int MaxDepth, int MaxWidth, int MaxCrossLinks, bool Detailed, decimal? StopAt,
-    PlanFailure[] Failures, PlanLink[] Links, PlanProposal[] Proposals, DateTime? LinkedAt = null);
+    PlanFailure[] Failures, PlanLink[] Links, PlanProposal[] Proposals, DateTime? LinkedAt = null,
+    DatingRecord? Dating = null);
 
 /// <summary>
 /// The plan a journey is being written from, kept until its owner is done with it, so that writing can go on from any
@@ -37,7 +39,7 @@ public sealed class JourneyPlan(Guid journeyId, PlanState state)
     public Guid JourneyId { get; private set; } = journeyId;
     /// <summary>Replaced whole on each change.</summary>
     public PlanState State { get; set; } = state;
-    /// <summary>When everything agreed was written and checked. Empty while something remains.</summary>
+    /// <summary>When everything agreed was written and checked, and dated if that was wanted. Empty while something remains.</summary>
     public DateTime? FinishedAt { get; set; }
 }
 
@@ -49,14 +51,34 @@ public sealed record PlanStoneView(string? Id, string Name, StoneState State, st
 /// <summary>A step of a Sequence that nothing on the map shows, or that is joined the wrong way round.</summary>
 public sealed record PlanGap(string From, string To);
 
+/// <summary>A Concept that couldn't be read for dates, and why.</summary>
+public sealed record PlanUndated(string Id, string Name, string Problem);
+
+/// <summary>How far finding dates for the Timeline has come.</summary>
+/// <param name="On">Whether they are wanted. Turned off, what is left to read doesn't keep the plan open.</param>
+/// <param name="Tried">How many of the plan's Concepts have been looked through for dates, or had some already.</param>
+/// <param name="Total">How many of them are on the map.</param>
+/// <param name="Failed">Those that couldn't be read at the last try, until they are tried again.</param>
+/// <param name="WithoutDates">How many were read and have no dates.</param>
+/// <param name="ErasProblem">Why Eras couldn't be looked for, until that is tried again.</param>
+/// <param name="Events">How many Events the journey has, whoever gave them.</param>
+/// <param name="Eras">How many Eras it has, whoever gave them.</param>
+/// <param name="More">Whether the plan's next step has something to read for them, without trying again what failed.</param>
+/// <param name="Finished">Whether nothing is left to do for them, what failed included.</param>
+public sealed record PlanDates(
+    bool On, int Tried, int Total, PlanUndated[] Failed, int WithoutDates, string? ErasProblem, int Events, int Eras,
+    bool More, bool Finished);
+
 /// <param name="Missing">What of the agreed coverage has no finished Section on the map.</param>
 /// <param name="Linked">Whether the whole map's relationships have been looked for.</param>
 /// <param name="Spent">What the journey has cost its owner in dollars. Empty when a Model Call has no price.</param>
+/// <param name="Finished">Whether the journey is written. Finding dates may still go on, and adds to it only.</param>
 /// <param name="Stopped">Why writing stopped just now, if it did.</param>
+/// <param name="Dates">How far finding dates has come. Empty when they were never wanted.</param>
 public sealed record PlanProgress(
     string JourneyId, string Name, PlanStoneView[] Concepts, string[] Missing, PlanGap[] Gaps, PlanProposal[] Proposals,
     int CrossLinks, int MaxCrossLinks, bool Linked, bool Finished, bool Detailed, decimal? StopAt, decimal? Spent,
-    string? Stopped = null, bool Busy = false);
+    string? Stopped = null, bool Busy = false, PlanDates? Dates = null);
 
 public static class PlanProgressRules
 {
@@ -108,6 +130,59 @@ public static class PlanProgressRules
         plan is { LinkedAt: not null, Links.Length: 0 } && journey.Missing(plan).Length == 0 && journey.Gaps(plan).Length == 0
         // One taken off the map since is missing if it was agreed coverage, and only a grouping otherwise.
         && plan.Stones.All(s => journey.StateOf(plan, s) is StoneState.Written or StoneState.Gone);
+
+    /// <summary>The plan's Concepts, each once and as it is now, without those that are gone.</summary>
+    public static List<Concept> OnMap(this KnowledgeJourney journey, PlanState plan) =>
+        [.. plan.Stones.Select(journey.Find).OfType<Concept>().Distinct()];
+
+    /// <summary>The Concepts still to read for dates, those that couldn't be read at the last try included.</summary>
+    public static List<Concept> Undated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
+        plan.Dating is { On: true } record ? JourneyDating.Left(journey, journey.OnMap(plan), record, texts) : [];
+
+    /// <summary>Whether nothing is left to do for the Timeline, as when no dates are wanted.</summary>
+    public static bool IsDated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
+        plan.Dating is not { On: true } record
+        || (journey.Undated(plan, texts).Count == 0 && !JourneyDating.NeedsEras(journey, record));
+
+    /// <summary>
+    /// What the next step reads for dates: one Concept that is tried again, or as many of those not tried yet as a call may
+    /// take. None when only what failed is left.
+    /// </summary>
+    public static List<Concept> NextToDate(this KnowledgeJourney journey, PlanState plan, TextsNow texts)
+    {
+        var failures = (plan.Dating?.Failures ?? []).ToDictionary(f => f.Id, f => f.Again);
+        var left = journey.Undated(plan, texts);
+        return left.Find(c => failures.GetValueOrDefault(c.Id)) is { } again ? [again]
+            : [.. left.Where(c => !failures.ContainsKey(c.Id)).Take(JourneyDating.MostConcepts)];
+    }
+
+    /// <summary>Whether the next step looks for Eras, once no Concept is left to read but those that failed.</summary>
+    public static bool IsNextToDivide(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
+        plan.Dating is { On: true, ErasProblem: null } record && JourneyDating.NeedsEras(journey, record)
+        && journey.NextToDate(plan, texts).Count == 0;
+
+    /// <summary>How far finding dates has come, or nothing when they were never wanted.</summary>
+    public static PlanDates? DatesOf(this KnowledgeJourney journey, JourneyPlan written, TextsNow texts)
+    {
+        var plan = written.State;
+        if (plan.Dating is not { } record)
+        {
+            return null;
+        }
+
+        // A plan that is done stays so, even if its Concepts have gained text since.
+        bool finished = written.FinishedAt is not null || journey.IsDated(plan, texts);
+        var all = journey.OnMap(plan);
+        var unread = texts.Unread(record.Read);
+        bool Failed(Concept c) => record.Failures.Any(f => f.Id == c.Id && !f.Again);
+        var failed = JourneyDating.Left(journey, all, record, texts).Where(Failed).ToList();
+        var read = all.Where(c => c.ExploredAt is not null && c.Events.Count == 0 && !unread.Contains(c.Id)).ToList();
+        return new(
+            record.On, all.Count(c => c.Events.Count > 0) + read.Count + failed.Count, all.Count,
+            [.. failed.Select(c => new PlanUndated(View.Id(c), c.Name, record.Failures.First(f => f.Id == c.Id).Message))],
+            read.Count, journey.Eras.Count == 0 ? record.ErasProblem : null, JourneyDating.EventsIn(journey), journey.Eras.Count,
+            !finished && (journey.NextToDate(plan, texts).Count > 0 || journey.IsNextToDivide(plan, texts)), finished);
+    }
 
     /// <summary>Whether a Cross-link that waited for its Concept can be settled: that was explored, or is gone.</summary>
     public static bool HasSettled(this KnowledgeJourney journey, PlanState plan, PlanLink link) =>

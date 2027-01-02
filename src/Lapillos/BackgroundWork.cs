@@ -40,6 +40,9 @@ public sealed class BackgroundWork : IDisposable
         return source;
     }
 
+    /// <summary>Whether the server is about to start again, so that what is cut short now failed for no reason of its own.</summary>
+    public bool IsStopping => stopping.IsCancellationRequested;
+
     public void Stop() => stopping.Cancel();
 
     /// <summary>Waits until all of it has ended, once it was told to stop.</summary>

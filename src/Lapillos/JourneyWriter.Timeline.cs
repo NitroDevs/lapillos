@@ -26,8 +26,8 @@ public partial class JourneyWriter
     /// <exception cref="ImportException">What is given can't be taken.</exception>
     public Task<EventChange> CorrectEventAsync(Guid journeyId, int eventId, Guid personId, EventCorrector by, EventRequest to)
     {
-        string? quote = OneLine(to.Quote) is { Length: > 0 } words ? words : null;
-        var made = JourneyImport.EventFrom(OneLine(to.Name), to.Date?.Trim(), quote, null, null, DateTime.UtcNow);
+        string? quote = TimelineChecks.OneLine(to.Quote) is { Length: > 0 } words ? words : null;
+        var made = JourneyImport.EventFrom(TimelineChecks.OneLine(to.Name), to.Date?.Trim(), quote, null, null, DateTime.UtcNow);
         return ChangeEventAsync(journeyId, eventId, personId, (journey, concept, old) =>
         {
             if (to.WrittenAt is { } seen && seen.ToUniversalTime().Ticks != old.WrittenAt.Ticks)
@@ -36,7 +36,7 @@ public partial class JourneyWriter
             }
 
             // A file may have brought one with spaces that are tidied here.
-            string? was = OneLine(old.Quote);
+            string? was = TimelineChecks.OneLine(old.Quote);
             if ((old.Name, old.Date, was) == (made.Name, made.Date, made.Quote))
             {
                 return EventChange.Done;
@@ -101,7 +101,6 @@ public partial class JourneyWriter
         }
     }
 
-    private static string? OneLine(string? text) => text is null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     /// <summary>
     /// Gives Concepts their Events, and the journey its Eras, for an agent (ADR 0037). Each list given replaces the whole of
     /// what there was: of a Concept's Events, those agents gave for this Person. Everything is saved,
@@ -172,8 +171,8 @@ public partial class JourneyWriter
         private bool IsOwner => journey.OwnerId == personId;
 
         /// <summary>
-        /// Whether an agent gave it for this Person. One from a file says no more for whom, and maybe no agent, so it is the
-        /// owner's, who imported it: nobody could correct it otherwise.
+        /// Whether an agent gave it for this Person. One from a file says no more for whom, and maybe no agent, and one by the
+        /// app's own model has none, so both are the owner's: nobody could correct them otherwise.
         /// </summary>
         private bool IsTheirs(Guid? readerId) => readerId == personId || (readerId is null && IsOwner);
 
@@ -266,12 +265,10 @@ public partial class JourneyWriter
                 return null;
             }
 
-            // A Passage breaks its lines where a quote of it needn't.
-            string? quote = OneLine(part.Quote);
             try
             {
-                var made = JourneyImport.EventFrom(part.Name?.Trim(), part.Date?.Trim(), quote, agent, model, now);
-                if (quote is not null && text.Find(quote) is null)
+                var (made, hasQuote) = TimelineChecks.EventFrom(part.Name, part.Date, part.Quote, agent, model, now, text);
+                if (!hasQuote)
                 {
                     problems.Add(new($"{path}.quote",
                         $"This isn't in any Passage that the text of \"{concept.Name}\" cites now. Copy it from one, or leave it out."));
@@ -306,7 +303,7 @@ public partial class JourneyWriter
 
                 try
                 {
-                    read.Add((i, JourneyImport.EraFrom(part?.Name?.Trim(), part?.Date?.Trim(), concept, agent, model, now)));
+                    read.Add((i, TimelineChecks.EraFrom(part?.Name, part?.Date, concept, agent, model, now)));
                 }
                 catch (ImportException e)
                 {

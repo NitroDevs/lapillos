@@ -7,29 +7,56 @@ namespace Lapillos;
 /// <summary>Changes to the plan a journey is written from, each saved with what it changes on the map.</summary>
 public partial class JourneyWriter
 {
-    /// <summary>The journeys whose relationships are being looked for, so that no two requests pay for the same look.</summary>
-    private readonly ConcurrentDictionary<Guid, bool> _relating = [];
+    /// <summary>
+    /// The journeys being looked across, for relationships or for dates, so that no two requests pay for the same look.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, bool> _looking = [];
 
-    public bool IsRelating(Guid journeyId) => _relating.ContainsKey(journeyId);
+    public bool IsLooking(Guid journeyId) => _looking.ContainsKey(journeyId);
 
-    /// <returns>Whether nobody else is looking. If so, <see cref="StopRelating"/> must follow.</returns>
-    public bool TryStartRelating(Guid journeyId) => _relating.TryAdd(journeyId, true);
+    /// <returns>Whether nobody else is looking. If so, <see cref="StopLooking"/> must follow.</returns>
+    public bool TryStartLooking(Guid journeyId) => _looking.TryAdd(journeyId, true);
 
-    public void StopRelating(Guid journeyId) => _relating.TryRemove(journeyId, out _);
+    public void StopLooking(Guid journeyId) => _looking.TryRemove(journeyId, out _);
 
-    /// <summary>The journey with its plan, both as they are now. Nothing unless the Person owns it and it has one.</summary>
-    public async Task<(KnowledgeJourney Journey, JourneyPlan Plan)?> FindPlanAsync(Guid journeyId, Guid ownerId)
+    /// <summary>
+    /// The journey with its plan, both as they are now, and which Sections its Concepts have if it has been read for dates.
+    /// Nothing unless the Person owns it and it has one.
+    /// </summary>
+    public async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> FindPlanAsync(Guid journeyId, Guid ownerId)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         return await db.Plans.AsNoTracking().SingleOrDefaultAsync(p => p.JourneyId == journeyId) is { } plan
             && await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner) is { } journey
-            ? (journey, plan)
+            ? (journey, plan, await TextsForDatesAsync(db, journey, plan))
             : null;
     }
 
+    /// <summary>
+    /// What tells how far a plan's dates are, beside its Events: the journey's Eras, which are loaded with it, and the Sections
+    /// each Concept has now. Neither is read for a plan that never wanted dates.
+    /// </summary>
+    private static async Task<TextsNow> TextsForDatesAsync(LapillosDb db, KnowledgeJourney journey, JourneyPlan plan)
+    {
+        if (plan.State.Dating is null)
+        {
+            return TextsNow.None;
+        }
+
+        await db.Entry(journey).Collection(j => j.Eras).LoadAsync();
+        return await TextsNow.OfAsync(db, [.. journey.Concepts.Select(c => c.Id)]);
+    }
+
     /// <summary>Changes the plan, and the map with it. It counts as finished once nothing agreed remains.</summary>
-    public async Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Action<KnowledgeJourney, JourneyPlan> change)
+    public Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Action<KnowledgeJourney, JourneyPlan> change) =>
+        ChangePlanAsync(journeyId, ownerId, (_, journey, plan) =>
+        {
+            change(journey, plan);
+            return Task.CompletedTask;
+        });
+
+    private async Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Func<LapillosDb, KnowledgeJourney, JourneyPlan, Task> change)
     {
         await changing.WaitAsync();
         try
@@ -43,9 +70,11 @@ public partial class JourneyWriter
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
-            change(journey, plan);
+            await change(db, journey, plan);
             journey.JoinWaiting(plan, clock.GetUtcNow().UtcDateTime);
-            plan.FinishedAt = journey.IsFinished(plan.State) ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
+            // Read after the change, which may be the first to want dates.
+            var texts = await TextsForDatesAsync(db, journey, plan);
+            plan.FinishedAt = journey.IsFinished(plan.State) && journey.IsDated(plan.State, texts) ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;

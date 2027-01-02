@@ -119,7 +119,8 @@ Concept's text is a timeline Diagram.
 
 **Dated Event**:
 Something in time that a Concept's text describes, such as a battle, with its date as the Source gives it. An "Event" in
-the app. It is cited while the words given for it are in a Passage the Concept cites, and otherwise its writer's claim.
+the app. An Agent gives it, or the in-app model when it dates a planned journey. It is cited while the words given for it
+are in a Passage the Concept cites, and otherwise its writer's claim.
 A Person may correct one by hand, and agents then leave it as it is.
 _Avoid_: Verified
 

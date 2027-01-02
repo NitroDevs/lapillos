@@ -219,7 +219,8 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
   or another: one President's page may give the day the next began.
 - **Each Event is given once**, at the Concept that tells most about it.
-- **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, and
+- **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, for the owner also those
+  the app's own model gave it or a file brought, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
 - **What a Person corrected by hand stays.** Such an Event has `correctedBy`, and no agent. No list replaces it or
@@ -231,7 +232,8 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null, and
   the Event stays, as its writer's claim.
 - **On a shared journey** an agent leaves other People's Events as they are, and only the owner's replaces Eras that another
-  Person's agent gave (403 `ownerOnly`). What came in an imported file is the owner's to replace.
+  Person's agent gave (403 `ownerOnly`). What came in an imported file, and what the app's own model gave, is the owner's to
+  replace. The app's has a `model` and no `agent`.
 - **Limits:** 20 Events a Concept in one call, or as many as it has when merging or a file left more, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
   next starts on, and there may be gaps between them.
 
