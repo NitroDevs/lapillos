@@ -77,6 +77,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   how many Concepts it hides, such as **+12**, which shows them again. Related Topics not explored yet aren't counted.
   Following a Cross-link or a name in a Chat to a hidden Concept shows its branch, and a Cross-link to one is drawn to the
   stone it is behind. This lasts while the map is open, and changes nothing about the journey.
+- The toolbar runs along the bottom of the window, on the map and on the Timeline. Zoom or move well away from the open
+  text, and it has **Return to the text**.
 - ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Share is
   open, are that field's or window's own.
 - The MiniMap, bottom right while a Concept is open, moves the map where you click or drag in it. Zoomed right out, a
@@ -105,7 +107,7 @@ An explored Concept's card has three tabs. **Read** is its text, then its Relate
 what it cites and the pages added to it, and isn't there in a journey without Sources. **Assets** is what it keeps. The arrow keys go between the tabs, and Escape
 goes back to Read before it goes back to the map. Asking a question or for more goes to Read, where the answer is
 written. What can be done with one Section is in the row below it, and what can be done with the whole Concept is in the
-card's menu (**…**). **Full height** makes the card as tall as the window, in place of the toolbar, and the browser
+card's menu (**…**). **Full height** makes the card reach from the top of the window to the toolbar, and the browser
 remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one away.
 
 ### The Timeline
@@ -134,9 +136,9 @@ If the agent needs access to personal text, create a token that includes it unde
 - **Read on the map** goes to the Event's Concept on the map and opens it. An Unexplored one has **Show on the map**, which
   points to it and opens nothing, as opening it would write it. **Close up** stretches time until a very short Event has
   some length.
-- **On a phone** the toolbar runs along the bottom of the screen, and the list stands on it. **The list button**, at the
-  toolbar's end, hides the list so that the ribbon has the rest of the screen, and brings it back. Pressing an Event on
-  the ribbon still names it, and the list comes back at the Event you chose.
+- **On a phone** the list is under the ribbon. **The list button**, at the toolbar's end, hides the list so that
+  the ribbon has the rest of the screen, and brings it back. Pressing an Event on the ribbon still names it, and the list
+  comes back at the Event you chose.
 - **Edit** corrects an Event by hand: what happened, when, the words that say so, and whether a public link leaves it
   out. The app says how it reads the date as you type it, in the forms [Dating a
   journey](mcp-server.md#dating-a-journey) lists. New words must be in a Passage its Concept cites. Agents leave what
@@ -513,6 +515,9 @@ when there are none.
   it. A link grants no access of its own.
 - **What stays.** Unlinking it, deleting a Concept or its branch, or writing a Concept afresh or bringing back an
   earlier version, leaves the Asset with the journey. Deleting the journey deletes its Assets and their files.
+- **Renaming one** is for the journey's owner, or whoever supplied it. Every quote from a PDF names it by its title, so
+  one renamed is called so there too, in the text now and in earlier Versions. A paper kept as a PDF reads well as a light
+  citation: "Smith et al., 2024, Trust in the news". The PDF's own words aren't changed, and nothing is written again.
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
@@ -533,6 +538,7 @@ when there are none.
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
 | `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
+| `PUT /api/journeys/{id}/assets/{assetId}/title` | `{ "title": "Smith et al., 2024, Trust in the news" }`, one line of at most 120 characters with no web address, for the owner or whoever supplied it. Answers with the Asset. `400` `assetTitleInvalid`, `403` `assetNotYours`, `423` `locked`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}?uses=2` | Deletes it and its file. Without `uses`, or with a number other than how many Concepts it supports, one that supports any is refused with `409` `assetInUse` and `concepts`, the Concepts it supports. Answers `deleted` and `unlinked`, the Concepts it no longer supports. `403` `assetNotYours` for someone who neither owns the journey nor supplied it. |
 | `GET /api/public/{token}/assets` | On a public link: its public Assets that support a Concept the link shows, with only those Concepts, no `reader` or `agent`, and `url` the link's own. |
 | `GET /api/public/{token}/assets/{assetId}/file` | The file of one of those. |

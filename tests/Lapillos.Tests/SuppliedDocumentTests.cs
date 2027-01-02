@@ -28,6 +28,8 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
     private readonly ConcurrentQueue<string> prompts = new();
     /// <summary>What the model was asked to name or sum up.</summary>
     private readonly ConcurrentQueue<string> named = new();
+    /// <summary>Something else that happens while the model writes.</summary>
+    private Func<Task>? whileWriting;
     private readonly List<IDisposable> https = [];
     private readonly List<IAsyncDisposable> running = [];
 
@@ -183,6 +185,55 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         // What was cited stays when the PDF is deleted.
         Assert.True((await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{pdf}")).IsSuccessStatusCode);
         Assert.Equal("Larkspur survey", (await LastSectionAsync(app.Client, id, root)).GetProperty("passages")[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task A_PDF_given_another_title_is_called_so_wherever_it_is_quoted()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string at = $"/api/journeys/{id}/concepts/{root}";
+        string pdf = await SupplyAsync(app.Client, id, Survey(), "larkspur final v2");
+        string other = await SupplyAsync(app.Client, id, Survey(), "Another");
+        await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
+        // The answer is in an earlier Version once the text is written again.
+        await PostAsync(app.Client, $"{at}/refresh", null);
+        await AskAsync(app.Client, id, root, "And the harbour?", pdf);
+        await AskAsync(app.Client, id, root, "And the other?", other);
+
+        var renamed = await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/assets/{pdf}/title", new { title = " Reyes, 2021,  Larkspur survey " });
+
+        Assert.Equal("Reyes, 2021, Larkspur survey", renamed.GetProperty("title").GetString());
+        string[] titles = [.. (await SectionsAsync(app.Client, id, root)).SelectMany(s => s.GetProperty("passages").EnumerateArray())
+            .Where(p => p.GetProperty("sourceId").GetString() == "documents").Select(p => p.GetProperty("title").GetString()!)];
+        Assert.Contains("Reyes, 2021, Larkspur survey", titles);
+        Assert.Contains("Another", titles);
+        Assert.DoesNotContain("larkspur final v2", titles);
+        await JsonAsync(app.Client, HttpMethod.Post, $"{at}/versions/1/restore");
+        Assert.DoesNotContain("larkspur final v2", string.Concat((await SectionsAsync(app.Client, id, root)).Select(s => s.GetRawText())), StringComparison.Ordinal);
+        // And so is what it is next asked for, though its text was read before.
+        await AskAsync(app.Client, id, root, "And what else?", pdf);
+        Assert.Contains("PDF \"Reyes, 2021, Larkspur survey\", page", prompts.Last(), StringComparison.Ordinal);
+
+        // One renamed while an answer is written from it is called so there too.
+        whileWriting = async () =>
+        {
+            whileWriting = null;
+            await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/assets/{pdf}/title", new { title = "Reyes, 2022, The survey" });
+        };
+        string answer = await AskAsync(app.Client, id, root, "And then?", pdf);
+        Assert.Null(whileWriting);
+        Assert.Contains("Reyes, 2022, The survey", answer, StringComparison.Ordinal);
+        Assert.Equal("Reyes, 2022, The survey", (await LastSectionAsync(app.Client, id, root)).GetProperty("passages")[0].GetProperty("title").GetString());
+
+        foreach (string? title in new[] { null, " ", "See https://example.com", new string('a', 121) })
+        {
+            var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{pdf}/title", new { title });
+            Assert.Equal((HttpStatusCode.BadRequest, "assetTitleInvalid"),
+                (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{Guid.NewGuid()}/title", new { title = "None" })).StatusCode);
     }
 
     [Fact]
@@ -547,7 +598,10 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
                 passages = new[] { new { number = 1, @ref = reference } },
             },
         };
+        // Renamed since it was searched.
+        Json(await personal.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId = pdf, title = "Larkspur, 1974" })));
         var added = Json(await personal.CallToolAsync("add_section", Args(Section("personal")))).GetProperty("section");
+        Assert.Equal("Larkspur, 1974", added.GetProperty("passages")[0].GetProperty("title").GetString());
         Assert.Equal((3, Guid.Parse(pdf)), (added.GetProperty("passages")[0].GetProperty("page").GetInt32(), added.GetProperty("passages")[0].GetProperty("assetId").GetGuid()));
 
         // The owner's agent may say it is public. Then an agent without personal text reads it, and not which PDF it is from.
@@ -617,7 +671,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
             s =>
             {
                 s.AddSingleton<ILoggerProvider>(logs);
-                s.AddSingleton<ILanguageModel>(new Prompted(new ScriptedLanguageModel(), prompts, named));
+                s.AddSingleton<ILanguageModel>(new Prompted(new ScriptedLanguageModel(), prompts, named, () => whileWriting?.Invoke() ?? Task.CompletedTask));
             },
             [.. settings, "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", "--Logging:LogLevel:Lapillos", "Information"]);
         running.Add(app);

@@ -33,7 +33,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
     private static readonly string[] WriteTools =
         ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "rename_journey", "set_visibility",
-        "add_image", "add_document", "add_map", "link_asset", "unlink_asset", "extract_diagrams", "set_timeline"];
+        "add_image", "add_document", "add_map", "rename_asset", "link_asset", "unlink_asset", "extract_diagrams", "set_timeline"];
 
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
@@ -812,6 +812,10 @@ public sealed class McpServerTests : IAsyncDisposable
             data = Convert.ToBase64String("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()),
         }))));
         Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("link_asset", Args(new { journeyId = id, assetId, conceptId = "c9999" }))));
+
+        Assert.Equal("Lava, by night", Json(await writer.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId, title = "Lava, by night" }))).GetProperty("title").GetString());
+        Assert.Equal((400, "assetTitleInvalid"), Refusal(await writer.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId, title = " " }))));
+        Assert.Equal((404, "notFound"), Refusal(await writer.CallToolAsync("rename_asset", Args(new { journeyId = id, assetId = Guid.NewGuid(), title = "None" }))));
 
         var unlinked = Json(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = root })));
         Assert.Equal([obsidian], unlinked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));

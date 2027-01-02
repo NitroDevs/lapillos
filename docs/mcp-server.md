@@ -161,6 +161,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
 | `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. It starts personal; only the owner makes it public, in the app |
 | `add_map` | `journeyId`, `title`, `link` or `place`, `latitude`, `longitude`, `zoom` and `googlePlaceId`, `conceptIds` | Keeps a place, a point or an area as a [Map Asset](using-the-app.md#map-assets) the agent supplied, linked with the Concepts given. From a Google Maps link, or a place, coordinates or both. Refused with `mapInvalid`, `mapLinkInvalid`, `mapLinkShortened` or `mapLinkNotSupported` as [there](using-the-app.md#map-assets). Nothing is asked of Google, so the agent checks that the place is the one meant. It starts personal; only the owner makes it public, in the app |
+| `rename_asset` | `journeyId`, `assetId`, `title` | Gives an Asset another title, as [Assets](using-the-app.md#assets) describes, and so every quote from a PDF. Refused with 403 `assetNotYours` for an Asset someone else supplied to another's journey |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
@@ -184,7 +185,7 @@ People's, it leaves as it is. A journey made by `import_journey` is the Person's
 agent's.
 
 An Asset is personal until the journey's owner makes it public, so `list_assets`, `get_asset` and `search_document` show
-it, and `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
+it, and `rename_asset`, `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
 app's.
 
 ### Dating a journey

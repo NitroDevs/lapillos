@@ -7,8 +7,8 @@ namespace Lapillos;
 
 /// <summary>
 /// A journey's Assets in the api (ADR 0024): listing and opening them, for anyone who may read the journey; supplying an
-/// image or a PDF, linking and unlinking, for anyone who may change it; making one public, for its owner; and deleting one, for its
-/// owner or whoever supplied it. A public link shows only public Assets, with only the Concepts it shows.
+/// image or a PDF, linking and unlinking, for anyone who may change it; making one public, for its owner; and renaming or
+/// deleting one, for its owner or whoever supplied it. A public link shows only public Assets, with only the Concepts it shows.
 /// </summary>
 public static class AssetEndpoints
 {
@@ -151,6 +151,14 @@ public static class AssetEndpoints
                 ? SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Say visibility: public or personal.")
                 : Answer(id, await writer.SetAssetVisibilityAsync(id, assetId, visibility)))
             .RequireJourney(JourneyAccess.Owner, heedLock: true);
+
+        // Calls it something else, and so every quote from it, for one named by its file or without who wrote it.
+        journeys.MapPut("{id:guid}/assets/{assetId:guid}/title", async (
+            Guid id, Guid assetId, TitleRequest request, JourneyWriter writer, CurrentPerson me) =>
+            !TitleOf(request.Title, out string? title) || title is null
+                ? TitleInvalid()
+                : Answer(id, await writer.RenameAssetAsync(id, assetId, me.Id, title)))
+            .RequireJourney(JourneyAccess.Edit, heedLock: true);
 
         // Deletes it for good. One that supports Concepts goes only with uses, the number of them the reader was shown.
         journeys.MapDelete("{id:guid}/assets/{assetId:guid}", async (
@@ -395,6 +403,9 @@ public static class AssetEndpoints
     /// <param name="Concepts">The Concepts it supports, such as c12.</param>
     public record MapRequest(MapDefinition? Map = null, string? Link = null, string? Title = null, string?[]? Concepts = null);
 
+    /// <param name="Title">What to call the Asset, one line.</param>
+    public record TitleRequest(string? Title);
+
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
     /// <param name="At">Where the Diagram's opening fence starts in the Section's text, in UTF-16 code units.</param>
@@ -519,7 +530,7 @@ public static class AssetEndpoints
             $"This journey keeps as many Assets as it may: {AssetLimits.MaxPerJourney}, or {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB " +
             "together, or the server has no more room for them."),
         AssetChange.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, AssetCodes.NotYours,
-            "Only the journey's owner, or whoever supplied this Asset, may delete it."),
+            "Only the journey's owner, or whoever supplied this Asset, may rename or delete it."),
         AssetChange.PersonalSource => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.PersonalSource,
             "This Diagram was copied from a personal Section, so it stays personal until that Section is made public."),
         _ => Results.NotFound(),

@@ -89,6 +89,7 @@ public sealed partial class ZoteroClient : IZotero, IDisposable
     public const int MaxCharacters = 12_000;
     private const int Items = 3;
     private const int MaxAbstract = 1_500;
+    private const int MaxWhere = 120;
     /// <summary>Kept short, since papers are rarely openly licensed.</summary>
     private const int PassageLength = 800;
     private const int PassagesPerText = 3;
@@ -494,7 +495,10 @@ public sealed partial class ZoteroClient : IZotero, IDisposable
         return key is not null && key.Length <= 100 && !key.Any(char.IsWhiteSpace) ? key : null;
     }
 
-    /// <summary>Who wrote it and when, as a reader would cite it: "Smith and Jones, 2024" or "Smith et al., 2024".</summary>
+    /// <summary>
+    /// Who wrote it, when, and where it was published, as a light citation has it: "Smith and Jones, 2024 · Nature". What
+    /// Zotero doesn't know is left out.
+    /// </summary>
     private static string? ReferenceOf(JsonElement data, string? date)
     {
         var names = data.TryGetProperty("creators", out var creators) && creators.ValueKind == JsonValueKind.Array
@@ -511,14 +515,25 @@ public sealed partial class ZoteroClient : IZotero, IDisposable
             _ => $"{names[0]} et al.",
         };
         string? year = date is null ? null : Year().Match(date) is { Success: true } y ? y.Value : null;
-        return (who, year) switch
-        {
-            (null, null) => null,
-            (null, _) => year,
-            (_, null) => who,
-            _ => $"{who}, {year}",
-        };
+        string by = string.Join(", ", new[] { who, year }.OfType<string>());
+        string whole = string.Join(WhereAfter, new[] { by, WhereOf(data) ?? "" }.Where(part => part.Length > 0));
+        return whole.Length == 0 ? null : whole;
     }
+
+    /// <summary>What stands between who wrote an item and when, and where it was published.</summary>
+    public const string WhereAfter = " · ";
+
+    /// <summary>The fields that say what an item was published in or, for one that stands alone, by whom, the first it has.</summary>
+    private static readonly string[] Where =
+    [
+        "publicationTitle", "bookTitle", "proceedingsTitle", "conferenceName", "meetingName", "encyclopediaTitle", "dictionaryTitle",
+        "websiteTitle", "blogTitle", "forumTitle", "programTitle",
+        "publisher", "university", "institution", "repository",
+    ];
+
+    private static string? WhereOf(JsonElement data) =>
+        Where.Select(field => data.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? OneLine(value.GetString()!) : "")
+            .FirstOrDefault(where => where.Length > 0) is { } found ? WikipediaClient.Shorten(found, MaxWhere) : null;
 
     private static List<string> TagsOf(JsonElement data) =>
         data.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array
