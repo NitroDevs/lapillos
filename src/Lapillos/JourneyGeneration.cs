@@ -164,7 +164,7 @@ public static class JourneyGeneration
             await writer.ChangePlanAsync(id, me.Id, (_, plan) => plan.State = plan.State with
             {
                 Dating = plan.State.Dating is not { } record ? null
-                    : record with { Failures = [.. record.Failures.Select(f => f with { Again = true })], ErasProblem = null },
+                    : record with { Failures = [.. record.Failures.Select(f => f with { Again = true })], ErasProblem = null, FailedInARow = 0 },
             });
         }
 
