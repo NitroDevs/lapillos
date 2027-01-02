@@ -118,8 +118,8 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 A journey seen by when things happened, for one whose Concepts have dated Events. A public link shows it too.
 
 If you can edit the journey and the server accepts asks, choose **Find dates** in the map toolbar or its options.
-This asks [your own agent](explore-with-your-own-agent.md#finding-dates) to look through the journey for text that wasn't read
-for dates before, even with **My agent** unchecked. It adds Events, and leaves those there are as they are. The Timeline appears with the first Event. You can also choose **Find dates** there.
+This asks [your own agent](explore-with-your-own-agent.md#finding-dates) to look through the whole journey, even
+with **My agent** unchecked. The Timeline appears with the first Event. You can also choose **Find dates** there.
 Follow the agent’s progress on the map or Timeline. **Cancel** keeps the dates already added. Ask again to continue.
 A [planned journey](#write-an-approved-plan) can get its dates from the in-app model instead, with no agent.
 

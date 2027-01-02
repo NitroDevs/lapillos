@@ -166,15 +166,15 @@ Kind `writeBridge`, for a Bridge on the map, whoever built it. One Ask is for ev
 ## Finding dates
 
 An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
-[`set_timeline`](mcp-server.md#dating-a-journey). Why it is as it is, is in [ADR 0044](adr/0044-asks-to-find-dates.md) and
-[ADR 0049](adr/0049-find-dates-reads-a-whole-journey.md).
+[`set_timeline`](mcp-server.md#dating-a-journey). Why it is as it is, is in [ADR 0044](adr/0044-asks-to-find-dates.md).
 Anyone who can edit the journey can choose **Find dates** in the map toolbar or its options, or on the Timeline.
 The button asks about the whole journey, even with **My agent** unchecked. The Timeline fills as the agent works.
 
 - **It reads only what is new.** `take_ask` lists the Concepts with text that nobody has read for dates yet, each with its
   `sectionIds`: topics explored since the last time, and Sections added by **Tell me more**. What the in-app model read
   counts too. With nothing new, no Ask is made, and the answer is 409 `datesUpToDate`. Where nothing was recorded, as for a topic
-  dated before this was kept, text older than its newest Event counts as read.
+  dated before this was kept, text older than its newest Event counts as read
+  ([ADR 0049](adr/0049-find-dates-reads-a-whole-journey.md)).
 - That list is made when the agent takes the Ask, so a topic explored while it waited is in, one deleted is out, and one
   merged is the topic it was merged into. An Ask put back half done goes on from there.
 - **It says what it read.** It names each Concept in `set_timeline` with `readSectionIds`, also one with no dates, so that
