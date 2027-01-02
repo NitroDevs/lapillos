@@ -48,6 +48,17 @@ public sealed class WholeJourneyTests : IAsyncDisposable
         Assert.Contains("it can't be personal", why);
         Assert.EndsWith("The problem is at $.concepts[0].sections[0].visibility.", why);
 
+        // Every mark is listed, in a part that is marked itself too, but never more than a reader could go through.
+        var all = JsonNode.Parse(file.ToJsonString())!;
+        all["concepts"]![0]!["sections"]![0]!["passages"]![0]!["visibility"] = "personal";
+        all["concepts"]![0]!["events"] = new JsonArray([.. Enumerable.Range(1, 200).Select(day => new JsonObject
+        {
+            ["name"] = $"Day {day}", ["date"] = "1998", ["writtenAt"] = DateTime.UtcNow, ["quote"] = null, ["visibility"] = "personal",
+        })]);
+        var problems = Assert.Throws<ImportException>(() => JourneyImport.Read(Encoding.UTF8.GetBytes(all.ToJsonString()))).Problems;
+        Assert.Equal(["$.concepts[0].sections[0].visibility", "$.concepts[0].sections[0].passages[0].visibility"], problems.Take(2).Select(p => p.Path));
+        Assert.Equal(100, problems.Count);
+
         file["version"] = 47;
         var made = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));
 

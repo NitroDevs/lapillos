@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { PublicPreview } from "./ai";
+import type { PlaceMap, PublicPreview } from "./ai";
 
 const count = (n: number, word: string) =>
   n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
@@ -13,6 +13,10 @@ function List({ label, children }: { label: string; children: ReactNode }) {
     </details>
   );
 }
+
+/** What a visitor reads under a place’s title, which may be an address. */
+const whereIs = ({ place, latitude, longitude }: PlaceMap) =>
+  place ?? `${latitude}, ${longitude}`;
 
 type Work = PublicPreview["works"][number];
 function Works({ items, label }: { items: Work[]; label: string }) {
@@ -80,12 +84,17 @@ export function Preview({ data }: { data: PublicPreview }) {
                 kind === "Audio" ? "audio recording" : kind.toLowerCase(),
               ),
             ),
-            places ? `${count(places, "place")} with exact coordinates` : "",
+            places
+              ? `${count(places, "place")}, with exactly where ${places === 1 ? "it is" : "they are"}`
+              : "",
           )}
         >
           {other.map((f) => (
             <li key={f.id}>
-              {f.title} ({f.kind})
+              {f.title} ({f.kind === "Map" ? "Place" : f.kind})
+              {f.map && whereIs(f.map) !== f.title && (
+                <small>{whereIs(f.map)}</small>
+              )}
             </li>
           ))}
           {pictures.map((p) => (

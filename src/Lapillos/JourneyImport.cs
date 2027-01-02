@@ -141,29 +141,32 @@ public static partial class JourneyImport
     /// </summary>
     internal static int? PartsOncePersonal(JourneyExport export)
     {
-        int parts = Marked(export).Count();
+        int parts = Marked(export).Count(m => !m.Within);
         return parts == 0 ? null : parts;
     }
 
-    /// <summary>Where each part is that the file marks personal. What a Section marked so cites counts with it.</summary>
-    private static IEnumerable<string> Marked(JourneyExport export)
+    /// <summary>How many marks a file is refused with at most, as its size isn't held to a journey's limits yet.</summary>
+    private const int MaxMarks = 100;
+
+    /// <summary>Where each part is that the file marks personal, and whether it is within another that is.</summary>
+    private static IEnumerable<(string At, bool Within)> Marked(JourneyExport export)
     {
         foreach (var (ci, concept) in export.Concepts.Index())
         {
             string at = $"$.concepts[{ci}]";
             foreach (var (si, section) in concept.Sections.Index())
             {
-                if (section.Visibility == FormerMark.Personal)
+                bool personal = section.Visibility == FormerMark.Personal;
+                if (personal)
                 {
-                    yield return $"{at}.sections[{si}].visibility";
-                    continue;
+                    yield return ($"{at}.sections[{si}].visibility", false);
                 }
 
                 foreach (var (pi, passage) in section.Passages.Index())
                 {
                     if (passage.Visibility == FormerMark.Personal)
                     {
-                        yield return $"{at}.sections[{si}].passages[{pi}].visibility";
+                        yield return ($"{at}.sections[{si}].passages[{pi}].visibility", personal);
                     }
                 }
             }
@@ -172,13 +175,13 @@ public static partial class JourneyImport
             {
                 if (dated.Visibility == FormerMark.Personal)
                 {
-                    yield return $"{at}.events[{ei}].visibility";
+                    yield return ($"{at}.events[{ei}].visibility", false);
                 }
             }
 
             if (concept.HopEvidence?.Personal == true)
             {
-                yield return $"{at}.hopEvidence.personal";
+                yield return ($"{at}.hopEvidence.personal", false);
             }
         }
 
@@ -186,7 +189,7 @@ public static partial class JourneyImport
         {
             if (bridge.ClosingEvidence?.Personal == true)
             {
-                yield return $"$.bridges[{bi}].closingEvidence.personal";
+                yield return ($"$.bridges[{bi}].closingEvidence.personal", false);
             }
         }
 
@@ -194,7 +197,7 @@ public static partial class JourneyImport
         {
             if (asset.Visibility == FormerMark.Personal)
             {
-                yield return $"$.assets[{ai}].visibility";
+                yield return ($"$.assets[{ai}].visibility", false);
             }
         }
     }
@@ -303,7 +306,7 @@ public static partial class JourneyImport
         {
             var export = JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
             // No export of this version marks anything. One that does was written by somebody who believes that it hides.
-            return version < FormerMarks.EndedIn || Marked(export).ToList() is not [var first, ..] marks
+            return version < FormerMarks.EndedIn || Marked(export).Take(MaxMarks).Select(m => m.At).ToList() is not [var first, ..] marks
                 ? export
                 : throw new ImportException($"{FormerMarks.Why} The problem is at {first}.", first)
                 {

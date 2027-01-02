@@ -690,8 +690,10 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "1 place with exact coordinates",
+  // Where it is goes public too, and not only what it is called.
+  await page.getByText("1 place, with exactly where it is").click();
+  await expect(page.getByText("The volcano (Place)")).toContainText(
+    "Mount Etna, Sicily",
   );
   await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();

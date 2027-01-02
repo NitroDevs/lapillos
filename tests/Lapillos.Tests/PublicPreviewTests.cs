@@ -72,6 +72,32 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_PDF_the_text_cites_is_listed_though_no_Concept_is_linked_with_it()
+    {
+        string id = await ImportAsync(linked: false);
+
+        // As anyone gets it, whose page lists the same files.
+        var preview = await MatchesAsync(id);
+
+        var survey = Assert.Single(preview.GetProperty("files").EnumerateArray(), f => Str(f, "title") == "The survey");
+        Assert.Equal(["Trust in the news"], survey.GetProperty("concepts").EnumerateArray().Select(c => Str(c, "name")));
+        string token = Str((await GetAsync($"/api/journeys/{id}")).GetProperty("publicLink"), "link")!.Split('/')[^1];
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync($"/api/public/{token}/assets/{Str(survey, "id")}/file")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_place_is_listed_with_where_it_is_as_the_public_link_gives_it()
+    {
+        string id = Str(await PostAsync("/api/journeys", new { concept = "Lava" }), "id")!;
+        string root = Str(await GetAsync($"/api/journeys/{id}"), "rootId")!;
+        await PostAsync($"/api/journeys/{id}/assets/maps", new { map = new { place = "12 Example Street, Springfield" }, title = "Where we met", concepts = new[] { root } });
+
+        var place = Assert.Single((await PreviewAsync(id)).GetProperty("files").EnumerateArray());
+
+        Assert.Equal(("Where we met", "12 Example Street, Springfield"), (Str(place, "title"), Str(place.GetProperty("map"), "place")));
+    }
+
+    [Fact]
     public async Task What_it_counts_is_what_anyone_with_the_link_gets()
     {
         string id = await ImportAsync();
@@ -143,7 +169,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     /// A journey with something of each kind that a public link shows, from a file whose parts an earlier release marked
     /// personal. Its topics: the start, a Bridge to Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
     /// </summary>
-    private async Task<string> ImportAsync(bool folder = false)
+    private async Task<string> ImportAsync(bool folder = false, bool linked = true)
     {
         var at = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         const string Loose = "t0198a0000000700080000000000000a1", Bridge = "b0198a0000000700080000000000000b1", Way = "b0198a0000000700080000000000000b2";
@@ -272,7 +298,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             assets = new object[]
             {
                 Asset("a0198a0000000700080000000000000c1", "Image", "Front page", "image/png", Images.Png, "public", "c1", "c3"),
-                Asset("a" + Pdf, "Document", "The survey", "application/pdf", Pdfs.Plain(), "personal", "c1"),
+                Asset("a" + Pdf, "Document", "The survey", "application/pdf", Pdfs.Plain(), "personal", linked ? ["c1"] : []),
                 Asset("a0198a0000000700080000000000000c3", "Image", "A radio", "image/gif", Images.Gif, "personal", "c3"),
                 new
                 {

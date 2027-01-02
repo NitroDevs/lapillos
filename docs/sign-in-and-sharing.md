@@ -722,7 +722,7 @@ something else than they do.
 | `name`, `goal` | The starting Concept's name, and the journey's goal, or null |
 | `topics`, `events`, `eras` | How many Concepts, Events and Eras the link shows |
 | `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, topics, characters, unattributed }` |
-| `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them |
+| `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them. A place has where it is in `map`, which the link shows too |
 | `pictures` | The pictures, sound and film its text came with from Wikimedia, each once, as a Section's `asset` and `media` have them |
 | `agents` | The agents it names, as they wrote parts of its text or dated things: `{ name, sections, dates }` |
 
