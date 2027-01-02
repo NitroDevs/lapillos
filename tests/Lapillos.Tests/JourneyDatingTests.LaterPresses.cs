@@ -264,7 +264,7 @@ public sealed partial class JourneyDatingTests
         var model = new Dater();
         await using var app = await StartAsync(model);
         string url = await ExploredAsync(app, "Alpha", "Beta", "Gamma", "Delta");
-        void Draw(KnowledgeJourney j, string name) =>
+        static void Draw(KnowledgeJourney j, string name) =>
             j.Eras.Add(new(name, "1000/1900", DateTime.UtcNow) { Model = "opus", Agent = new("Claude Code", j.OwnerId, "Ada"), Concept = j.Concepts.Single(c => c.Name == "Waiting") });
         await WithJourneyAsync(app, j => j.AddPlanned(j.Root, "Waiting", "?", DateTime.UtcNow));
         await WithErasAsync(app, j => Draw(j, "Early"));
