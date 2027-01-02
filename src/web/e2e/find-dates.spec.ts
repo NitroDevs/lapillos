@@ -177,6 +177,7 @@ test("finding dates is paused, goes on at once, and from the start page after se
   await find(page).click();
   await press(page, "Find dates");
   await expect(panel).toContainText("Finding dates… 0 of 10 topics.");
+  await expect.poll(() => held).toBe(1);
   await expect(find(page)).toBeDisabled();
   await press(page, "Pause");
   await expect(panel).toContainText("Pausing after this step.");
@@ -226,7 +227,11 @@ test("paused with nothing more to read, it goes on at once, and can be given up"
   });
   await page.goto(`/journeys/${journeyId}`);
   const panel = panelOf(page);
-  const pause = async (after: string) => {
+  /** Starts, and pauses during the first step: before it, there is none to wait for. */
+  const pauseAfter = async (button: string, after: string) => {
+    const step = page.waitForRequest("**/dates/next");
+    await press(page, button);
+    await step;
     await press(page, "Pause");
     await expect(panel).toContainText("Pausing after this step.");
     hold.resolve();
@@ -234,12 +239,8 @@ test("paused with nothing more to read, it goes on at once, and can be given up"
     hold = Promise.withResolvers<void>();
   };
   await find(page).click();
-  await press(page, "Find dates");
-  await expect(panel).toContainText("Finding dates… 0 of 18 topics.");
-  await pause("8 of 18");
-  await press(page, "Go on");
-  await expect(panel).toContainText("Finding dates… 8 of 18 topics.");
-  await pause("16 of 18");
+  await pauseAfter("Find dates", "8 of 18");
+  await pauseAfter("Go on", "16 of 18");
   await press(page, "Stop here");
   await expect(panel).toHaveCount(0);
   await expect(find(page)).toBeFocused();
