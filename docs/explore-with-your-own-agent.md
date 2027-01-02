@@ -20,7 +20,10 @@ $env:Mcp__Asks = 'true'
 
 1. Make a token that reads and writes, under **You** in the Menu.
 2. Connect the agent, as below, and tell it: "Listen to my Lapillos asks."
-3. On a journey's map, tick **My agent**, and press a topic. The choice is kept in the browser.
+3. On a journey's map, tick **My agent**, and press a topic.
+
+**My agent** is one choice for every journey, kept in the browser. It isn't set for each journey, or kept with the Person, so
+another browser or device has its own, and starts with it unticked. **Find dates** is the one button that asks the agent either way.
 
 On an open Concept, ask a Question or press **Tell me more** or **More topics**. Watch or cancel the Ask above
 the Question box. A cancelled Question stays in the box so you can edit it and try again. If you choose PDFs, the
