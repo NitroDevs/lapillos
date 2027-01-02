@@ -332,24 +332,30 @@ test("an open Concept lists its Events, and leads to each on the Timeline", asyn
 });
 
 test("the open card keeps up with its Events", async ({ page, request }) => {
+  // Each of three changes may wait for the page's next look, which is every 8 seconds.
+  test.slow();
   const id = await makeJourney(page, { "First glass": [] });
   const { token } = await (
     await request.post("/api/me/agent-tokens", {
       data: { name: "Calendar", access: "write", days: 1 },
     })
   ).json();
-  const date = (events: Dated[]) =>
-    callTool(request, token, "set_timeline", {
+  const date = async (events: Dated[]) => {
+    await callTool(request, token, "set_timeline", {
       journeyId: id,
       model: "test",
       concepts: [{ conceptId, events }],
     });
+    // It looks when the reader comes back to the tab, as well as every few seconds.
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+  };
   const journey = await (await request.get(`/api/journeys/${id}`)).json();
   const conceptId = journey.concepts.find((c: any) => c.parentId === null).id;
   await page.goto(`/journeys/${id}`);
   await expect(card(page)).toBeVisible();
   await expect(onCard(page)).toHaveCount(0);
-  // The page asks what changed every few seconds.
   const lines = onCard(page).getByRole("listitem");
   const soon = { timeout: 20_000 };
   await date([{ name: "Glass is found", date: "1100" }]);
