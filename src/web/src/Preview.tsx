@@ -25,8 +25,8 @@ const kindOf = ({ kind }: JourneyAsset) =>
 
 /** Which Source a work is from, as the rest of the app names it, and whether it is the owner’s own. */
 const sourceOf = ({ sourceId, personal }: Work) => {
-  const { name } = wordsFor(sourceId);
-  return personal && !name.startsWith("your ") ? `${name}, your Source` : name;
+  const { name, yours } = wordsFor(sourceId);
+  return personal ? (yours ?? `${name}, your Source`) : name;
 };
 
 /** How many quotes show, and how many say only where they are from. */

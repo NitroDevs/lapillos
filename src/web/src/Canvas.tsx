@@ -378,6 +378,7 @@ function JourneyMap({
     versionsOf,
     markOpened,
     loadText,
+    readAllAgain,
     drop,
     add,
     catchUp,
@@ -1641,6 +1642,7 @@ function JourneyMap({
       publicToken: saved.publicToken,
       assets,
       assetsChanged: lookForAssets,
+      quotesRenamed: readAllAgain,
       allConcepts: () => handlers.current.allConcepts(),
       panel,
       showPanel: (conceptId, tab) =>
@@ -1793,6 +1795,7 @@ function JourneyMap({
       openBridgeIds,
       saved.id,
       loadText,
+      readAllAgain,
     ],
   );
 

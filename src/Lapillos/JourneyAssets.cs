@@ -951,6 +951,7 @@ public record AssetUseView(string Id, string Name);
 /// </param>
 /// <param name="Map">What a Map is. Left out for any other kind.</param>
 /// <param name="MapUrl">The link that opens a Map in Google Maps, built from <paramref name="Map"/> for each answer.</param>
+/// <param name="MayRename">True in the app's own list where the reader may give it another title. Left out otherwise.</param>
 public record JourneyAssetView(
     Guid Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, long Size,
     DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts,
@@ -959,7 +960,8 @@ public record JourneyAssetView(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MapDefinition? Map = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MapUrl = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MapUrl = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MayRename = false)
 {
     /// <summary>With whether its file is missing from the store.</summary>
     public static JourneyAssetView Of(JourneyAsset asset, string url, AssetStore store, IEnumerable<AssetUseView>? concepts = null) =>

@@ -818,7 +818,7 @@ test("the public preview says what a visitor gets, once it can be read", async (
     "A survey — Smith et al., 2024your Zotero library, 2 quotes, 2 topics, 27 characters",
     "Cited studyPDFs kept with this journey, your Source, 1 quote, 1 topic, 13 characters",
     "No one’s paper — Proceedings of the 2024 Trust Conferenceyour Zotero library, 1 quote, 1 topic, 8 characters",
-    "On trust — example.orgpages you gave, 1 quote, 1 topic, 7 characters",
+    "On trust — example.orgpages readers gave, 1 quote, 1 topic, 7 characters",
   ]);
   // The address goes public with the place, so it is said here.
   await expect(list(/^1 place/)).toHaveText(
@@ -1144,6 +1144,7 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   await paper.close();
   await file.setInputFiles({ ...pdf, buffer });
   await expect(dialog).toContainText("including metadata");
+  await expect(dialog).toContainText("Every quote from it shows this title");
   await save.click();
   const link = dialog.getByRole("link", { name: "Open the PDF" });
   await expect(link).toHaveAttribute("target", "_blank");
@@ -1173,6 +1174,9 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   const publicUrl = await visitor
     .getByRole("link", { name: "Open the PDF" })
     .getAttribute("href");
+  await expect(
+    visitor.locator(".journey-assets").getByRole("button", { name: "Rename…" }),
+  ).toHaveCount(0);
   const response = await visitor.request.get(publicUrl!);
   expect(response.headers()["content-type"]).toContain("application/pdf");
   expect((await response.body()).equals(buffer)).toBe(true);
@@ -1364,6 +1368,37 @@ test("a question is answered from a PDF kept with the journey, cited by its page
     /^\/api\/journeys\/[^/]+\/assets\/[^/]+\/file#page=1$/,
   );
   await page.screenshot({ path: test.info().outputPath("cited.png") });
+  await note.getByRole("button", { name: "Close the note" }).click();
+
+  // Renamed, it is called so where it is quoted too, without opening the journey again.
+  const title = "Smith et al., 2024, Lahars of the valley";
+  await turnTo(card(page), "Assets");
+  const panel = page.locator(".journey-assets");
+  const button = (name: string | RegExp) => panel.getByRole("button", { name });
+  await button(/^Whole journey/).click();
+  await button(/^Field notes/).click();
+  const field = panel.getByLabel("Title");
+  await button("Rename…").click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Field notes");
+  await expect(panel).toContainText("Every quote from it takes this title too");
+  await button("Cancel").click();
+  await expect(button("Rename…")).toBeFocused();
+  await button("Rename…").click();
+  await field.fill("www.example.com");
+  await button("Save").click();
+  await expect(panel.getByRole("alert")).toContainText("no web address");
+  await expect(field).toHaveValue("www.example.com");
+  await field.fill(title);
+  await panel.screenshot({ path: test.info().outputPath("renaming.png") });
+  await button("Save").click();
+  await expect(panel.getByRole("heading", { name: title })).toBeFocused();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await turnTo(card(page), "Sources");
+  await expect(
+    card(page).getByRole("region", { name: "Sources" }),
+  ).toContainText(title);
+  await turnTo(card(page), "Read");
 
   const { link } = await (await page.request.put(`${base}/public`)).json();
   const visitor = await browser.newPage();
@@ -1375,7 +1410,7 @@ test("a question is answered from a PDF kept with the journey, cited by its page
     .first()
     .click();
   await expect(card(visitor).getByRole("complementary")).toContainText(
-    "Field notes, Page 1",
+    `${title}, Page 1`,
   );
   const pdf = card(visitor).getByRole("link", {
     name: "Open the PDF at this page",

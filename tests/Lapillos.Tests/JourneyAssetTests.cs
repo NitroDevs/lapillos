@@ -285,6 +285,7 @@ public sealed class JourneyAssetTests : IAsyncDisposable
 
         await ShareAsync(app.Client, id, "read");
         Assert.Single((await GetJsonAsync(bea, $"/api/journeys/{id}/assets")).EnumerateArray());
+        Assert.Empty(await MayRenameAsync(bea));
         Assert.Equal(HttpStatusCode.OK, (await bea.GetAsync($"/api/journeys/{id}/assets/{ada}/file")).StatusCode);
         var readOnly = await UploadAsync(bea, id, Images.Png);
         Assert.Equal((HttpStatusCode.Forbidden, "readOnly"), (readOnly.StatusCode, await CodeAsync(readOnly)));
@@ -297,7 +298,9 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.Forbidden, "assetNotYours"), (notHers.StatusCode, await CodeAsync(notHers)));
         var notHersToName = await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{ada}/title", new { title = "Mine" });
         Assert.Equal((HttpStatusCode.Forbidden, "assetNotYours"), (notHersToName.StatusCode, await CodeAsync(notHersToName)));
-        // Whoever supplied it may name it, and so may the owner.
+        // Whoever supplied it may name it, and so may the owner. The list says so to each.
+        Assert.Equal([hers], await MayRenameAsync(bea));
+        Assert.Equal([ada, hers], await MayRenameAsync(app.Client));
         Assert.Equal(HttpStatusCode.OK, (await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "Bea's" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "A crater" })).StatusCode);
         Assert.Equal("A crater", (await GetJsonAsync(bea, $"/api/journeys/{id}/assets/{hers}")).GetProperty("title").GetString());
@@ -309,6 +312,10 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         var (other, _) = await StartJourneyAsync(app.Client, "Basalt");
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{other}/assets/{ada}/file")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PutAsync($"/api/journeys/{other}/assets/{ada}/concepts/{root}", null)).StatusCode);
+
+        async Task<List<string>> MayRenameAsync(HttpClient reader) =>
+            [.. (await GetJsonAsync(reader, $"/api/journeys/{id}/assets")).EnumerateArray()
+                .Where(a => a.TryGetProperty("mayRename", out var may) && may.GetBoolean()).Select(a => a.GetProperty("id").GetString()!)];
     }
 
     [Fact]
