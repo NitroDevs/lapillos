@@ -49,6 +49,10 @@ async function makeJourney(
     .fill(`Obsidian x${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
+  // Its Related Topics come a moment after its text, and the file is to have them.
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
   const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
   const file = await (
     await page.request.get(`/api/journeys/${id}/export`)
@@ -257,8 +261,15 @@ test("time stretches, and a very short Event has a close-up", async ({
   // With none chosen, so is how far down the reader was.
   await event(page, "A strike").click();
   const ribbon = view(page).locator(".timeline-scroll");
-  await ribbon.evaluate((r) => r.scrollTo(0, r.scrollHeight / 3));
-  const down = await ribbon.evaluate((r) => r.scrollTop);
+  // The page hears of a scroll as the next frame is drawn, and keeps the place then.
+  const down = await ribbon.evaluate(async (r) => {
+    const heard = new Promise((done) =>
+      r.addEventListener("scroll", done, { once: true }),
+    );
+    r.scrollTo(0, r.scrollHeight / 3);
+    await heard;
+    return r.scrollTop;
+  });
   await page.keyboard.press("t");
   await page.keyboard.press("t");
   await expect
