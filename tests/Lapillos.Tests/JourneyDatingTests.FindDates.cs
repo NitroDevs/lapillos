@@ -284,6 +284,90 @@ public sealed partial class JourneyDatingTests
         Assert.Equal([["Start", "Alpha"], ["Beta"]], model.Groups);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_plan_that_was_done_stays_so_though_its_topics_are_gone(bool dated)
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, dated, "Alpha", "Beta");
+        await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean() && (!dated || Dates(p).GetProperty("finished").GetBoolean()));
+        var beta = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Beta");
+        (await app.Client.DeleteAsync($"{url}/concepts/{beta.GetProperty("id").GetString()}")).EnsureSuccessStatusCode();
+        if (!dated)
+        {
+            await FoundAsync(app, url);
+        }
+
+        // With nothing to read, pressing leaves it alone.
+        Assert.False((await PressAsync(app, url)).GetProperty("writing").GetBoolean());
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        await AddExploredAsync(app, url, "Gamma");
+        Assert.False((await PressAsync(app, url)).GetProperty("writing").GetBoolean());
+        var listed = Assert.Single((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        Assert.Equal((true, true), (listed.GetProperty("onlyDates").GetBoolean(), listed.GetProperty("findDates").GetBoolean()));
+        await FoundAsync(app, url);
+        Assert.Equal(["Gamma"], model.Groups[^1]);
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        await AddExploredAsync(app, url, "Delta");
+        await PressAsync(app, url);
+        (await app.Client.DeleteAsync($"{url}/dates")).EnsureSuccessStatusCode();
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_topic_added_to_the_plan_during_a_press_is_still_to_write_after_it()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, false, "Alpha", "Beta", "Gamma");
+        var done = await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean());
+        await PressAsync(app, url);
+        string name = done.GetProperty("proposals")[0].GetProperty("name").GetString()!;
+        (await app.Client.PostAsJsonAsync($"{url}/plan/proposals", new ProposalAnswer(name, true))).EnsureSuccessStatusCode();
+        await FoundAsync(app, url);
+        var listed = Assert.Single((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        Assert.Equal((4, 5), (listed.GetProperty("written").GetInt32(), listed.GetProperty("total").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_plan_s_own_steps_leave_a_press_alone()
+    {
+        var model = new Dater();
+        await using var app = await RunningApp.StartAsync(s => s.AddSingleton<ILanguageModel>(model), "--Mcp:Enabled", "true", "--Mcp:Write", "true", "--Mcp:Asks", "true");
+        string url = await CreateAsync(app, false, "Alpha", "Beta");
+        await NextAsync(app, url);
+        await PressAsync(app, url);
+        var listed = Assert.Single((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        Assert.Equal((false, true), (listed.GetProperty("onlyDates").GetBoolean(), listed.GetProperty("findDates").GetBoolean()));
+        (await app.Client.PostAsync($"{url}/askDates", null)).EnsureSuccessStatusCode();
+        var written = await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean());
+        Assert.False(Dates(written).GetProperty("more").GetBoolean());
+        await NextAsync(app, url);
+        Assert.Empty(model.Asked);
+        Assert.True((await GetAsync(app, $"{url}/dates")).GetProperty("underway").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Eras_are_left_to_a_plan_that_is_still_written_and_wants_dates()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, [.. Enumerable.Range(1, 9).Select(i => $"Topic {i}")]);
+        for (int i = 0; i < 5; i++)
+        {
+            await NextAsync(app, url);
+        }
+
+        Assert.Equal((5, 1, false), ToRead(await GetAsync(app, $"{url}/dates")));
+        Assert.Equal((5, 0), ((await FoundAsync(app, url)).GetProperty("events").GetInt32(), (await GetAsync(app, $"{url}/dates")).GetProperty("eras").GetInt32()));
+        await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean() && Dates(p).GetProperty("finished").GetBoolean());
+        var timeline = await GetAsync(app, $"{url}/timeline");
+        Assert.Equal(10, timeline.GetProperty("events").GetArrayLength());
+        Assert.EndsWith(timeline.GetProperty("events")[9].GetProperty("date").GetString()!, timeline.GetProperty("eras")[1].GetProperty("date").GetString());
+    }
+
     // Setting up.
 
     /// <summary>A journey explored topic by topic, with no plan: its start and these, each with text.</summary>

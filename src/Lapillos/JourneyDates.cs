@@ -77,7 +77,7 @@ public static class JourneyDates
         {
             stopped = await dating.IsAskedAsync(id, ct) ? Waits
                 : await JourneyGeneration.AtThresholdAsync(db, id, me.Id, plan.State, ct)
-                    ?? await dating.Writer.DateNextAsync(id, me.Id).WaitAsync(ct);
+                    ?? await dating.Writer.DateNextAsync(id, me.Id, pressed: true).WaitAsync(ct);
         }
 
         return await dating.AnswerAsync(id, me.Id, stopped, ct);
@@ -105,18 +105,18 @@ public static class JourneyDates
             var (state, record) = (plan.State, plan.State.Dating!);
             bool underway = record.Run is not null && !journey.IsDated(state, texts);
             // As it would be once pressed, which tries again what failed.
-            var pressed = state with { Dating = record.Pressed(true) };
+            var pressed = state with { Dating = record.Pressed(plan.IsDone) };
             var left = journey.Undated(pressed, texts);
             var again = record.Failures.Select(f => f.Id).ToHashSet();
             var unread = texts.Unread(record.Read);
             var lengths = left.Count == 0 ? [] : await JourneyDating.LengthsAsync(Db, [.. left.SelectMany(unread)], ct);
             int LengthOf(Concept c) => lengths.GetValueOrDefault(c.Id);
-            bool mayDivide = left.Count > 0 || JourneyDating.HasNewsForEras(journey, record);
+            bool mayDivide = (left.Count > 0 || JourneyDating.HasNewsForEras(journey, record)) && !journey.DividesLater(pressed);
             var toRead = new DatesToRead(
                 left.Count, left.Count(c => c.Events.Count > 0 || unread(c).Count < texts.Of(c.Id).Count()),
                 left.Count(c => again.Contains(c.Id)) + JourneyDating.CallsFor([.. left.Where(c => !again.Contains(c.Id)).Select(LengthOf)]),
                 left.Sum(LengthOf),
-                mayDivide && JourneyDating.MayDivide(journey, record), mayDivide ? JourneyDating.ErasOfOthers(journey) : 0);
+                mayDivide && JourneyDating.MayDivide(journey, pressed.Dating), mayDivide ? JourneyDating.ErasOfOthers(journey) : 0);
             int tried = record.Run?.Tried ?? 0;
             return Results.Json(
                 new DatesView(
@@ -127,7 +127,7 @@ public static class JourneyDates
                     [.. left.Where(c => record.Failures.Any(f => f.Id == c.Id && !f.Again))
                         .Select(c => new PlanUndated(View.Id(c), c.Name, record.Failures.First(f => f.Id == c.Id).Message))],
                     JourneyDating.HasNewsForEras(journey, record) ? record.ErasProblem : null, JourneyDating.EventsIn(journey), journey.Eras.Count,
-                    await IsAskedAsync(id, ct), !journey.IsFinished(state), stopped),
+                    await IsAskedAsync(id, ct), !plan.IsDone && !journey.IsFinished(state), stopped),
                 JourneyEndpoints.Json);
         }
     }

@@ -25,7 +25,7 @@ public record ProposalAnswer(string Name, bool Accept);
 
 /// <summary>A plan with something left to do, for the start page.</summary>
 /// <param name="OnlyDates">Whether the journey is written, and only dates are left to find.</param>
-/// <param name="FindDates">Whether those are what a press of Find dates left, which goes on with <see cref="JourneyDates"/>. The journey may never have been planned.</param>
+/// <param name="FindDates">Whether a press of Find dates is underway, which goes on with <see cref="JourneyDates"/>, whatever the plan has left. The journey may never have been planned.</param>
 public record UnfinishedPlan(string Id, string Name, int Written, int Total, bool OnlyDates = false, bool FindDates = false);
 
 /// <summary>
@@ -73,7 +73,7 @@ public static class JourneyGeneration
     {
         var found = await writer.FindPlanAsync(id, me.Id);
         if (found is not var (journey, plan, texts) || plan.FinishedAt is not null
-            || !(((journey.IsFinished(plan.State) || plan.State.Dating is { Run: not null }) && journey.IsDated(plan.State, texts))
+            || !(((plan.State.Dating is { Run: not null } || journey.IsFinished(plan.State)) && journey.IsDated(plan.State, texts))
                 || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
         {
             return found;
@@ -99,10 +99,10 @@ public static class JourneyGeneration
 
             if (await LatestAsync(id, me, writer) is var (journey, plan, _) && plan.FinishedAt is null)
             {
-                bool written = journey.IsFinished(plan.State);
+                bool written = plan.IsDone || journey.IsFinished(plan.State);
                 plans.Add(new(id.ToString(), journey.Root.Name,
                     plan.State.Stones.Count(s => journey.StateOf(plan.State, s) == StoneState.Written), plan.State.Stones.Length,
-                    written, written && plan.State.Dating is { Run: not null }));
+                    written, plan.State.Dating is { Run: not null }));
             }
         }
 
