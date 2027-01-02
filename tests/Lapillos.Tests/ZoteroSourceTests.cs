@@ -70,6 +70,11 @@ public class ZoteroSourceTests
         var exported = export.GetProperty("concepts")[0].GetProperty("sections")[0].GetProperty("passages")[0];
         Assert.Equal(("zotero", "SCRIPTED"), (exported.GetProperty("source").GetString(), exported.GetProperty("itemKey").GetString()));
         Assert.True(export.GetProperty("journey").GetProperty("useZotero").GetBoolean());
+
+        using var markdown = await app.Client.GetAsync($"/api/journeys/{id}/export?for=markdown");
+        Assert.Equal("text/markdown", markdown.Content.Headers.ContentType?.MediaType);
+        Assert.EndsWith(".md", markdown.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Contains("[@scripted2026]", await markdown.Content.ReadAsStringAsync());
     }
 
     [Fact]

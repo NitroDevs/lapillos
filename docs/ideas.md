@@ -98,11 +98,6 @@ Checking that a citation's Passage supports its sentence is built ([Checking cit
 The browser loads a Concept's image from Wikimedia, which sees the reader's address. The server could fetch and serve
 it instead, as Plex's posters would be.
 
-### Markdown with citation keys
-
-A journey exported as Markdown, with `[@citekey]` citations from Zotero's citation keys, ready for notes or a paper
-that use the same `.bib` file.
-
 ## Exploring
 
 ### Generate a complete Knowledge Journey

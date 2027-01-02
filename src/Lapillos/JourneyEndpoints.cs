@@ -634,19 +634,26 @@ public static class JourneyEndpoints
                     "An export holds all of a journey, as nothing in one is personal any more. Reload the page, then export again.");
             }
 
-            if (purpose is not (null or ExportPurposes.Repository))
+            if (purpose is not (null or ExportPurposes.Repository or ExportPurposes.Markdown))
             {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
-                    "An export is for=commit, or has no for at all.");
+                    "An export is for=commit, for=markdown, or has no for at all.");
             }
 
             bool repository = purpose == ExportPurposes.Repository;
-            if (await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, repository, assets) is not { } export)
+            bool markdown = purpose == ExportPurposes.Markdown;
+            if (await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, repository, assets, assetReferences: markdown) is not { } export)
             {
                 return Results.NotFound();
             }
 
             http.Response.RegisterForDispose(export);
+            if (markdown)
+            {
+                string name = JourneyExport.FileName(export.Journey.Name, export.ExportedAt);
+                return Results.File(JourneyMarkdown.Write(export), "text/markdown; charset=utf-8", Path.ChangeExtension(name, ".md"));
+            }
+
             return Results.Stream(to => export.WriteAsync(to, ct), "application/json", repository
                 ? JourneyExport.RepositoryFileName(export.Journey.Name)
                 : JourneyExport.FileName(export.Journey.Name, export.ExportedAt));
