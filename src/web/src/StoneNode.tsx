@@ -66,6 +66,14 @@ export interface CardLink {
   outgoing: boolean;
 }
 
+/** An Event of the open Concept, for the way to it on the Timeline. */
+export interface CardEvent {
+  id: number;
+  name: string;
+  /** When, as the ribbon says it. */
+  years: string;
+}
+
 export interface StoneData extends Record<string, unknown> {
   concept: Concept;
   isOpen: boolean;
@@ -80,6 +88,8 @@ export interface StoneData extends Record<string, unknown> {
   /** For a Related Topic whose name is already a Concept elsewhere. */
   alreadyOnMap: boolean;
   links: CardLink[];
+  /** Its Events, in the order of time. */
+  events: CardEvent[];
   /** Its Related Topics, when there is no room to see them beside the card. */
   topics: Concept[];
   /** How many Cross-links the pebble is marked with. */
@@ -493,6 +503,7 @@ function CardFace({
   concept,
   isOpen,
   links,
+  events,
   topics,
   usesWikipedia,
   usesZotero,
@@ -932,6 +943,7 @@ function CardFace({
                 </ul>
               </div>
             )}
+            {events.length > 0 && <CardEvents events={events} />}
             <JourneyLinks concept={concept} />
             <p className="provenance">
               <span className="source">{sourceLabel(sections)}</span>{" "}
@@ -1085,6 +1097,43 @@ function CardFace({
         {concept.name}
       </div>
     </article>
+  );
+}
+
+/** How many Events a card lists before it is asked for the rest. */
+const FIRST_EVENTS = 5;
+
+/** The Concept's Events, each leading to itself on the Timeline. */
+function CardEvents({ events }: { events: CardEvent[] }) {
+  const actions = useContext(StoneActionsContext);
+  const [showsAll, setShowsAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  return (
+    <div className="links card-events">
+      <h2>On the Timeline</h2>
+      <ul ref={list}>
+        {(showsAll ? events : events.slice(0, FIRST_EVENTS)).map((e) => (
+          <li key={e.id}>
+            <button onClick={() => actions.showEvent(e.id)}>
+              <span>{e.years}</span> <b>{e.name}</b>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!showsAll && events.length > FIRST_EVENTS && (
+        <button
+          onClick={() => {
+            flushSync(() => setShowsAll(true));
+            // The button is gone, and the first of the rest is where it was.
+            list.current?.children[FIRST_EVENTS].querySelector("button")?.focus(
+              { preventScroll: true },
+            );
+          }}
+        >
+          Show all {events.length}
+        </button>
+      )}
+    </div>
   );
 }
 

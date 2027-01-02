@@ -1,37 +1,8 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-  type TestInfo,
-} from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { callTool } from "./callTool";
 
 // Explore left to the reader's own agent (docs/explore-with-your-own-agent.md). The test stands in for
 // the agent, with its token and its tools.
-
-async function callTool(
-  request: APIRequestContext,
-  token: string,
-  name: string,
-  args: Record<string, unknown>,
-) {
-  const response = await request.post("/mcp", {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json, text/event-stream",
-    },
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    },
-  });
-  const body = await response.text();
-  const json = /^data: (.*)$/m.exec(body)?.[1] ?? body;
-  const said = JSON.parse(json) as { result: { content: { text: string }[] } };
-  return JSON.parse(said.result.content[0].text);
-}
 
 /** Keeps how it looks with the report, passed or not. */
 const picture = async (page: Page, info: TestInfo, name: string) =>

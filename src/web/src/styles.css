@@ -2075,6 +2075,50 @@ span.mark.filled {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.links + :is(.links, .journey-links) {
+  margin-top: 12px;
+}
+/* The dates line up in a column of their own, which a long one shares with its name's. */
+.card-events ul {
+  display: grid;
+  grid-template-columns: fit-content(40%) 1fr;
+  column-gap: 14px;
+}
+.card-events li,
+.card-events li button {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.text .card-events li {
+  padding: 0;
+}
+.card-events li button {
+  padding: 3px 0;
+  text-align: left;
+  text-decoration: none;
+}
+.card-events li span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.card-events li b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card-events > button {
+  margin-top: 6px;
+}
+@media (pointer: coarse) {
+  .card-events button {
+    align-items: center;
+    min-height: var(--control);
+  }
+}
 /* Other journeys this one is joined to, from a Chat: a way off this map, so set apart from Cross-links. */
 .journey-links {
   padding: 14px 22px 16px;

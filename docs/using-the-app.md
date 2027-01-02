@@ -103,7 +103,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 
 ### A Concept's card
 
-An explored Concept's card has three tabs. **Read** is its text, then its Related Topics and Cross-links. **Sources** is
+An explored Concept's card has three tabs. **Read** is its text, then its Related Topics, Cross-links and [Events](#the-timeline). **Sources** is
 what it cites and the pages added to it, and isn't there in a journey without Sources. **Assets** is what it keeps. The arrow keys go between the tabs, and Escape
 goes back to Read before it goes back to the map. Asking a question or for more goes to Read, where the answer is
 written. What can be done with one Section is in the row below it, and what can be done with the whole Concept is in the
@@ -138,6 +138,9 @@ Follow the agent’s progress on the map or Timeline. **Cancel** keeps the dates
 - **On a phone** the list is under the ribbon. **The list button**, at the toolbar's end, hides the list so that
   the ribbon has the rest of the screen, and brings it back. Pressing an Event on the ribbon still names it, and the list
   comes back at the Event you chose.
+- **On the Timeline**, at the foot of an open Concept's text, lists its Events in the order of time. Choose one to open the
+  Timeline at it. With more than five, the first five show, and **Show all** lists the rest. Esc or T then goes back to
+  the text, or to the Concept of another Event you chose meanwhile. A Concept without dates has no such list.
 - **Edit** corrects an Event by hand: what happened, when, and the words that say so. The app says how it reads the date as you type it, in the forms [Dating a
   journey](mcp-server.md#dating-a-journey) lists. New words must be in a Passage its Concept cites. Agents leave what
   you corrected as it is. **Remove** takes an Event away for good, though an agent that dates its Concept again may

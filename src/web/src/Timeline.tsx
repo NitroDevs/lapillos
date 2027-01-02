@@ -48,6 +48,8 @@ export interface TimelinePlace {
   year: number | null;
   /** Whether the list is put away, on a small screen, to leave the ribbon all of it. */
   isListHidden: boolean;
+  /** The Event to open on with the focus, when one was chosen on its Concept's card. */
+  focusOn: number | null;
 }
 
 interface Props {
@@ -397,7 +399,9 @@ export function Timeline({
   }, [chosenId, drawing === null]);
 
   /** An Event's row, to have the focus once the list is as it is after a change. */
-  const [toFocus, setToFocus] = useState<{ id: number } | null>(null);
+  const [toFocus, setToFocus] = useState(
+    place.current.focusOn === null ? null : { id: place.current.focusOn },
+  );
   useEffect(() => {
     if (!toFocus) return;
     const item = list.current?.querySelector<HTMLElement>(

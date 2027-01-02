@@ -99,7 +99,12 @@ import { PUBLIC_LIST } from "./PublicList";
 import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
-import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
+import {
+  StoneNode,
+  type CardEvent,
+  type CardLink,
+  type StoneNodeType,
+} from "./StoneNode";
 import {
   EraBar,
   eraColor,
@@ -107,10 +112,16 @@ import {
   ViewSwitch,
   type TimelinePlace,
 } from "./Timeline";
-import { conceptsByEra, useTimeline, type Era } from "./timelines";
+import {
+  conceptsByEra,
+  useTimeline,
+  type DatedEvent,
+  type Era,
+} from "./timelines";
 
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
+const NO_EVENTS: CardEvent[] = [];
 const NO_TOPICS: Concept[] = [];
 const NO_JOURNEY_LINKS: JourneyLinkView[] = [];
 const NO_LOOSE_TOPICS: LooseTopicView[] = [];
@@ -543,6 +554,7 @@ function JourneyMap({
     stretch: null,
     year: null,
     isListHidden: false,
+    focusOn: null,
   });
   /** The Concept pointed to when the reader last left the Timeline. While it still is, the Timeline is as they left it. */
   const leftTimelineAt = useRef<string | null>(null);
@@ -1318,13 +1330,20 @@ function JourneyMap({
   /**
    * Shows the Timeline, at the Concept pointed to if it has an Event. The start of the map is where nobody has chosen
    * anything yet, so all of time shows evenly. The map stays as it is underneath.
+   * @param event The one to show, chosen on its Concept's card.
    */
-  const showTimeline = () => {
+  const showTimeline = (event?: DatedEvent) => {
     replay.stop();
     setChatting(false);
     closeBuilding();
     void lookForDates();
-    if (leftTimelineAt.current !== cursorId) {
+    timelinePlace.current.focusOn = event?.id ?? null;
+    if (event) {
+      timelinePlace.current.year = null;
+      setEventId(event.id);
+      // The way back leads to its card, wherever the reader had pointed to beside it.
+      setCursor(event.conceptId);
+    } else if (leftTimelineAt.current !== cursorId) {
       timelinePlace.current.year = null;
       setEventId(
         cursorId === journey.rootId
@@ -1603,6 +1622,10 @@ function JourneyMap({
       handlers.current.open(topic.id);
     return true;
   };
+  const showEvent = (id: number) => {
+    const event = timeline.events.find((e) => e.id === id);
+    if (event) showTimeline(event);
+  };
   const mergeConcept = (id: string) => setMerging(concepts[id]);
   const allConcepts = () => Object.values(concepts);
   const hasOthers = Object.keys(concepts).length > 1;
@@ -1610,6 +1633,7 @@ function JourneyMap({
     open,
     openAsTopic,
     openHighlight,
+    showEvent,
     showWholeMap,
     allConcepts,
     mergeConcept,
@@ -1619,6 +1643,7 @@ function JourneyMap({
     open,
     openAsTopic,
     openHighlight,
+    showEvent,
     showWholeMap,
     allConcepts,
     mergeConcept,
@@ -1709,6 +1734,7 @@ function JourneyMap({
       merged,
       writeMerged: (id, writing_) => void writeMerged(id, writing_),
       open: (id) => handlers.current.open(id),
+      showEvent: (id) => handlers.current.showEvent(id),
       askedOf: (id) => asked.get(id),
       exploreInBackground: (id) => {
         if (canEdit) explore(id);
@@ -1804,6 +1830,7 @@ function JourneyMap({
     activeId,
     (id) => concepts[id].name,
   );
+  const activeEvents = useCardEvents(timeline.events, activeId);
   // The topics beside the card are out of sight on a small screen, so the card lists them.
   const cardTopics = useMemo(
     () => (card.small ? childrenOf(journey, activeId) : NO_TOPICS),
@@ -1849,6 +1876,7 @@ function JourneyMap({
           collapsed: collapsed.has(id),
           alreadyOnMap: isTopic && (ownerOf(concept.name)?.id ?? id) !== id,
           links: id === activeId ? activeLinks : NO_LINKS,
+          events: id === activeId ? activeEvents : NO_EVENTS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks
             ? shown.crossLinks.filter((l) => l.from === id || l.to === id)
@@ -1873,7 +1901,7 @@ function JourneyMap({
 
   /** A small screen's toolbar has no room for it: the Timeline is one of the options there. */
   const viewSwitch = hasTimeline && !card.small && (
-    <ViewSwitch view="map" onTimeline={showTimeline} />
+    <ViewSwitch view="map" onTimeline={() => showTimeline()} />
   );
 
   const dateAsks = agent.asks.filter((a) => a.kind === "dates");
@@ -1894,7 +1922,7 @@ function JourneyMap({
   const options = (
     <>
       {hasTimeline && card.small && (
-        <button onClick={showTimeline}>Timeline</button>
+        <button onClick={() => showTimeline()}>Timeline</button>
       )}
       {!isOpen && canReplay && (
         <button
@@ -2766,6 +2794,24 @@ function useCardLinks(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [crossLinks, id],
   );
+}
+
+/** A Concept's Events for its card: the same list until one of them changes, as any of the journey's may. */
+function useCardEvents(events: DatedEvent[], id: string): CardEvent[] {
+  const now = useMemo(
+    () =>
+      JSON.stringify(
+        events
+          .filter((e) => e.conceptId === id)
+          .map((e): CardEvent => ({
+            id: e.id,
+            name: e.name,
+            years: e.when.years,
+          })),
+      ),
+    [events, id],
+  );
+  return useMemo(() => JSON.parse(now) as CardEvent[], [now]);
 }
 
 /** The journey's goal, quietly, under the masthead. */
