@@ -1,7 +1,8 @@
 # Asks to find dates
 
 Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
-that below is how it was.
+that below is how it was. And by [ADR 0049](0049-find-dates-reads-a-whole-journey.md): the agent is given only text that nobody
+has read for dates, says what it read, only adds Events, and looks at Eras again when Events were added.
 
 Accepted, 1 January 2027, from [issue 250](https://github.com/NitroDevs/lapillos/issues/250).
 [Finding dates](../explore-with-your-own-agent.md#finding-dates) describes it as built.

@@ -70,7 +70,7 @@ public class Ask
     public string? Words { get; init; }
     /// <summary>The PDFs chosen for a Question.</summary>
     public List<Guid>? Documents { get; init; }
-    /// <summary>When the agent first added a Section or Related Topic for this Ask.</summary>
+    /// <summary>When the agent first added a Section or Related Topic for this Ask, or said what it read for <see cref="Dates"/>.</summary>
     public DateTime? WrittenAt { get; set; }
 
     /// <summary>The Section to make a topic of, or that holds the highlighted words. It may be gone once the ask is taken.</summary>
