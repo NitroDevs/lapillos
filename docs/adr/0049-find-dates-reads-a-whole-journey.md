@@ -32,7 +32,8 @@ can have the in-app model do it too.
 - **Where nothing was recorded, the dates tell.** For a Concept an agent dated, or whose record went with its plan, a Section is
   new if it was written after the newest Event there. Events corrected by hand don't count, as a correction changes when they were
   written, so a Concept with no others is read whole, once. So is one that others were merged into, or that has earlier Versions,
-  which can be brought back, as old text may have come after its Events. Only a file doesn't say that it was so. What counted as read this way is recorded with the rest. Once
+  which can be brought back, as old text may have come after its Events. An imported file doesn't say
+  that a Version was brought back, so that one case is missed. What counted as read this way is recorded with the rest. Once
   anything is recorded of a Concept, the record alone counts. At worst a Section is read once more than it had to be.
 - **Eras keep up with the Events.** At its end a press looks at them again if an Event was added or corrected since they were
   last looked at, or given. The model gets those there are, and is told to keep each that still fits. Here an answer is taken whole or
