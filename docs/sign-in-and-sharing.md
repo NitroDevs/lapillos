@@ -254,8 +254,8 @@ The web app's side of the Public list, built:
 
 The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
 routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
-app puts its own address before it. Turning the link on first shows [what it would show](#the-public-preview), and waits for **Make it public**; turning it
-off is asked about too.
+app puts its own address before it. Turning the link on first shows [what it would show](#the-public-preview), and waits
+for **Make it public**; turning it off is asked about too.
 
 The seventh, passkeys, data version 16, as in [Passkeys](#passkeys):
 
@@ -709,7 +709,9 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 ### The Public preview
 
 In Share, **Turn on the public link** opens the preview. Only **Make it public** turns the link on.
-Once it is on, **What it shows** beside **Copy link** opens a fresh preview. Expand a count to see its list.
+Once it is on, **What it shows** beside **Copy link** opens a fresh preview, as does **See what visitors can read**
+beside **Put it on the list**. Expand a count to see its list. A place shows where it is, as a visitor sees it, and files
+missing from the server are counted apart.
 The preview flags Zotero papers missing an author or year and works quoted at least ten times.
 
 `GET /api/journeys/{id}/public/preview` tells the owner what the journey's public link shows, before they turn it on and

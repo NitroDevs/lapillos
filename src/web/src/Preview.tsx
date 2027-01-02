@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { PlaceMap, PublicPreview } from "./ai";
+import type { JourneyAsset, PlaceMap, PublicPreview } from "./ai";
+import { wordsFor } from "./citations";
 
 const count = (n: number, word: string) =>
   n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
@@ -18,6 +19,16 @@ function List({ label, children }: { label: string; children: ReactNode }) {
 const whereIs = ({ place, latitude, longitude }: PlaceMap) =>
   place ?? `${latitude}, ${longitude}`;
 
+/** What a file is called in a list. */
+const kindOf = ({ kind }: JourneyAsset) =>
+  kind === "Map" ? "Place" : kind === "Document" ? "PDF" : kind;
+
+/** Which Source a work is from, as the rest of the app names it, and whether it is the owner’s own. */
+const sourceOf = ({ sourceId, personal }: Work) => {
+  const { name } = wordsFor(sourceId);
+  return personal && !name.startsWith("your ") ? `${name}, your Source` : name;
+};
+
 type Work = PublicPreview["works"][number];
 function Works({ items, label }: { items: Work[]; label: string }) {
   return (
@@ -28,11 +39,10 @@ function Works({ items, label }: { items: Work[]; label: string }) {
           {w.byline && ` — ${w.byline}`}
           <small>
             {together(
-              w.sourceId,
-              w.personal ? "your Source" : "",
+              sourceOf(w),
               count(w.quotes, "quote"),
               count(w.topics, "topic"),
-              count(w.characters, "character"),
+              w.characters ? count(w.characters, "character") : "without words",
             )}
           </small>
         </li>
@@ -46,8 +56,11 @@ export function Preview({ data }: { data: PublicPreview }) {
   const missing = works.filter((w) => w.unattributed);
   const frequent = works.filter((w) => w.quotes >= 10);
   const zotero = works.filter((w) => w.sourceId === "zotero").length;
-  const pdfs = files.filter((f) => f.kind === "Document");
-  const other = files.filter((f) => f.kind !== "Document");
+  const quotes = works.reduce((n, w) => n + w.quotes, 0);
+  const gone = files.filter((f) => f.fileMissing);
+  const there = files.filter((f) => !f.fileMissing);
+  const pdfs = there.filter((f) => f.kind === "Document");
+  const other = there.filter((f) => f.kind !== "Document");
   const places = other.filter((f) => f.kind === "Map").length;
   const media = [...other, ...pictures];
   return (
@@ -65,11 +78,8 @@ export function Preview({ data }: { data: PublicPreview }) {
       {!!works.length && (
         <Works
           items={works}
-          label={`${count(
-            works.reduce((n, w) => n + w.quotes, 0),
-            "quote",
-          )} from ${count(works.length, "work")}${
-            zotero ? `, including ${zotero} from Zotero` : ""
+          label={`${count(quotes, "quote")} from ${count(works.length, "work")}${
+            zotero ? `, including ${zotero} from your Zotero library` : ""
           }`}
         />
       )}
@@ -91,7 +101,7 @@ export function Preview({ data }: { data: PublicPreview }) {
         >
           {other.map((f) => (
             <li key={f.id}>
-              {f.title} ({f.kind === "Map" ? "Place" : f.kind})
+              {f.title} ({kindOf(f)})
               {f.map && whereIs(f.map) !== f.title && (
                 <small>{whereIs(f.map)}</small>
               )}
@@ -106,12 +116,20 @@ export function Preview({ data }: { data: PublicPreview }) {
       )}
       {!!pdfs.length && (
         <List
-          label={`${count(pdfs.length, "PDF")}${pdfs.some((f) => f.fileMissing) ? " (missing files marked below)" : ", available to download in full"}`}
+          label={`${count(pdfs.length, "PDF")}, available to download in full`}
         >
           {pdfs.map((f) => (
+            <li key={f.id}>{f.title}</li>
+          ))}
+        </List>
+      )}
+      {!!gone.length && (
+        <List
+          label={`The ${gone.length === 1 ? "title" : "titles"} of ${count(gone.length, "Asset")} whose file is missing from the server`}
+        >
+          {gone.map((f) => (
             <li key={f.id}>
-              {f.title}
-              {f.fileMissing && " (file missing)"}
+              {f.title} ({kindOf(f)})
             </li>
           ))}
         </List>

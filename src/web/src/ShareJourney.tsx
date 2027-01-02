@@ -76,6 +76,8 @@ export function ShareJourney({
     null,
   );
   const [preview, setPreview] = useState<PublicPreview | null>(null);
+  /** Which button asked for the preview being read. */
+  const [reading, setReading] = useState<"link" | "list" | null>(null);
   const dismiss = () => {
     setPreview(null);
     setError(null);
@@ -106,10 +108,25 @@ export function ShareJourney({
       setSaving(false);
     }
   };
-  const review = () =>
-    act(async () => {
+  const review = async (from: "link" | "list") => {
+    if (saving) return;
+    setReading(from);
+    await act(async () => {
       setPreview(await fetchPublicPreview(journeyId));
     });
+    setReading(null);
+  };
+  /** A button that opens the preview. While it is read, disabling the one pressed would drop the focus. */
+  const reviewButton = (from: "link" | "list", label: string) => (
+    <button
+      className="button"
+      onClick={() => void review(from)}
+      aria-disabled={reading === from}
+      disabled={saving && reading !== from}
+    >
+      {reading === from ? "Reading what it shows…" : label}
+    </button>
+  );
   const linkOn = () =>
     act(async () => {
       onPublicLink(await turnPublicLinkOn(journeyId));
@@ -168,7 +185,11 @@ export function ShareJourney({
               ? `What the public link shows for “${preview.name}”`
               : `Make “${preview.name}” public?`}
           </h2>
-          <p>Anyone with the link can read it without signing in.</p>
+          <p>
+            {listed
+              ? "It is on the Public list, so anyone who visits can read it without signing in."
+              : "Anyone with the link can read it without signing in."}
+          </p>
           <Preview data={preview} />
           {error && <p role="alert">{error}</p>}
           <div>
@@ -304,9 +325,7 @@ export function ShareJourney({
                   <button className="button" onClick={copy} disabled={saving}>
                     {copied ? "Copied" : "Copy link"}
                   </button>
-                  <button className="button" disabled={saving} onClick={review}>
-                    What it shows
-                  </button>
+                  {reviewButton("link", "What it shows")}
                   <button
                     className="button plain danger"
                     onClick={() => setAsking("linkOff")}
@@ -316,9 +335,7 @@ export function ShareJourney({
                   </button>
                 </>
               ) : (
-                <button className="button" onClick={review} disabled={saving}>
-                  Turn on the public link
-                </button>
+                reviewButton("link", "Turn on the public link")
               )}
             </div>
           </section>
@@ -353,6 +370,7 @@ export function ShareJourney({
                 )
               )}
               <div>
+                {reviewButton("list", "See what visitors can read")}
                 <button
                   className="button"
                   onClick={() => {
