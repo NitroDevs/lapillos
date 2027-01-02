@@ -400,6 +400,9 @@ as it is then. Highlights
 stay with the version they were made in, and "Tell me more" and questions add to whichever version is current. An
 export holds only the text as it is now.
 
+With **My agent** on, [your own agent](explore-with-your-own-agent.md) writes it afresh instead, and the text stays readable
+until the new one is there.
+
 The web app uses these endpoints:
 
 | Request | What it does |

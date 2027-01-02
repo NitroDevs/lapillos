@@ -753,7 +753,7 @@ public partial class KnowledgeJourney
             Link(concept, "also leads to", known, now);
         }
 
-        var topic = known ?? own ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
+        var topic = known ?? own ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId, named.Anchor);
         UpdatedAt = now;
         return topic;
     }

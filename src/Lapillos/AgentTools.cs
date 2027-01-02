@@ -340,9 +340,14 @@ public static class AgentTools
             return notYours;
         }
 
-        if (ask is { Kind: not Ask.Explore } && (ask.Kind != Ask.Topics || !ask.ConceptIds.Contains(JourneyEndpoints.IdOf(parentId))))
+        int parent = JourneyEndpoints.IdOf(parentId);
+        bool names = ask is { MakesTopic: true, TopicId: null };
+        if (ask is not null && ask.Kind != Ask.Explore
+            && !(names || ask.Kind == Ask.Topics ? ask.ConceptIds[0] == parent : ask.MakesTopic && ask.TopicId == parent))
         {
-            return Refused(StatusCodes.Status409Conflict, "wrongAsk", "Use add_concept under the Concept of a More topics ask.");
+            return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask is { MakesTopic: true, TopicId: { } made }
+                ? $"The topic of this ask is {View.Id(made)}. If its status is Reading, it had its text already, so finish the ask. Otherwise write it with add_section, and use add_concept under it."
+                : "Use add_concept under the Concept of an ask for topics, or for a topic of part of its text.");
         }
 
         // A call can give null for either.
@@ -362,8 +367,13 @@ public static class AgentTools
             return Invalid(e);
         }
 
+        if (names)
+        {
+            return Written(await writer.MakeTopicByAgentAsync(me.Person.Id, name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask!));
+        }
+
         return Written(await writer.AddConceptByAgentAsync(
-            journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask));
+            journeyId, me.Person.Id, parent, name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor, ask));
     }
 
     [McpServerTool(Name = "add_section", Destructive = false)]
@@ -395,9 +405,13 @@ public static class AgentTools
             return notYours;
         }
 
-        if (ask is { Kind: not Ask.Explore } && (ask.Kind == Ask.Topics || !ask.ConceptIds.Contains(JourneyEndpoints.IdOf(conceptId)) || ask.WrittenAt is not null))
+        int concept = JourneyEndpoints.IdOf(conceptId);
+        if (ask is not null && ask.Kind != Ask.Explore && !ask.Explores(concept)
+            && (ask.Kind is not (Ask.Question or Ask.More or Ask.Tie) || ask.ConceptIds[0] != concept || ask.WrittenAt is not null))
         {
-            return Refused(StatusCodes.Status409Conflict, "wrongAsk", "Add one Section to the Concept of a Question or Tell me more ask.");
+            return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask.Kind == Ask.Refresh
+                ? "Write this Concept's text with rewrite_concept."
+                : "Add one Section to the Concept of a Question, Tell me more or Tie together ask, or write the topic you named for one.");
         }
 
         if (ask is { Kind: Ask.Question, Words: { } words } && !string.IsNullOrWhiteSpace(section.Text))
@@ -426,7 +440,6 @@ public static class AgentTools
             checkedSection.Sources.Add(new(SuppliedDocuments.Id, SourceUse.NothingSuitable));
         }
 
-        int concept = JourneyEndpoints.IdOf(conceptId);
         var result = await writer.AddSectionByAgentAsync(
             journeyId, me.Person.Id, concept, checkedSection, me.Writer, summary?.Trim(), ask);
         return result.Change == AgentChange.WrittenByOthers
@@ -554,7 +567,7 @@ public static class AgentTools
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    private static CallToolResult Written(
+    internal static CallToolResult Written(
         AgentResult result, IReadOnlyList<ProblemAt>? linksLeftOut = null) => result switch
         {
             { Change: AgentChange.Done } => Answer(new AgentWriteView(
@@ -569,6 +582,9 @@ public static class AgentTools
             { Change: AgentChange.CannotReviseStart } => Refused(StatusCodes.Status400BadRequest, "cannotReviseStart",
                 "The Start cannot be revised this way. Its owner can use rename_journey to change its name."),
             { Change: AgentChange.AskClosed } => Refused(StatusCodes.Status409Conflict, AskCodes.AskNotYours, "The Ask has ended or been answered already."),
+            { Change: AgentChange.TextChanged } => Refused(StatusCodes.Status409Conflict, AskCodes.TextChanged,
+                "The Concept's text isn't the one asked about or read, or you gave another number of Sections than it has. Read it again " +
+                "with read_concept. If the Section asked about has gone, finish the ask as failed."),
             { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
                 "This Concept is being written. Try again once it's done."),
             { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",
@@ -596,7 +612,7 @@ public static class AgentTools
 
     /// <summary>The Section with the Passages it cites by ref filled in from search_sources (ADR 0019).</summary>
     /// <exception cref="ImportException">A ref is unknown, has run out, or was given with fields of its own.</exception>
-    private static AgentSectionPart Filled(AgentPassageRefs refs, AgentCaller me, AgentSectionPart section)
+    internal static AgentSectionPart Filled(AgentPassageRefs refs, AgentCaller me, AgentSectionPart section)
     {
         var problems = new List<ProblemAt>();
         var filled = refs.Fill(section, me.TokenId, problems);
