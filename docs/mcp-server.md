@@ -148,6 +148,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. |
 | `rewrite_concept` | `journeyId`, `conceptId`, `askId`, `version`, `sections`, `summary` | Writes a Concept's whole text again, whoever wrote it, and only for a Write afresh [Ask](explore-with-your-own-agent.md#write-afresh) |
+| `add_bridge` | `journeyId`, `askId`, `hops`, `from` | Builds a whole Bridge at once, and only for a Bridge [Ask](explore-with-your-own-agent.md#building-a-bridge) |
 | `rename_journey` | `journeyId`, `name` | Renames the Start for the owner, up to 200 characters. Existing text stays as written. |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. |

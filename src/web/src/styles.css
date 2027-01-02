@@ -3096,6 +3096,10 @@ figure.picture img {
 .bridge-steps li:last-child {
   color: var(--ink);
 }
+.bridge-waiting {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
 .bridge-none {
   margin: 10px 0 0;
   color: var(--danger);
@@ -6714,6 +6718,13 @@ i.key-line.tree-cross {
   color: var(--ink);
   border-radius: 8px;
   font: inherit;
+}
+.plan-journey .check {
+  display: flex;
+  grid-column: 1 / -1;
+}
+.plan-journey .check input {
+  padding: 0;
 }
 /* A list may be long, and the limits below it go two by two. */
 .plan-journey .discovery-effort,

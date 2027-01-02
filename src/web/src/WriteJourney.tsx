@@ -8,8 +8,17 @@ import {
   writeNext,
   writeAfresh,
   type PlanProgress,
+  type PlanRetry,
 } from "./ai";
 import { failureOf } from "./citations";
+import {
+  datesOutcome,
+  hasFailedDates,
+  hasMore,
+  isEnded,
+  isWriting,
+  needsDates,
+} from "./planDates";
 import { money } from "./spending";
 
 const STATES = {
@@ -19,10 +28,6 @@ const STATES = {
   Written: "Written",
   Gone: "No longer on the map",
 };
-
-/** Whether a step may still do something without the reader. */
-const hasMore = (p: PlanProgress) =>
-  p.busy || !p.linked || p.concepts.some((c) => c.state === "Pending");
 
 /** Drives a plan the server keeps, one step at a time, so that any browser can go on with it. */
 export function WriteJourney({
@@ -35,13 +40,19 @@ export function WriteJourney({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [progress, setProgress] = useState<PlanProgress | null>(null);
   const [running, setRunning] = useState(true);
   const [pausing, setPausing] = useState(false);
   const [error, setError] = useState("");
   const [threshold, setThreshold] = useState<string | null>(null);
   const stop = useRef(false);
-  const retry = useRef(false);
+  const retry = useRef<PlanRetry | null>(null);
+  /** What the step underway tries again, as the progress shown is from before it. */
+  const [retrying, setRetrying] = useState<PlanRetry | null>(null);
+  /** Whether dates are wanted, as the reader just chose, while that is being saved. */
+  const [turningTo, setTurningTo] = useState<boolean | null>(null);
+  const turning = turningTo !== null;
   /** The Concept being written again, by its id. */
   const [again, setAgain] = useState<string | null>(null);
 
@@ -62,11 +73,14 @@ export function WriteJourney({
           await new Promise((r) => setTimeout(r, 2000));
           if (signal.aborted) return;
           now = await fetchPlan(id);
-          if (now.busy) continue;
+          // Looked at again, as the reader may have paused or nothing may be left.
+          continue;
         }
         const again = retry.current;
-        retry.current = false;
+        retry.current = null;
         now = await writeNext(id, again);
+        if (signal.aborted) return;
+        setRetrying(null);
       }
     }
     void write()
@@ -80,6 +94,7 @@ export function WriteJourney({
         if (signal.aborted) return;
         setRunning(false);
         setPausing(false);
+        setRetrying(null);
       });
     return () => {
       leaving.abort();
@@ -113,7 +128,16 @@ export function WriteJourney({
     setAgain(null);
   }
 
-  async function resume(again: boolean) {
+  async function wantDates(wanted: boolean) {
+    if (!progress || turning) return;
+    setTurningTo(wanted);
+    await change(() =>
+      changePlan(id, progress.detailed, progress.stopAt, wanted),
+    );
+    setTurningTo(null);
+  }
+
+  async function resume(again: PlanRetry | null) {
     if (!progress) return;
     const stopAt =
       threshold === null
@@ -128,6 +152,7 @@ export function WriteJourney({
       return;
     stop.current = false;
     retry.current = again;
+    setRetrying(again);
     setError("");
     setRunning(true);
   }
@@ -139,6 +164,22 @@ export function WriteJourney({
   const without =
     progress?.concepts.filter((c) => c.without.length > 0).length ?? 0;
   const more = progress !== null && hasMore(progress);
+  const dates = progress?.dates ?? null;
+  const dating =
+    progress !== null &&
+    dates !== null &&
+    needsDates(progress) &&
+    retrying !== "writing";
+  const ended = progress !== null && isEnded(progress);
+  /** What is being tried again no longer counts as looked for. */
+  const tried = dates
+    ? dates.tried - (retrying === "dates" ? dates.failed.length : 0)
+    : 0;
+  const outcome =
+    !running && progress && dates && !isWriting(progress) && !dates.more
+      ? datesOutcome(dates)
+      : null;
+  const badThreshold = !!threshold && !(Number(threshold) >= 0.01);
   const active = running
     ? progress?.concepts.find(
         (c) => c.state === "Writing" || c.state === "Pending",
@@ -152,9 +193,11 @@ export function WriteJourney({
       ref={dialog}
       onCancel={onClose}
     >
-      <h2 id="writing-title">
+      <h2 id="writing-title" ref={heading} tabIndex={-1}>
         {running
-          ? "Writing your journey"
+          ? dating
+            ? "Finding dates"
+            : "Writing your journey"
           : progress?.finished
             ? "Journey written"
             : more || !progress
@@ -162,12 +205,13 @@ export function WriteJourney({
               : "Journey written, with gaps"}
       </h2>
       <progress
-        aria-label="Concepts written"
-        max={total || 1}
-        value={written}
+        aria-label={dating ? "Concepts looked through" : "Concepts written"}
+        max={(dating ? dates.total : total) || 1}
+        value={dating ? tried : written}
       />
       <p role="status">
         {written} of {total} Concepts written
+        {dating && ` · Dates looked for in ${tried} of ${dates.total}`}
         {pausing
           ? " · Pausing after this step"
           : active
@@ -178,6 +222,33 @@ export function WriteJourney({
       </p>
       {(error || (!running && progress?.stopped)) && (
         <p role="alert">{error || progress?.stopped}</p>
+      )}
+      {/* Always there, so that what is put in it is announced. */}
+      <div role="status">{outcome && <p>{outcome}</p>}</div>
+      {outcome && dates && hasFailedDates(dates) && (
+        <div className="writing-actions">
+          <button
+            className="button small"
+            disabled={turning || badThreshold}
+            onClick={() => {
+              // This button goes, and would take the focus with it.
+              heading.current?.focus();
+              void resume("dates");
+            }}
+          >
+            Try dates again
+          </button>
+          <button
+            className="button small"
+            disabled={turning}
+            onClick={() => {
+              heading.current?.focus();
+              void wantDates(false);
+            }}
+          >
+            Leave undated
+          </button>
+        </div>
       )}
       {progress && (
         <>
@@ -270,7 +341,26 @@ export function WriteJourney({
             Cross-links: {progress.crossLinks} of at most{" "}
             {progress.maxCrossLinks}.
           </p>
-          {!running && !progress.finished && (
+          {/* Left undated, it can still be ticked again, as what was read is remembered. */}
+          {!running && (more || (dates && !dates.on)) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={turningTo ?? dates?.on ?? false}
+                aria-disabled={turning}
+                onChange={(e) => void wantDates(e.target.checked)}
+              />
+              <span>
+                Find dates for the Timeline
+                <small>
+                  {dates?.on
+                    ? "Untick to end without the rest. Dates already found stay."
+                    : "Adds to the cost. Nothing is read twice."}
+                </small>
+              </span>
+            </label>
+          )}
+          {!running && !ended && (
             <label>
               Pause at USD (optional)
               <input
@@ -283,10 +373,10 @@ export function WriteJourney({
               />
             </label>
           )}
-          {!progress.finished && (
+          {!ended && (
             <p>
               The map and the plan are saved. Closing pauses after the current
-              Concept. Resume from the start page, in any browser.
+              step. Resume from the start page, in any browser.
             </p>
           )}
         </>
@@ -317,8 +407,8 @@ export function WriteJourney({
         {!running && (more || !progress) && (
           <button
             className="button"
-            disabled={!!threshold && !(Number(threshold) >= 0.01)}
-            onClick={() => void resume(false)}
+            disabled={turning || badThreshold}
+            onClick={() => void resume(null)}
           >
             Resume
           </button>
@@ -326,7 +416,11 @@ export function WriteJourney({
         {!running &&
           progress &&
           (failed || (progress.linked && progress.gaps.length > 0)) && (
-            <button className="button" onClick={() => void resume(true)}>
+            <button
+              className="button"
+              disabled={turning || badThreshold}
+              onClick={() => void resume("writing")}
+            >
               Try again
             </button>
           )}

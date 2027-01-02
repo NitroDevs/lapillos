@@ -864,14 +864,28 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: RequestKind | "refresh" | "dates";
+  kind: RequestKind | "refresh" | "dates" | "bridge";
   question: string | null;
   /** The words the topic is made of, for 'highlight'. */
   highlight: string | null;
   /** What a Section or Highlight became, once the agent named it. */
   topicId: string | null;
+  /** The Bridge to build, for 'bridge'. */
+  bridge: {
+    /** The Loose topic it ends on, or null between two Concepts. */
+    looseTopicId: string | null;
+    reach: BridgeReach;
+    why: string | null;
+    /** The Bridge that goes once the new one is saved. */
+    replacing: string | null;
+    /** The one the agent built, once it has. */
+    bridgeId: string | null;
+  } | null;
   journeyId: string;
-  /** The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. */
+  /**
+   * The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. For
+   * 'bridge' where it starts, if the reader chose, and the Concept it ends on, if it does.
+   */
   conceptIds: string[];
   state:
     | "waiting"
@@ -897,11 +911,30 @@ export const askDates = async (journeyId: string): Promise<AskView> =>
     })
   ).json();
 
+/** Leaves a Bridge to the reader's own agent: to a Loose topic, or between two explored Concepts. */
+export const askBridge = async (
+  journeyId: string,
+  wish: {
+    looseTopic?: string;
+    from?: string;
+    to?: string;
+    reach: BridgeReach;
+    why?: string;
+    replacing?: string;
+  },
+): Promise<AskView> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(journeyId)}/askBridge`, {
+      method: "POST",
+      json: wish,
+    })
+  ).json();
+
 /** Leaves a topic or a follow-up to the reader's own agent. */
 export const askAgent = async (
   journeyId: string,
   conceptId: string,
-  kind: Exclude<AskView["kind"], "dates"> = "explore",
+  kind: Exclude<AskView["kind"], "dates" | "bridge"> = "explore",
   details?: Details,
 ): Promise<AskView> =>
   (
@@ -1639,6 +1672,8 @@ export interface JourneyPlan {
     referenceCount: number | null;
     limits: { reason: string } | null;
     alternatives: { grouping: string; tradeOff: string }[];
+    /** Whether dated events are a good part of the subject, so that a Timeline is worth suggesting. */
+    hasHistory: boolean;
   };
   preview: PlanCheck;
   planningCost: number | null;
@@ -1668,11 +1703,12 @@ export const createPlannedJourney = async (
   fromPicture: boolean,
   detailed: boolean,
   stopAt: number | null,
+  dates: boolean,
 ): Promise<JourneyView> =>
   (
     await answer("/api/journeys/planned", {
       method: "POST",
-      json: { request, map, sources, fromPicture, detailed, stopAt },
+      json: { request, map, sources, fromPicture, detailed, stopAt, dates },
     })
   ).json();
 
@@ -1682,6 +1718,27 @@ export interface PlanProposal {
   why: string;
   other: string;
   label: string;
+}
+
+/** How far finding a planned journey's dates has come. */
+export interface PlanDates {
+  /** Whether they are wanted. Turned off, what was read is remembered. */
+  on: boolean;
+  /** How many Concepts were looked through, of those on the map. */
+  tried: number;
+  total: number;
+  /** The next step has something to read, without trying again what failed. */
+  more: boolean;
+  /** Nothing is left, what failed included. */
+  finished: boolean;
+  failed: { id: string; name: string; problem: string }[];
+  /** Why Eras couldn't be looked for. */
+  erasProblem: string | null;
+  /** How many Concepts were read and have none. */
+  withoutDates: number;
+  /** How many the journey has, whoever gave them. */
+  events: number;
+  eras: number;
 }
 
 /** How far writing a plan has come. The server works it out from the map as it is. */
@@ -1710,13 +1767,22 @@ export interface PlanProgress {
   spent: number | null;
   /** Why writing stopped at the last step, if it did. */
   stopped: string | null;
-  /** The next Concept is being written by an earlier request. */
+  /** A step is being done by an earlier request. */
   busy: boolean;
+  /** Null when dates were never wanted. */
+  dates: PlanDates | null;
 }
 
 /** Plans of the reader's with something left to do, the latest first. */
 export const fetchUnfinishedPlans = async (): Promise<
-  { id: string; name: string; written: number; total: number }[]
+  {
+    id: string;
+    name: string;
+    written: number;
+    total: number;
+    /** The journey is written, and only dates are left. */
+    onlyDates: boolean;
+  }[]
 > => (await answer("/api/journeys/plans")).json();
 
 const planPath = (id: string) => `/api/journeys/${id}/plan`;
@@ -1724,22 +1790,33 @@ const planPath = (id: string) => `/api/journeys/${id}/plan`;
 export const fetchPlan = async (id: string): Promise<PlanProgress> =>
   (await answer(planPath(id))).json();
 
-/** Does the plan's next step: a Concept, or the relationships once all are written. */
+/** What a step tries again first: what couldn't be written or joined, or what couldn't be read for dates. */
+export type PlanRetry = "writing" | "dates";
+
+/** Does the plan's next step: a Concept, the relationships once all are written, or then the dates, if wanted. */
 export const writeNext = async (
   id: string,
-  retry: boolean,
+  retry: PlanRetry | null,
 ): Promise<PlanProgress> =>
   (
-    await answer(`${planPath(id)}/next`, { method: "POST", json: { retry } })
+    await answer(`${planPath(id)}/next`, {
+      method: "POST",
+      json: { retry: retry === "writing", retryDates: retry === "dates" },
+    })
   ).json();
 
+/** Without `dates`, whether they are wanted stays as it was. */
 export const changePlan = async (
   id: string,
   detailed: boolean,
   stopAt: number | null,
+  dates?: boolean,
 ): Promise<PlanProgress> =>
   (
-    await answer(planPath(id), { method: "PUT", json: { detailed, stopAt } })
+    await answer(planPath(id), {
+      method: "PUT",
+      json: { detailed, stopAt, dates },
+    })
   ).json();
 
 export const answerProposal = async (

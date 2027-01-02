@@ -1035,7 +1035,9 @@ function EventMore({
           : event.quote
             ? "No Passage cited now has these words, so this is its writer’s claim."
             : "No cited Passage gives this date. It is its writer’s claim."}
-        {event.agent && ` Dated by ${event.agent.name}, an agent.`}
+        {event.agent
+          ? ` Dated by ${event.agent.name}, an agent.`
+          : event.model && !by && ` Dated by ${event.model}.`}
         {by && (by.name ? ` Corrected by ${by.name}.` : " Corrected by hand.")}
       </p>
       <p>

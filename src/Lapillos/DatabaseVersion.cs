@@ -58,8 +58,9 @@ public static class DataVersion
     /// Version 47 keeps the reader's Question and PDF choices and when the agent wrote for the Ask.
     /// Version 48 drops what was marked personal, in both (ADR 0045): all of a journey shows wherever the journey does.
     /// Version 49 keeps which part of a text an Ask makes a topic of, and that topic (ADR 0046), in the database only.
+    /// Version 50 keeps the Bridge an Ask is for, and the one it made (ADR 0048), in the database only.
     /// </summary>
-    public const int Current = 49;
+    public const int Current = 50;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
