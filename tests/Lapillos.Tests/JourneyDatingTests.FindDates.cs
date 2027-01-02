@@ -370,6 +370,24 @@ public sealed partial class JourneyDatingTests
     }
 
     [Fact]
+    public async Task A_plan_whose_last_topic_is_written_by_hand_during_a_press_has_ended_after_it()
+    {
+        await using var app = await StartAsync(new Dater());
+        string url = await CreateAsync(app, false, "Alpha", "Beta");
+        await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean());
+        // As one that couldn't be written whole, until the reader does it.
+        await WithDatabaseAsync(app, db => db.Plans.ExecuteUpdateAsync(u => u.SetProperty(p => p.FinishedAt, (DateTime?)null)));
+        await WithJourneyAsync(app, j => j.Concepts.Single(c => c.Name == "Alpha").Summary = "");
+        await PressAsync(app, url);
+        await WithJourneyAsync(app, j => j.Concepts.Single(c => c.Name == "Alpha").Summary = "By hand.");
+        Assert.True(Assert.Single((await GetAsync(app, "/api/journeys/plans")).EnumerateArray()).GetProperty("onlyDates").GetBoolean());
+        var beta = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Beta");
+        (await app.Client.DeleteAsync($"{url}/concepts/{beta.GetProperty("id").GetString()}")).EnsureSuccessStatusCode();
+        await FoundAsync(app, url);
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+    }
+
+    [Fact]
     public async Task The_plan_s_own_steps_leave_a_press_alone()
     {
         var model = new Dater();

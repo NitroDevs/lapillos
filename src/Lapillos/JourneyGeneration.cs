@@ -74,6 +74,8 @@ public static class JourneyGeneration
         var found = await writer.FindPlanAsync(id, me.Id);
         if (found is not var (journey, plan, texts) || plan.FinishedAt is not null
             || !(((plan.State.Dating is { Run: not null } || journey.IsFinished(plan.State)) && journey.IsDated(plan.State, texts))
+                // Done by hand during a press, which goes on and must know.
+                || (!plan.IsDone && journey.IsFinished(plan.State) && journey.IsDated(plan.State.Alone, texts))
                 || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
         {
             return found;
