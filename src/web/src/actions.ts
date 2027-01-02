@@ -92,7 +92,7 @@ export interface StoneActions {
   pointAtLink: (id: string | null) => void;
   ask: (
     id: string,
-    kind: Exclude<AskView["kind"], "explore" | "dates">,
+    kind: "tellMeMore" | "moreTopics" | "question",
     details?: Details,
   ) => Promise<string | undefined> | void;
   agentReady: boolean;
@@ -111,7 +111,7 @@ export interface StoneActions {
   showWholeMap: () => void;
   /** Opens the list of AI models, to switch to another. */
   chooseModel: () => void;
-  /** Writes the whole text afresh with the model chosen now, keeping the text it has as an earlier Version. */
+  /** Writes the whole text afresh with the model chosen now, or the reader's own agent, keeping the text it has as an earlier Version. */
   refresh: (id: string) => void;
   /** Brings back an earlier Version of the text. */
   restore: (id: string, version: number) => void;

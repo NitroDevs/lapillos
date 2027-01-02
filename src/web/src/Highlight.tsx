@@ -129,7 +129,9 @@ export function HighlightButton({
     };
   }, [body]);
 
+  // What the reader's own agent writes isn't counted against the cap.
   const capped = useDailyCap();
+  const isCapped = !!capped && !actions.withAgent;
   if (!highlighted) return null;
 
   const explore = async (inBackground: boolean) => {
@@ -163,7 +165,7 @@ export function HighlightButton({
     >
       <button
         disabled={
-          busy || state === "naming" || (state === "failed" && !!capped)
+          busy || state === "naming" || (state === "failed" && isCapped)
         }
         aria-label={
           state === "offered"
@@ -175,7 +177,7 @@ export function HighlightButton({
         {state === "naming" ? (
           "Finding its name…"
         ) : state === "failed" ? (
-          capped ? (
+          isCapped ? (
             "That didn't work"
           ) : (
             "That didn't work. Try again"

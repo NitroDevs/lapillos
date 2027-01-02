@@ -41,6 +41,7 @@ import {
   type ConceptMerge,
   type ConceptView,
   type CrossLink as CrossLinkView,
+  type Details,
   type JourneyAsset,
   type JourneyLinkView,
   type JourneyLock,
@@ -59,7 +60,14 @@ import {
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
 import { AskPanel } from "./AskPanel";
-import { askLine, exploreTarget, isOpenAsk, useAgentAsks } from "./agentAsks";
+import {
+  ALREADY_TOPIC,
+  askLine,
+  exploredBy,
+  exploreTarget,
+  isOpenAsk,
+  useAgentAsks,
+} from "./agentAsks";
 import { Logo } from "./Logo";
 import { Connections } from "./Connections";
 import { DeleteConcept } from "./DeleteConcept";
@@ -81,6 +89,7 @@ import {
   useJourney,
   type Concept,
   type CrossLink,
+  type MergeWriting,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
 import { MapOptions } from "./MapOptions";
@@ -386,7 +395,8 @@ function JourneyMap({
     outdate,
     writeBridge,
     takeMerge,
-    writeMerged,
+    writeMerged: writeMergedHere,
+    noteUnwritten,
   } = useJourney(
     saved,
     (e, conceptId) =>
@@ -435,6 +445,22 @@ function JourneyMap({
       return exploreHere(id);
     },
     [withAgent, isKnown, exploreHere, askOwnAgent, stopAsking],
+  );
+  /** Has the model chosen in the app, or the reader's own agent, write what a merge left to be written. */
+  const writeMerged = useCallback(
+    async (id: string, writing: MergeWriting) => {
+      // Who is to write it isn't known yet, and the in-app model isn't asked in the agent's place.
+      if (!isKnown) return noteUnwritten(id, writing);
+      if (!withAgent) return writeMergedHere(id, writing);
+      noteUnwritten(id, null);
+      const asked = await askOwnAgent(
+        id,
+        writing.how === "section" ? "tieTogether" : "refresh",
+        { joined: writing.joined },
+      );
+      if (!asked) noteUnwritten(id, writing);
+    },
+    [isKnown, withAgent, writeMergedHere, noteUnwritten, askOwnAgent],
   );
   useEffect(() => {
     if (!isKnown || held.length === 0) return;
@@ -1578,12 +1604,31 @@ function JourneyMap({
 
   // ---- Rendering ----------------------------------------------------------------------------------
 
+  /**
+   * Makes a topic of a Section or Highlight. The reader's own agent names it and writes it, later, so then there is none
+   * to show yet: 'asked', or 'failed'.
+   */
+  const makeTopic = async (
+    id: string,
+    kind: "ownTopic" | "highlight",
+    details: Details,
+  ): Promise<ConceptView | "asked" | "failed"> => {
+    if (!isKnown) return "failed";
+    if (withAgent) {
+      const asked = await askOwnAgent(id, kind, details);
+      // One it leads to already is found without asking any model.
+      if (asked !== ALREADY_TOPIC) return asked ? "asked" : "failed";
+    }
+    const [topic] = await ask(id, kind, details);
+    return topic ?? "failed";
+  };
   const openAsTopic = async (id: string, section: number) => {
     const known = concepts[id].sections?.[section].topic;
     if (known && concepts[known.id]) return open(known.id);
-    const [topic] = await ask(id, "ownTopic", { section });
+    const topic = await makeTopic(id, "ownTopic", { section });
+    if (typeof topic === "string") return;
     // Unless the reader has moved on meanwhile.
-    if (topic && latest.current.isOpen && latest.current.activeId === id)
+    if (latest.current.isOpen && latest.current.activeId === id)
       handlers.current.open(topic.id);
   };
   const openHighlight: StoneActions["openHighlight"] = async (
@@ -1592,12 +1637,12 @@ function JourneyMap({
     { words, start },
     inBackground,
   ) => {
-    const [topic] = await ask(id, "highlight", {
+    const topic = await makeTopic(id, "highlight", {
       section,
       highlight: words,
       start,
     });
-    if (!topic) return false;
+    if (typeof topic === "string") return topic === "asked";
     if (inBackground) explore(topic.id);
     else if (latest.current.isOpen && latest.current.activeId === id)
       handlers.current.open(topic.id);
@@ -1631,10 +1676,31 @@ function JourneyMap({
       new Map([
         ...held.map((id) => [id, "Asking the server…"] as const),
         ...agent.asks
-          .filter((a) => a.kind === "explore" && isOpenAsk(a))
-          .flatMap((a) => a.conceptIds.map((id) => [id, askLine(a)] as const)),
+          .filter(isOpenAsk)
+          .flatMap((a) => exploredBy(a).map((id) => [id, askLine(a)] as const)),
       ]),
     [agent.asks, held],
+  );
+  /** Asks the agent, and takes away what an earlier request there failed with. */
+  const askAgentHere = useCallback(
+    async (...request: Parameters<typeof askOwnAgent>) => {
+      const asked = await askOwnAgent(...request);
+      if (asked && request[0]) noteUnwritten(request[0], null);
+      return asked;
+    },
+    [askOwnAgent, noteUnwritten],
+  );
+  /** Asks whose topic isn't on this map: not yet, or deleted since. */
+  const offMap = agent.asks
+    .filter((a) => a.topicId && !concepts[a.topicId])
+    .map((a) => a.id)
+    .join();
+  const followUps = useMemo(
+    () =>
+      agent.asks
+        .filter((a) => a.kind !== "explore" && a.kind !== "dates")
+        .map((a) => (offMap.includes(a.id) ? { ...a, topicId: null } : a)),
+    [agent.asks, offMap],
   );
   const actions = useMemo<StoneActions>(
     () => ({
@@ -1718,13 +1784,11 @@ function JourneyMap({
       pointAtLink: setPointedLink,
       agentReady: isKnown,
       withAgent,
-      followUps: agent.asks.filter(
-        (a) => a.kind !== "explore" && a.kind !== "dates",
-      ),
+      followUps,
       cancelAsk: agent.cancel,
       ask: (id, kind, details) => {
         if (!isKnown) return;
-        if (withAgent) return askOwnAgent(id, kind, details);
+        if (withAgent) return askAgentHere(id, kind, details);
         void ask(id, kind, details);
       },
       openAsTopic: (id, section) =>
@@ -1733,7 +1797,10 @@ function JourneyMap({
         handlers.current.openHighlight(...highlight),
       showWholeMap: () => handlers.current.showWholeMap(),
       chooseModel: () => setModels(true),
-      refresh: (id) => void refresh(id),
+      refresh: (id) => {
+        if (!isKnown) return;
+        void (withAgent ? askAgentHere(id, "refresh") : refresh(id));
+      },
       restore: (id, version) => void restore(id, version),
       versionsOf,
       journeyLinks,
@@ -1754,9 +1821,9 @@ function JourneyMap({
     }),
     [
       ask,
-      agent.asks,
+      followUps,
       agent.cancel,
-      askOwnAgent,
+      askAgentHere,
       isKnown,
       withAgent,
       asked,
@@ -1959,7 +2026,7 @@ function JourneyMap({
       {agent.isOn && (
         <label
           className="agent-choice"
-          data-tip="Leave Explore, Tell me more, More topics and Questions to your agent"
+          data-tip="Leave Explore, Questions and what else you ask of a topic to your agent"
         >
           <input
             type="checkbox"
