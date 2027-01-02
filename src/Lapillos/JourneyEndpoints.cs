@@ -435,6 +435,7 @@ public static class JourneyEndpoints
             .RequireJourney(JourneyAccess.Owner, heedLock: true).LimitWriting();
         journeys.MapPost("{id:guid}/plan/proposals", JourneyGeneration.ProposalAsync)
             .RequireJourney(JourneyAccess.Owner, heedLock: true);
+        journeys.MapDates();
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,

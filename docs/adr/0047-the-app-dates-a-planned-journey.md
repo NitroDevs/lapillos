@@ -48,7 +48,7 @@ plan ([ADR 0035](0035-a-journey-plan-is-kept-by-the-server.md)) can now find the
   text. A build of the same version from before this drops the record when it changes a plan, and can't read the costs of the
   new kind, so going back to one isn't safe once a plan was dated. Both came in version 49, before it was in a release.
 - **Dating is a part of its own** (`JourneyDating`), which takes a journey and Concepts and knows nothing of plans, so that
-  **Find dates** can use it for a journey explored topic by topic ([issue 275](https://github.com/NitroDevs/lapillos/issues/275)).
+  **Find dates** can use it for a journey explored topic by topic ([ADR 0049](0049-find-dates-reads-a-whole-journey.md)).
 
 ## Considered
 

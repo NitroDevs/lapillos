@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Lapillos;
 
 /// <summary>One Concept the reader approved, by its id on the map and its name, which finds it again once it was merged.</summary>
@@ -28,11 +30,24 @@ public sealed record PlanState(
     string Approach, string Grouping, string Reference, string[] Inventory, PlanStone[] Stones,
     int MaxConcepts, int MaxDepth, int MaxWidth, int MaxCrossLinks, bool Detailed, decimal? StopAt,
     PlanFailure[] Failures, PlanLink[] Links, PlanProposal[] Proposals, DateTime? LinkedAt = null,
-    DatingRecord? Dating = null);
+    DatingRecord? Dating = null)
+{
+    /// <summary>
+    /// For a journey explored topic by topic, which had no plan: nothing to write, and its relationships as looked for
+    /// already, so that no Cross-links are drawn.
+    /// </summary>
+    public static PlanState OnlyForDates(DateTime now) =>
+        new("", "", "", [], [], 0, 0, 0, 0, false, null, [], [], [], LinkedAt: now, Dating: DatingRecord.Unwanted);
+
+    /// <summary>Whether nobody ever planned the journey, and only what was read for its dates is kept.</summary>
+    [JsonIgnore]
+    public bool IsOnlyForDates => Stones.Length == 0;
+}
 
 /// <summary>
 /// The plan a journey is being written from, kept until its owner is done with it, so that writing can go on from any
-/// browser after an interruption. Kept in the database only.
+/// browser after an interruption. Kept in the database only. A journey that had none has one <see cref="PlanState.OnlyForDates"/>
+/// once its owner pressed Find dates.
 /// </summary>
 public sealed class JourneyPlan(Guid journeyId, PlanState state)
 {
@@ -135,14 +150,28 @@ public static class PlanProgressRules
     public static List<Concept> OnMap(this KnowledgeJourney journey, PlanState plan) =>
         [.. plan.Stones.Select(journey.Find).OfType<Concept>().Distinct()];
 
-    /// <summary>The Concepts still to read for dates, those that couldn't be read at the last try included.</summary>
-    public static List<Concept> Undated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
-        plan.Dating is { On: true } record ? JourneyDating.Left(journey, journey.OnMap(plan), record, texts) : [];
+    /// <summary>
+    /// The Concepts still to read for dates, those that couldn't be read at the last try included: the whole journey's while
+    /// Find dates is underway, and otherwise the plan's, if it wants dates.
+    /// </summary>
+    public static List<Concept> Undated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) => plan.Dating switch
+    {
+        { Run: not null } record => JourneyDating.Left(journey, journey.Concepts, record, texts),
+        { On: true } record => JourneyDating.Left(journey, journey.OnMap(plan), record, texts),
+        _ => [],
+    };
 
-    /// <summary>Whether nothing is left to do for the Timeline, as when no dates are wanted.</summary>
-    public static bool IsDated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
-        plan.Dating is not { On: true } record
-        || (journey.Undated(plan, texts).Count == 0 && !JourneyDating.NeedsEras(journey, record));
+    /// <summary>Whether nothing is left to do for the Timeline, as when no dates are wanted. Find dates leaves what failed to another press.</summary>
+    public static bool IsDated(this KnowledgeJourney journey, PlanState plan, TextsNow texts) => plan.Dating switch
+    {
+        { Run: not null } => !journey.HasMoreToDate(plan, texts),
+        { On: true } record => journey.Undated(plan, texts).Count == 0 && !JourneyDating.NeedsEras(journey, record),
+        _ => true,
+    };
+
+    /// <summary>Whether a step has something to do for the Timeline, without trying again what failed.</summary>
+    public static bool HasMoreToDate(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
+        journey.NextToDate(plan, texts).Count > 0 || journey.IsNextToDivide(plan, texts);
 
     /// <summary>
     /// What the next step reads for dates: one Concept that is tried again, or as many of those not tried yet as a call may
@@ -150,15 +179,21 @@ public static class PlanProgressRules
     /// </summary>
     public static List<Concept> NextToDate(this KnowledgeJourney journey, PlanState plan, TextsNow texts)
     {
-        var failures = (plan.Dating?.Failures ?? []).ToDictionary(f => f.Id, f => f.Again);
-        var left = journey.Undated(plan, texts);
-        return left.Find(c => failures.GetValueOrDefault(c.Id)) is { } again ? [again]
-            : [.. left.Where(c => !failures.ContainsKey(c.Id)).Take(JourneyDating.MostConcepts)];
+        var waiting = journey.WaitingForDates(plan, texts);
+        return waiting.Find(c => plan.Dating!.Failures.Any(f => f.Id == c.Id)) is { } again ? [again]
+            : [.. waiting.Take(JourneyDating.MostConcepts)];
+    }
+
+    /// <summary>The Concepts still to read for dates, without those that failed and aren't to be tried again.</summary>
+    public static List<Concept> WaitingForDates(this KnowledgeJourney journey, PlanState plan, TextsNow texts)
+    {
+        var failed = (plan.Dating?.Failures ?? []).Where(f => !f.Again).Select(f => f.Id).ToHashSet();
+        return [.. journey.Undated(plan, texts).Where(c => !failed.Contains(c.Id))];
     }
 
     /// <summary>Whether the next step looks for Eras, once no Concept is left to read but those that failed.</summary>
     public static bool IsNextToDivide(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
-        plan.Dating is { On: true, ErasProblem: null } record && JourneyDating.NeedsEras(journey, record)
+        plan.Dating is { ErasProblem: null } record && (record.On || record.Run is not null) && JourneyDating.NeedsEras(journey, record)
         && journey.NextToDate(plan, texts).Count == 0;
 
     /// <summary>How far finding dates has come, or nothing when they were never wanted.</summary>
@@ -181,7 +216,7 @@ public static class PlanProgressRules
             record.On, all.Count(c => c.Events.Count > 0) + read.Count + failed.Count, all.Count,
             [.. failed.Select(c => new PlanUndated(View.Id(c), c.Name, record.Failures.First(f => f.Id == c.Id).Message))],
             read.Count, journey.Eras.Count == 0 ? record.ErasProblem : null, JourneyDating.EventsIn(journey), journey.Eras.Count,
-            !finished && (journey.NextToDate(plan, texts).Count > 0 || journey.IsNextToDivide(plan, texts)), finished);
+            !finished && journey.HasMoreToDate(plan, texts), finished);
     }
 
     /// <summary>Whether a Cross-link that waited for its Concept can be settled: that was explored, or is gone.</summary>

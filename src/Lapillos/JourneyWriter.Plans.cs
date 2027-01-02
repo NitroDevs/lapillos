@@ -56,26 +56,45 @@ public partial class JourneyWriter
             return Task.CompletedTask;
         });
 
-    private async Task<bool> ChangePlanAsync(Guid journeyId, Guid ownerId, Func<LapillosDb, KnowledgeJourney, JourneyPlan, Task> change)
+    /// <param name="forDates">
+    /// Gives a journey with no plan one only for its dates, if it then has something to read for them.
+    /// </param>
+    private async Task<bool> ChangePlanAsync(
+        Guid journeyId, Guid ownerId, Func<LapillosDb, KnowledgeJourney, JourneyPlan, Task> change, bool forDates = false)
     {
         await changing.WaitAsync();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            if (await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId) is not { } plan
+            var now = clock.GetUtcNow().UtcDateTime;
+            var kept = await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId);
+            if ((kept ?? (forDates ? new(journeyId, PlanState.OnlyForDates(now)) { FinishedAt = now } : null)) is not { } plan
                 || await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner) is not { } journey)
             {
                 return false;
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
-            bool wanted = plan.State.Dating is { On: true }, finished = plan.FinishedAt is not null;
+            bool wanted = plan.State.Dating is { On: true };
+            bool finished = plan.FinishedAt is not null || plan.State.Dating is { Run.PlanIsDone: true };
             await change(db, journey, plan);
-            journey.JoinWaiting(plan, clock.GetUtcNow().UtcDateTime);
-            // Read after the change, which may be the first to want dates. What was dated before stays so whatever text it gained.
-            bool isDated = (finished && wanted) || journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan));
-            plan.FinishedAt = journey.IsFinished(plan.State) && isDated ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
+            journey.JoinWaiting(plan, now);
+            // Read after the change, which may be the first to want dates.
+            var texts = await TextsForDatesAsync(db, journey, plan);
+            if (plan.State.Dating is { Run: not null } record && journey.IsDated(plan.State, texts))
+            {
+                plan.State = plan.State with { Dating = record with { Run = null } };
+            }
+
+            // What the plan had dated before stays so whatever text it gained, until Find dates is pressed.
+            bool isDated = plan.State.Dating is not { Run: not null } && ((finished && wanted) || journey.IsDated(plan.State, texts));
+            plan.FinishedAt = journey.IsFinished(plan.State) && isDated ? plan.FinishedAt ?? now : null;
+            if (kept is null && !isDated)
+            {
+                db.Add(plan);
+            }
+
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;
@@ -182,9 +201,15 @@ public partial class JourneyWriter
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            return await db.Plans
-                .Where(p => p.JourneyId == journeyId && db.Journeys.Any(j => j.Id == journeyId && j.OwnerId == ownerId))
-                .ExecuteDeleteAsync() > 0;
+            if (await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == journeyId && db.Journeys.Any(j => j.Id == journeyId && j.OwnerId == ownerId))
+                is not { State.IsOnlyForDates: false } plan)
+            {
+                return false;
+            }
+
+            db.Remove(plan);
+            await db.SaveChangesAsync();
+            return true;
         }
         finally
         {

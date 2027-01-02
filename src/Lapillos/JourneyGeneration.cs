@@ -25,7 +25,8 @@ public record ProposalAnswer(string Name, bool Accept);
 
 /// <summary>A plan with something left to do, for the start page.</summary>
 /// <param name="OnlyDates">Whether the journey is written, and only dates are left to find.</param>
-public record UnfinishedPlan(string Id, string Name, int Written, int Total, bool OnlyDates = false);
+/// <param name="FindDates">Whether those are what a press of Find dates left, which goes on with <see cref="JourneyDates"/>. The journey may never have been planned.</param>
+public record UnfinishedPlan(string Id, string Name, int Written, int Total, bool OnlyDates = false, bool FindDates = false);
 
 /// <summary>
 /// Saves the approved tree once with its plan. Each request after does the plan's next step under the normal writing
@@ -63,13 +64,17 @@ public static class JourneyGeneration
 
     /// <summary>
     /// The plan, caught up with what happened on the map outside it: the reader may have explored its last Concept by hand,
-    /// or left while one was written.
+    /// or left while one was written. An agent may have dated what Find dates had left. Nothing where only dates were ever kept.
     /// </summary>
-    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> CurrentAsync(Guid id, CurrentPerson me, JourneyWriter writer)
+    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> CurrentAsync(Guid id, CurrentPerson me, JourneyWriter writer) =>
+        await LatestAsync(id, me, writer) is { Plan.State.IsOnlyForDates: false } found ? found : null;
+
+    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> LatestAsync(Guid id, CurrentPerson me, JourneyWriter writer)
     {
         var found = await writer.FindPlanAsync(id, me.Id);
         if (found is not var (journey, plan, texts) || plan.FinishedAt is not null
-            || !((journey.IsFinished(plan.State) && journey.IsDated(plan.State, texts)) || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
+            || !(((journey.IsFinished(plan.State) || plan.State.Dating is { Run: not null }) && journey.IsDated(plan.State, texts))
+                || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
         {
             return found;
         }
@@ -92,11 +97,12 @@ public static class JourneyGeneration
                 break;
             }
 
-            if (await CurrentAsync(id, me, writer) is var (journey, plan, _) && plan.FinishedAt is null)
+            if (await LatestAsync(id, me, writer) is var (journey, plan, _) && plan.FinishedAt is null)
             {
+                bool written = journey.IsFinished(plan.State);
                 plans.Add(new(id.ToString(), journey.Root.Name,
                     plan.State.Stones.Count(s => journey.StateOf(plan.State, s) == StoneState.Written), plan.State.Stones.Length,
-                    journey.IsFinished(plan.State)));
+                    written, written && plan.State.Dating is { Run: not null }));
             }
         }
 
@@ -115,7 +121,7 @@ public static class JourneyGeneration
         }
 
         await writer.ChangePlanAsync(id, me.Id, (_, plan) =>
-            plan.State = plan.State with
+            plan.State = plan.State.IsOnlyForDates ? plan.State : plan.State with
             {
                 Detailed = settings.Detailed,
                 StopAt = settings.StopAt,
@@ -163,8 +169,7 @@ public static class JourneyGeneration
         {
             await writer.ChangePlanAsync(id, me.Id, (_, plan) => plan.State = plan.State with
             {
-                Dating = plan.State.Dating is not { } record ? null
-                    : record with { Failures = [.. record.Failures.Select(f => f with { Again = true })], ErasProblem = null, FailedInARow = 0 },
+                Dating = plan.State.Dating?.TryAgain(),
             });
         }
 
@@ -173,12 +178,9 @@ public static class JourneyGeneration
             return Results.NotFound();
         }
 
-        // Checked before each step. One already underway can take the journey past the threshold.
-        if (plan.State.StopAt is { } limit && await SpentAsync(db, id, me.Id, ct) is var spent && (spent is null || spent >= limit))
+        if (await AtThresholdAsync(db, id, me.Id, plan.State, ct) is { } paused)
         {
-            return Answer(await ViewAsync(id, me, writer, db, spent is null
-                ? "Paused, as a Model Call has no price and the spending threshold can’t be checked."
-                : "Paused at the spending threshold.", ct));
+            return Answer(await ViewAsync(id, me, writer, db, paused, ct));
         }
 
         if (plan.State.Stones.FirstOrDefault(s => journey.StateOf(plan.State, s) == StoneState.Pending) is { } next)
@@ -283,6 +285,18 @@ public static class JourneyGeneration
             await spending.RecordAsync(calls, me.Id, journey.Id, kind: RequestKind.Relationships);
         }
     }
+
+    /// <summary>
+    /// Why the next step waits, if the journey has cost what its owner allowed. Checked before each step, so one already
+    /// underway can take the journey past the threshold.
+    /// </summary>
+    internal static async Task<string?> AtThresholdAsync(LapillosDb db, Guid id, Guid ownerId, PlanState state, CancellationToken ct) =>
+        state.StopAt is not { } limit ? null : await SpentAsync(db, id, ownerId, ct) switch
+        {
+            null => "Paused, as a Model Call has no price and the spending threshold can’t be checked.",
+            { } spent when spent >= limit => "Paused at the spending threshold.",
+            _ => null,
+        };
 
     private static async Task<decimal?> SpentAsync(LapillosDb db, Guid id, Guid personId, CancellationToken ct)
     {

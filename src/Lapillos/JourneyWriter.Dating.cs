@@ -1,15 +1,57 @@
 using System.Collections.Concurrent;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Lapillos;
 
-/// <summary>Finds the dates of a planned journey with the app's own model (ADR 0047), a call at a time.</summary>
+/// <summary>Finds the dates of a journey with the app's own model (ADR 0047, ADR 0049), a call at a time.</summary>
 public partial class JourneyWriter
 {
     /// <summary>One call failing may be its own trouble. Two in a row are likely the provider's.</summary>
     private const int DatingFailuresInARow = 2;
 
     /// <summary>
-    /// Reads the plan's next Concepts for dates, or looks for Eras once all were read. It goes on, and saves what it found,
+    /// The journey as it is, with what was read of it for dates and its text now, whether or not it was ever planned. Nothing
+    /// unless the Person may edit it.
+    /// </summary>
+    /// <returns>A journey with no plan has one <see cref="PlanState.OnlyForDates"/>, which isn't saved.</returns>
+    public async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> FindForDatesAsync(Guid journeyId, Guid personId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        if (await LoadAsync(db, journeyId, personId, null, JourneyAccess.Edit) is not { } journey)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var plan = await db.Plans.AsNoTracking().SingleOrDefaultAsync(p => p.JourneyId == journeyId)
+            ?? new(journeyId, PlanState.OnlyForDates(now)) { FinishedAt = now };
+        plan.State = plan.State with { Dating = plan.State.Dating ?? DatingRecord.Unwanted };
+        return (journey, plan, await TextsForDatesAsync(db, journey, plan));
+    }
+
+    /// <summary>
+    /// Presses Find dates: what is left to read of the whole journey is read from now on, a step at a time
+    /// (<see cref="DateNextAsync"/>). Changes nothing where there is nothing to read.
+    /// </summary>
+    public async Task StartDatesAsync(Guid journeyId, Guid ownerId)
+    {
+        // An agent may have read what an earlier press had left, which ends that one.
+        await ChangePlanAsync(journeyId, ownerId, (_, _) => { });
+        await ChangePlanAsync(journeyId, ownerId, (_, _, plan) =>
+        {
+            plan.State = plan.State with { Dating = (plan.State.Dating ?? DatingRecord.Unwanted).Pressed(plan.FinishedAt is not null) };
+            return Task.CompletedTask;
+        }, forDates: true);
+    }
+
+    /// <summary>Gives up a press of Find dates that is underway. What was read and found stays.</summary>
+    public Task<bool> StopDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, plan) =>
+        plan.State = plan.State with { Dating = plan.State.Dating is { } record ? record with { Run = null } : null });
+
+    /// <summary>
+    /// Reads the plan's next Concepts for dates, or the whole journey's while Find dates is underway, or looks for Eras once all were read. It goes on, and saves what it found,
     /// if whoever asked leaves. Does nothing while another request looks across the same journey.
     /// </summary>
     /// <returns>Why finding dates should stop for now, or nothing.</returns>
@@ -92,6 +134,7 @@ public partial class JourneyWriter
                         // One passed over, as its text changed meanwhile, is read again with the others.
                         Failures = [.. record.Failures.Where(f => !group.Exists(g => g.Id == f.Id))],
                         FailedInARow = 0,
+                        Run = record.Run is { } run ? run with { Tried = run.Tried + done.Count } : null,
                     },
                 };
             },
@@ -103,6 +146,7 @@ public partial class JourneyWriter
                 {
                     Failures = [.. record.Failures.Where(f => !group.Exists(g => g.Id == f.Id)), .. group.Select(g => new DatingFailure(g.Id, why))],
                     FailedInARow = again && !isProviders ? 0 : record.FailedInARow + 1,
+                    Run = record.Run is { } run ? run with { Tried = run.Tried + group.Count } : null,
                 };
             });
     }

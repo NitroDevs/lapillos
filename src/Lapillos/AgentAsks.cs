@@ -213,6 +213,9 @@ public static class AskCodes
     /// <summary>409: none of the Concepts to date has text.</summary>
     public const string NothingToDate = "nothingToDate";
 
+    /// <summary>409: an agent has an open ask to date the journey, so the in-app model doesn't start to.</summary>
+    public const string DatesAsked = "datesAsked";
+
     /// <summary>409: the ask is for dates, and text or a Concept was to be added for it.</summary>
     public const string AskForDates = "askForDates";
 
@@ -312,6 +315,15 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
 
     public Task<Ask?> FindAsync(Guid personId, Guid id, CancellationToken ct = default) =>
         WithAsync(personId, (_, mine, _) => mine.Find(a => a.Id == id), ct);
+
+    /// <summary>Whether anyone's ask of a kind is open for a journey. One whose Person hasn't been back to see it run out isn't.</summary>
+    public async Task<bool> IsOpenAsync(Guid journeyId, string kind, CancellationToken ct = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var since = time.GetUtcNow().UtcDateTime - Lasts;
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Asks.AnyAsync(a => a.JourneyId == journeyId && a.Kind == kind
+            && ((a.State == AskState.Waiting && a.WaitingSince > since) || (a.State == AskState.Taken && a.HeardAt > since)), ct);
+    }
 
     /// <summary>The Person's asks that wait and came after a place in the queue, and what completes when one of theirs changes.</summary>
     public async Task<(IReadOnlyList<Ask> Waiting, Task Changed)> WaitingAfterAsync(Guid personId, long after, CancellationToken ct = default)
