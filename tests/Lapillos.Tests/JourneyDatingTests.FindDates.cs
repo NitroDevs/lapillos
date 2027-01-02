@@ -94,7 +94,7 @@ public sealed partial class JourneyDatingTests
         Assert.Equal([.. Enumerable.Repeat(1, 16), 2], model.Groups.Skip(groups).Select(g => g.Length));
         // What can't be read ends it all the same, and is left to another press.
         Assert.Equal("Topic 3", Assert.Single(done.GetProperty("failed").EnumerateArray()).GetProperty("name").GetString());
-        Assert.Equal((1, 1, false), ToRead(done));
+        Assert.Equal((1, 1, true), ToRead(done));
         Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
         model.Fails = null;
         Assert.Empty((await FoundAsync(app, url)).GetProperty("failed").EnumerateArray());

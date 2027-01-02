@@ -193,7 +193,9 @@ public static class PlanProgressRules
 
     /// <summary>Whether the next step looks for Eras, once no Concept is left to read but those that failed.</summary>
     public static bool IsNextToDivide(this KnowledgeJourney journey, PlanState plan, TextsNow texts) =>
-        plan.Dating is { ErasProblem: null } record && (record.On || record.Run is not null) && JourneyDating.NeedsEras(journey, record)
+        plan.Dating is { ErasProblem: null } record
+        && (record.Run is null ? record.On && JourneyDating.NeedsEras(journey, record)
+            : JourneyDating.HasNewsForEras(journey, record) && JourneyDating.MayDivide(journey, record))
         && journey.NextToDate(plan, texts).Count == 0;
 
     /// <summary>How far finding dates has come, or nothing when they were never wanted.</summary>
@@ -211,7 +213,7 @@ public static class PlanProgressRules
         var unread = texts.Unread(record.Read);
         bool Failed(Concept c) => record.Failures.Any(f => f.Id == c.Id && !f.Again);
         var failed = JourneyDating.Left(journey, all, record, texts).Where(Failed).ToList();
-        var read = all.Where(c => c.ExploredAt is not null && c.Events.Count == 0 && !unread.Contains(c.Id)).ToList();
+        var read = all.Where(c => c.ExploredAt is not null && c.Events.Count == 0 && unread(c).Count == 0).ToList();
         return new(
             record.On, all.Count(c => c.Events.Count > 0) + read.Count + failed.Count, all.Count,
             [.. failed.Select(c => new PlanUndated(View.Id(c), c.Name, record.Failures.First(f => f.Id == c.Id).Message))],
