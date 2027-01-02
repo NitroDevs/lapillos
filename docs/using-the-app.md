@@ -1117,6 +1117,10 @@ has spent so far, where a price is set. A try that spends its cap with no Bridge
 find this one. Let it spend up to 30¢ more?" **Let it** asks for one more try with the same choices, which ends in a
 Bridge or in why there is none; **No** lets it go.
 
+With **My agent** on, [your own agent](explore-with-your-own-agent.md#building-a-bridge) looks for the Bridge instead, here
+and for **Try another** and **Reach further** below. Nothing is spent on the in-app model, so there is no cap or one more try, and its
+new stones appear on the map without the panel closing. **Write the bridge** still uses the in-app model.
+
 With the cursor on a stone of a Bridge not cemented yet, or of a cemented one with stones still Unexplored, a bar at
 the bottom right names where it goes from and to, and who asked for it when that wasn't the reader, with buttons below.
 Its close button hides it until the cursor leaves that Bridge. **Write the bridge**, filled, explores its Unexplored

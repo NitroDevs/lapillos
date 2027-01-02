@@ -21,7 +21,28 @@ public record AskMaterial(
     string About, string Journey, string? Goal, IReadOnlyList<AskedConcept> Concepts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SectionId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AskedLink>? Links = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AskedLink>? Links = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AskedBridge? Bridge = null);
+
+/// <summary>The Bridge to build.</summary>
+/// <param name="From">The Concept it starts from. Left out when the agent is to pick one.</param>
+/// <param name="To">The name it ends on: a Loose topic's, or that of a Concept on the map.</param>
+/// <param name="ToConceptId">Only between two Concepts.</param>
+/// <param name="Why">Why the Loose topic is wanted, or the way a Bridge between two Concepts should go, where somebody said.</param>
+/// <param name="MostHops">How many Hops it may have at most, and <paramref name="LeastHops"/> how many to aim for at least.</param>
+/// <param name="Way">The way the map joins the two Concepts now, each step a sentence.</param>
+/// <param name="Others">The stones of other Bridges between the two.</param>
+/// <param name="Replaces">The stones of the Bridge the Person wants another in place of.</param>
+public record AskedBridge(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AskedConcept? From, string To,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ToConceptId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why, int LeastHops, int MostHops,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Way,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Others,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Replaces);
+
+/// <param name="ConceptIds">The new stones, in order. Each is unexplored, with no text yet.</param>
+public record BridgeBuiltView(Guid BridgeId, IReadOnlyList<string> ConceptIds, string WhatToDo);
 
 /// <summary>One link of the Concept asked about, which reads as a sentence: from, label, to.</summary>
 /// <param name="ConceptId">The Concept at its other end.</param>
@@ -45,11 +66,11 @@ public record NoAskView(bool Nothing, string WhatToDo);
 [McpServerToolType]
 public static class AgentAskTools
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string>(["wait_for_ask", "take_ask", "report_ask", "finish_ask", "rewrite_concept"], StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> Names = new HashSet<string>(["wait_for_ask", "take_ask", "report_ask", "finish_ask", "rewrite_concept", "add_bridge"], StringComparer.Ordinal);
 
     /// <summary>What an agent is told of asks when it connects.</summary>
     public const string Instructions =
-        " The Person can leave Explore, Questions, Tell me more, More topics, a topic from part of the text, Write afresh, Tie together and Find dates to you. If you can subscribe to MCP Events, subscribe to " +
+        " The Person can leave Explore, Questions, Tell me more, More topics, a topic from part of the text, Write afresh, Tie together, Bridges and Find dates to you. If you can subscribe to MCP Events, subscribe to " +
         AgentEvents.Name + ", and call take_ask with the askId of each. If you can't, call wait_for_ask again and again. Do either only " +
         "when the Person asks you to listen.";
 
@@ -122,6 +143,33 @@ public static class AgentAskTools
         "Add no text and no Concepts for this. Then call finish_ask, as done also when there was nothing to date, with a note that says " +
         "so, and tell the Person in the chat, in a line or two, what you dated. If you can't do it, call finish_ask with declined or " +
         "failed and why.";
+
+    private const string Bridge =
+        "The Person asked for a Bridge in the app: a short chain of real topics that leads, one Hop at a time, from an explored " +
+        "Concept on the map to material.bridge.to. See the map with get_journey. Each Hop is the next topic and a label that makes " +
+        "\"the topic before, label, this topic\" a true sentence, such as \"Tephra\" \"is studied by\" \"Volcanology\". Every Hop " +
+        "must be a direct, factual relationship that a knowledgeable reader would accept, never a shared theme, a loose association " +
+        "or a pun. Check each one with the tools and sources they let you use. Use no topic that is explored on the map already, and " +
+        "none twice. Aim for material.bridge.leastHops to mostHops Hops, fewer when the two are closer, and never more. Don't pad it. " +
+        "The last Hop's name is material.bridge.to, exactly, and no Hop before it may be that topic under another name. ";
+
+    private const string BridgePick =
+        "Pick the explored Concept that gives the best Bridge, and give its conceptId as from. ";
+
+    private const string BridgeAnotherWay =
+        "Both ends are on the map, so go another way: through nothing in material.bridge.way or material.bridge.others, under any " +
+        "name, and with at least one new topic between them. material.bridge.why, if there, is how the Person would like it to go. ";
+
+    private const string BridgeInstead =
+        "It takes the place of a Bridge the Person wasn't happy with, through material.bridge.replaces. Find other topics than those. " +
+        "That Bridge goes only once yours is saved. ";
+
+    private const string BridgeEnd =
+        "Then call add_bridge once, with this askId and every Hop in order. If it says what is wrong, mend that and call it again. If you " +
+        "go more than five minutes without, call report_ask, which also says if they cancelled. Write no text for the new topics: the " +
+        "Person explores them. Then call finish_ask as done, and tell the Person in the chat, in a line or two, which way it goes. " +
+        "Having no good Bridge is a good answer, and a weak or invented Hop a bad one: then call finish_ask with declined and why, in " +
+        "one sentence they will read in the app.";
 
     private const string HasText = "It has its text already.";
 
@@ -242,6 +290,7 @@ public static class AgentAskTools
         {
             return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.NothingWritten,
                 ask.Kind == Ask.Topics ? "Add a Related Topic with add_concept and this askId first."
+                : ask.Kind == Ask.Bridge ? "Build it with add_bridge first, or finish as declined when there is no good way across."
                 : ask.Kind == Ask.Refresh ? "Write the text with rewrite_concept first, or finish as declined or failed."
                 : ask.MakesTopic && ask.TopicId is null ? "Name the topic with add_concept and this askId first, or finish as declined or failed."
                 : "Write a Section with add_section and this askId first, or finish as declined or failed.");
@@ -326,12 +375,93 @@ public static class AgentAskTools
                 linksLeftOut.Count > 0 ? linksLeftOut : null);
     }
 
+    [McpServerTool(Name = "add_bridge", Destructive = false)]
+    [Description(
+        "Builds the Bridge an ask of the kind bridge is for, and only that: every Hop at once, from an explored Concept on the map to " +
+        "the topic it ends on. The app checks it, and saves all of it or nothing. A refusal with bridgeUnfit says what to mend. " +
+        "The topics between are new and unexplored.")]
+    public static async Task<CallToolResult> AddBridge(
+        IHttpContextAccessor accessor, AgentAsks asks, JourneyWriter writer,
+        [Description("The journey's id, a GUID.")] Guid journeyId,
+        [Description("The askId it was taken with.")] Guid askId,
+        [Description("The Hops in order. The last one's name is where the Bridge ends.")] IReadOnlyList<HopPart> hops,
+        [Description("The explored Concept it starts from, such as c12. Only when the ask leaves that to you.")] string? from = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        var (ask, notYours) = await ForAsync(http, me, askId, journeyId, adds: false, ct);
+        if (notYours is not null)
+        {
+            return notYours;
+        }
+
+        if (ask is not { Kind: Ask.Bridge })
+        {
+            return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, "Use add_bridge for a bridge ask only.");
+        }
+
+        int? start = from is null ? null : JourneyEndpoints.IdOf(from);
+        if (start is not null && ask.ConceptIds is [var chosen, ..] && start != chosen)
+        {
+            return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk,
+                $"The Person chose where this Bridge starts: {View.Id(chosen)}. Leave from out.");
+        }
+
+        // A call can give null for any of them.
+        var parts = (hops ?? []).Select(h => h ?? new(null, null, null)).ToList();
+        if (parts.Count == 0)
+        {
+            return Unfit("Give the Hops in order, or finish the ask as declined when there is no good way across.");
+        }
+
+        if (AgentTools.Lines([.. parts.Take(BridgeSettings.MostHops).SelectMany((h, i) => new[]
+            {
+                ($"hops[{i}].name", h.Name, MapLimits.Name, true), ($"hops[{i}].label", h.Label, MapLimits.Label, true),
+                ($"hops[{i}].why", h.Why, MapLimits.Why, false),
+            })]) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var (bridged, unfit) = await writer.AddBridgeByAgentAsync(me.Person.Id, me.Person.ReaderName, ask, start, parts, ct);
+        if (bridged is not null)
+        {
+            return AgentTools.Answer(new BridgeBuiltView(bridged.BridgeId, [.. bridged.Concepts.Select(c => c.Id)],
+                "It is on the map. Call finish_ask as done."), McpServer.Json);
+        }
+
+        if (ReferenceEquals(unfit, JourneyWriter.AskEnded))
+        {
+            return NotYours();
+        }
+
+        if (unfit!.AskAgain)
+        {
+            return Unfit(ToAgent(unfit.Why));
+        }
+
+        // The map moved on, and no other Hops would mend that.
+        await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, unfit.Why, ct);
+        return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.BridgeImpossible, $"{unfit.Why} The ask is closed: stop working on it.");
+
+        static CallToolResult Unfit(string why) => AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.BridgeUnfit, why);
+    }
+
+    /// <summary>What is wrong with a Bridge, which is worded for the reader about the in-app model, said to the agent that made it.</summary>
+    private static string ToAgent(string why) =>
+        why.StartsWith("The AI ", StringComparison.Ordinal) ? $"You {why["The AI ".Length..]}" : why;
+
     /// <summary>
     /// The ask a write is for, or why the write is refused: the ask isn't this agent's, or no longer, as when the Person
     /// cancelled it, or it is about another journey. Otherwise the write shows that the agent is still at work on it.
     /// While <c>Mcp:Asks</c> is off there are none, and an id is ignored.
     /// </summary>
-    /// <param name="adds">The write adds text or a Concept, which an ask for dates doesn't want.</param>
+    /// <param name="adds">The write adds text or a Concept, which an ask for dates or a Bridge doesn't want.</param>
     internal static async Task<(Ask? Ask, CallToolResult? Refused)> ForAsync(
         HttpContext http, AgentCaller me, Guid? askId, Guid journeyId, bool adds, CancellationToken ct)
     {
@@ -344,6 +474,8 @@ public static class AgentAskTools
         return (ask, ask is null ? NotYours()
             : adds && ask.Kind == Ask.Dates ? AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.AskForDates,
                 "This ask is for dates, so nothing is added to the journey's text or map for it. Go on with set_timeline.")
+            : adds && ask.Kind == Ask.Bridge ? AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk,
+                "This ask is for a Bridge. Give all of it at once with add_bridge, and write no text for it.")
             : null);
     }
 
@@ -398,6 +530,11 @@ public static class AgentAskTools
         if (journey is not null && ask.Kind == Ask.Dates)
         {
             return await DescribeDatesAsync(me, asks, writer, ask, journey, ct);
+        }
+
+        if (journey is not null && ask.Kind == Ask.Bridge)
+        {
+            return await DescribeBridgeAsync(me, asks, writer, ask, journey, ct);
         }
 
         // A topic named already, by an agent that then went quiet, has only its text left to write.
@@ -492,6 +629,35 @@ public static class AgentAskTools
                 ask.TopicId is null ? ask.SectionId : null, ask.Kind == Ask.Highlight && ask.TopicId is null ? ask.Words : null,
                 links.Count > 0 ? links : null),
             ask.Kind == Ask.Question ? ask.Words : null, ask.Documents);
+    }
+
+    /// <summary>What a taken ask for a Bridge is about, as the map is now.</summary>
+    private static async Task<TakenAskView?> DescribeBridgeAsync(
+        AgentCaller me, AgentAsks asks, JourneyWriter writer, Ask ask, KnowledgeJourney journey, CancellationToken ct)
+    {
+        if (ask.WrittenAt is not null)
+        {
+            // The agent built it and then went quiet.
+            await asks.EndAsync(me.Person.Id, ask.Id, AskState.Done, null, ct);
+            return null;
+        }
+
+        var ((refused, loose, from, to, why, _), range, way, others, replaced) = writer.BridgeFor(journey, me.Person.Id, ask);
+        if (refused is not null)
+        {
+            await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, JourneyWriter.WhyNot(new(refused, loose)), ct);
+            return null;
+        }
+
+        List<Concept> ends = [.. new[] { from, to }.OfType<Concept>()];
+        return new(ask.Id, ask.Kind, ask.JourneyId, [.. ends.Select(View.Id)],
+            Bridge + (from is null ? BridgePick : "") + (to is null ? "" : BridgeAnotherWay) + (replaced.Count > 0 ? BridgeInstead : "") + BridgeEnd,
+            new(About, journey.Root.Name, journey.Goal, [.. ends.Select(c => new AskedConcept(View.Id(c), c.Name))],
+                Bridge: new(from is null ? null : new(View.Id(from), from.Name), to?.Name ?? loose!.Name, to is null ? null : View.Id(to),
+                    to is null ? loose!.Why : why, range.Least, range.Most, OrNone(way), OrNone(others), OrNone(replaced))),
+            null, null);
+
+        static IReadOnlyList<string>? OrNone(IReadOnlyList<string> names) => names.Count > 0 ? names : null;
     }
 
     /// <summary>What a taken ask for dates is about: the Concepts that have text now.</summary>

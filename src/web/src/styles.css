@@ -3096,6 +3096,10 @@ figure.picture img {
 .bridge-steps li:last-child {
   color: var(--ink);
 }
+.bridge-waiting {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
 .bridge-none {
   margin: 10px 0 0;
   color: var(--danger);
