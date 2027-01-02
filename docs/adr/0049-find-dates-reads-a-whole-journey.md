@@ -1,7 +1,7 @@
 # Find dates reads a whole journey, planned or not
 
 Accepted, 2 January 2027, from [issue 275](https://github.com/NitroDevs/lapillos/issues/275), which says how it is to work
-in the app. Its first two parts are built on the server, and the app doesn't offer them yet.
+in the app. The server's first two parts are built, and the app offers them ([Finding dates](../using-the-app.md#finding-dates)).
 
 The in-app model dates a journey written from a plan ([ADR 0047](0047-the-app-dates-a-planned-journey.md)). A journey explored
 topic by topic has no plan, so only a reader's own agent could date it ([ADR 0044](0044-asks-to-find-dates.md)). Now its owner

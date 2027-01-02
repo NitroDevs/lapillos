@@ -3684,12 +3684,18 @@ figure.picture img {
 .toolbar .agent-choice:has(:checked) {
   background: var(--basalt-raised);
 }
-.agent-asks {
+.map-panels {
   position: absolute;
   z-index: 5;
   bottom: 62px;
   left: 16px;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
   max-width: calc(100% - 32px);
+}
+.agent-asks {
+  max-width: 100%;
   border-radius: var(--round-m);
   background: var(--paper);
   box-shadow: 0 10px 24px -14px rgb(37 43 41 / 0.6);
@@ -3753,6 +3759,36 @@ figure.picture img {
 }
 .agent-asks button:hover {
   background: var(--quiet-hover);
+}
+/* Finding dates with the in-app model, in the same place, or above the Timeline's list. */
+.dates-panel {
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 14px 16px;
+}
+.dates-panel p[role="alert"] {
+  padding: 0;
+}
+.dates-panel progress {
+  margin: 0;
+}
+.dates-panel .check {
+  padding: 0;
+}
+.dates-panel .threshold {
+  display: grid;
+  gap: 5px;
+}
+.dates-panel .threshold input {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
 }
 /* Where there isn't room for them all: a button at the toolbar's end, and the rest above it. */
 .map-options {
@@ -7242,8 +7278,15 @@ i.key-line.tree-cross {
 .find-dates p {
   margin: 0;
 }
-.find-dates button {
+.find-dates > button {
   text-decoration: underline;
+}
+.find-dates .dates-panel {
+  flex: 1 1 100%;
+  margin-bottom: var(--space-3);
+  width: 100%;
+  border: 1px solid var(--rule);
+  box-shadow: none;
 }
 .timeline-list h2 {
   margin: 0 10px var(--space-2);

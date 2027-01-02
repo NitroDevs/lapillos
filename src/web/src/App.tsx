@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   addressOf,
   follow,
@@ -65,6 +65,9 @@ export function App() {
   const [journey, setJourney] = useState<JourneyView | null>(null);
   /** The Concept to open the journey at, instead of where the reader left off. */
   const [startAt, setStartAt] = useState<string | null>(null);
+  /** The journey to open with its press of Find dates, which the reader left. */
+  const datesOf = useRef<string | null>(null);
+  const [goesOnWithDates, setGoesOnWithDates] = useState(false);
   /** What the Library shows, or null on the start page. */
   const [library, setLibrary] = useState(() => libraryIn(location));
   /** The page of the app's own that shows, or null. */
@@ -84,6 +87,8 @@ export function App() {
 
   const show = useCallback((next: JourneyView, at: string | null = null) => {
     setStartAt(at);
+    setGoesOnWithDates(datesOf.current === next.id);
+    datesOf.current = null;
     document.title = `${next.concepts.find((c) => c.id === next.rootId)!.name} · Lapillos`;
     setJourney(next);
     // One may have been opened while the journey was starting.
@@ -186,6 +191,7 @@ export function App() {
           key={journey.id}
           saved={journey}
           startAt={startAt}
+          goesOnWithDates={goesOnWithDates}
           onLeave={() => go(libraryAddress.current)}
           onDeleted={() => {
             // Replaced, so that Back does not return to a journey that is gone.
@@ -227,6 +233,10 @@ export function App() {
         <Start
           onStart={start}
           onOpen={(id) => go(addressOf(id))}
+          onFindDates={(id) => {
+            datesOf.current = id;
+            go(addressOf(id));
+          }}
           onLibrary={() => go("/journeys")}
           leaving={leaving}
           opening={opening}
@@ -302,6 +312,8 @@ interface StartProps {
     anchor?: ItemAnchor,
   ) => void;
   onOpen: (journeyId: string) => void;
+  /** Opens a journey to go on with its press of Find dates. */
+  onFindDates: (journeyId: string) => void;
   onLibrary: () => void;
   leaving: boolean;
   opening: boolean;
@@ -311,6 +323,7 @@ interface StartProps {
 function Start({
   onStart,
   onOpen,
+  onFindDates,
   onLibrary,
   leaving,
   opening,
@@ -577,15 +590,29 @@ function Start({
             </small>
           </div>
           {plans.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="button small give-goal"
-              onClick={() => setWriting(p.id)}
-            >
-              Resume planned journey: {p.name} (
-              {p.onlyDates ? "finding dates" : `${p.written} of ${p.total}`})
-            </button>
+            <Fragment key={p.id}>
+              {/* A plan with more to do goes on by itself, apart from the press. */}
+              {!(p.findDates && p.onlyDates) && (
+                <button
+                  type="button"
+                  className="button small give-goal"
+                  onClick={() => setWriting(p.id)}
+                >
+                  Resume planned journey: {p.name} (
+                  {p.onlyDates ? "finding dates" : `${p.written} of ${p.total}`}
+                  )
+                </button>
+              )}
+              {p.findDates && (
+                <button
+                  type="button"
+                  className="button small give-goal"
+                  onClick={() => onFindDates(p.id)}
+                >
+                  Go on finding dates: {p.name}
+                </button>
+              )}
+            </Fragment>
           ))}
           {offered.length > 0 && (
             <details className="source-picker">

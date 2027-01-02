@@ -7,7 +7,7 @@ and says how it went. The model chosen in the app isn't called. Why it works so 
 [ADR 0043](adr/0043-asks-to-a-persons-own-agent.md), [ADR 0046](adr/0046-asks-about-a-topics-text.md) and
 [ADR 0048](adr/0048-agents-build-bridges-when-asked.md).
 
-It is off by default. With it on, readers can also ask their agent to [find dates for the Timeline](#finding-dates). Chats and other features still use the in-app model, and the server needs one to start.
+It is off by default. With it on, readers can also leave it to their agent to [find dates for the Timeline](#finding-dates). Chats and other features still use the in-app model, and the server needs one to start.
 
 ## Turning it on
 
@@ -23,7 +23,7 @@ $env:Mcp__Asks = 'true'
 3. On a journey's map, tick **My agent**, and press a topic.
 
 **My agent** is one choice for every journey, kept in the browser. It isn't set for each journey, or kept with the Person, so
-another browser or device has its own, and starts with it unticked. **Find dates** is the one button that asks the agent either way.
+another browser or device has its own, and starts with it unticked. Unticked, the in-app model answers, also for **Find dates**.
 
 On an open Concept, ask a Question or press **Tell me more** or **More topics**. Watch or cancel the Ask above
 the Question box. A cancelled Question stays in the box so you can edit it and try again. If you choose PDFs, the
@@ -167,8 +167,10 @@ Kind `writeBridge`, for a Bridge on the map, whoever built it. One Ask is for ev
 
 An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
 [`set_timeline`](mcp-server.md#dating-a-journey). Why it is as it is, is in [ADR 0044](adr/0044-asks-to-find-dates.md).
-Anyone who can edit the journey can choose **Find dates** in the map toolbar or its options, or on the Timeline.
-The button asks about the whole journey, even with **My agent** unchecked. The Timeline fills as the agent works.
+With **My agent** ticked, anyone who can edit the journey can choose **Find dates** in the map toolbar or its options, or on the Timeline.
+The button asks about the whole journey, and the Timeline fills as the agent works. Unticked, it is
+[the in-app model](using-the-app.md#finding-dates) that answers, for the journey's owner only. It doesn't start while an
+Ask for the journey's dates is open.
 
 - It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
   by id and name, so a topic explored while it waited is in, one deleted is out, and one merged is the topic
