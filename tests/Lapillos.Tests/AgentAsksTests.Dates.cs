@@ -58,8 +58,8 @@ public sealed partial class AgentAsksTests
             Assert.Equal([("A collection opens", "1905"), ("A museum opens", "1910")], await DatesAsync(app.Client, id));
         }
 
-        // A list left out is an empty one here, where it takes nothing away.
-        Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, readSectionIds = read }));
+        // A word misspelt mustn't have the text count as read with no dates.
+        Assert.Contains("an empty list when it has no dates", Text(await SetDatesAsync(mcp, id, askId, new { conceptId = root, @event = events, readSectionIds = read })), StringComparison.Ordinal);
         // What can't be taken is refused, and nothing of the call is saved.
         string many = Text(await SetDatesAsync(mcp, id, askId, new
         {
@@ -109,9 +109,16 @@ public sealed partial class AgentAsksTests
         Json(await DateAsync(adas, id, root, hers));
 
         object[] events = [new { name = "The collection opened", date = "1905" }];
-        Assert.Contains("Someone else read this text", Text(await SetDatesAsync(berts, id, his, new { conceptId = root, events, readSectionIds = read })), StringComparison.Ordinal);
+        // Also together with text that only Bert's read.
+        Json(await AddSectionAsync(adas, id, root, null));
+        foreach (int[] sections in new[] { read, await SectionIdsAsync(berts, id, root) })
+        {
+            Assert.Contains("Someone else dated", Text(await SetDatesAsync(berts, id, his, new { conceptId = root, events, readSectionIds = sections })), StringComparison.Ordinal);
+        }
+
+        int more = (await SectionIdsAsync(berts, id, root)).Max();
         // What the other missed can still be added, and the one who read it first goes on.
-        Json(await SetDatesAsync(berts, id, his, new { conceptId = root, events = new[] { new { name = "A museum opens", date = "1910" } }, readSectionIds = Array.Empty<int>() }));
+        Json(await SetDatesAsync(berts, id, his, new { conceptId = root, events = new[] { new { name = "A museum opens", date = "1910" } }, readSectionIds = new[] { more } }));
         Json(await SetDatesAsync(adas, id, hers, new { conceptId = root, events = Array.Empty<object>(), readSectionIds = read }));
         Json(await FinishAsync(berts, his, "done"));
         Assert.Equal(2, await EventsAsync(app.Client, id));
@@ -128,11 +135,11 @@ public sealed partial class AgentAsksTests
         Assert.Contains("give the journey Eras", What(taken), StringComparison.Ordinal);
         object[] eras = [new { name = "Early finds", date = "1900/1910", conceptId = root }];
         Json(await ErasAsync(mcp, id, first, eras));
+        // Text that comes now is for the next press.
+        Json(await AddSectionAsync(mcp, id, root, null));
         Json(await FinishAsync(mcp, first, "done"));
-        Assert.Contains(AskCodes.DatesUpToDate, await (await AskDatesAsync(app.Client, id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         // With new text, they are looked at again only if that adds an Event.
-        Json(await AddSectionAsync(mcp, id, root, null));
         string second = await DatesAskedAsync(app.Client, id);
         taken = Json(await mcp.CallToolAsync("take_ask"));
         Assert.Contains("look again at the Eras the journey has, if you added an Event.", What(taken), StringComparison.Ordinal);

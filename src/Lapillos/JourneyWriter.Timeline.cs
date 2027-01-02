@@ -139,7 +139,7 @@ public partial class JourneyWriter
                 .AsSplitQuery()
                 .ToDictionaryAsync(c => c.Id, c => c.Sections);
             var giving = new TimelineGiving(journey, personId, agent, model, DateTime.UtcNow);
-            var reading = ask is null ? null : await DatesRead.OfAsync(db, ask, ids);
+            var reading = ask is null ? null : await DatesRead.OfAsync(db, ask, eras is null ? ids : [.. journey.Concepts.Select(c => c.Id)]);
             for (int i = 0; i < ids.Count; i++)
             {
                 giving.Date($"$.concepts[{i}]", journey.Concepts.Find(c => c.Id == ids[i]), concepts![i], new(texts.GetValueOrDefault(ids[i]) ?? []), reading);
@@ -163,12 +163,10 @@ public partial class JourneyWriter
                     return AgentChange.AskClosed;
                 }
 
-                if (reading.IsAny)
+                if (reading.Record(db, journey, lookedAtEras: eras is not null, DateTime.UtcNow))
                 {
                     kept.WrittenAt ??= DateTime.UtcNow;
                 }
-
-                reading.Record(db, journey, lookedAtEras: eras is not null, DateTime.UtcNow);
             }
 
             await db.SaveChangesAsync();
@@ -189,6 +187,7 @@ public partial class JourneyWriter
         private readonly TextsNow texts;
         private readonly Func<Concept, IReadOnlyList<int>> unread;
         private readonly HashSet<int> read = [], concepts = [];
+        private bool isAnyRead;
 
         private DatesRead(Ask ask, JourneyPlan? plan, TextsNow texts)
         {
@@ -199,9 +198,6 @@ public partial class JourneyWriter
 
         public static async Task<DatesRead> OfAsync(LapillosDb db, Ask ask, IReadOnlyCollection<int> conceptIds) =>
             new(ask, await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == ask.JourneyId), await TextsNow.OfAsync(db, conceptIds));
-
-        /// <summary>Whether the agent said of any Section that it read it.</summary>
-        public bool IsAny { get; private set; }
 
         /// <summary>Takes note of the Sections of a Concept that were read, before it is given any Event.</summary>
         /// <param name="adds">Whether it is then given an Event by a name it doesn't have.</param>
@@ -226,13 +222,13 @@ public partial class JourneyWriter
             }
 
             // Both read it at the same time. What they found may be the same under two names, which only the agent can tell.
-            if (sections.Count > 0 && adds && !sections.Intersect(left).Any()
+            if (adds && sections.Except(left).ToList() is { Count: > 0 } before
                 && concept.Events.Exists(e => e.AgentReaderId != ask.PersonId && e.WrittenAt > ask.AskedAt))
             {
-                return $"Someone else read this text of \"{concept.Name}\" meanwhile, and gave its Events. See them with get_timeline. If one is missing, give it with an empty readSectionIds.";
+                return $"Someone else dated \"{concept.Name}\" meanwhile. See its Events with get_timeline, leave Section {string.Join(", ", before)} out of readSectionIds, and give only Events that are missing.";
             }
 
-            IsAny |= sections.Count > 0;
+            isAnyRead |= sections.Count > 0;
             // With those that counted as read by its Events, which a record now says.
             read.UnionWith(sections);
             read.UnionWith(texts.Of(concept.Id).Except(left));
@@ -240,7 +236,10 @@ public partial class JourneyWriter
             return null;
         }
 
-        public void Record(LapillosDb db, KnowledgeJourney journey, bool lookedAtEras, DateTime now)
+        /// <returns>
+        /// Whether that answers the ask: the agent read something, or looked at the Eras with nothing left to read.
+        /// </returns>
+        public bool Record(LapillosDb db, KnowledgeJourney journey, bool lookedAtEras, DateTime now)
         {
             var after = record with
             {
@@ -261,6 +260,7 @@ public partial class JourneyWriter
             }
 
             kept.State = kept.State with { Dating = after };
+            return isAnyRead || (lookedAtEras && JourneyDating.Left(journey, journey.Concepts, after.Pressed(kept.IsDone), texts).Count == 0);
         }
     }
 
@@ -299,7 +299,13 @@ public partial class JourneyWriter
 
             if (reading is not null)
             {
-                given ??= [];
+                // A word misspelt mustn't have its text count as read with no dates.
+                if (given is null)
+                {
+                    problems.Add(new($"{path}.events", $"Give the Events to add to \"{concept.Name}\", or an empty list when it has no dates."));
+                    return;
+                }
+
                 var names = concept.Events.Select(e => Concept.KeyOf(e.Name)).ToHashSet();
                 // By its name alone, as it may be given again with a date or a quote that can't be taken.
                 var others = given.Select((e, i) => (Event: (AgentEventPart?)e, Index: i)).Where(e => e.Event?.Name is not { } name || !names.Contains(Concept.KeyOf(name))).ToList();
