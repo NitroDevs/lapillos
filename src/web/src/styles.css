@@ -4005,6 +4005,7 @@ figure.picture img {
   }
   .card-tabs button {
     min-height: 44px;
+    font-size: 14px;
   }
   .card-tabs .count {
     margin-left: 2px;
