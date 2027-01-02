@@ -2,6 +2,8 @@ import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState } from "react";
 import {
   ConceptError,
+  fetchPublicPreview,
+  type PublicPreview,
   putOnPublicList,
   shareJourney,
   takeOffPublicList,
@@ -12,7 +14,10 @@ import {
 } from "./ai";
 import { PUBLIC_LIST } from "./PublicList";
 
-interface Props {
+import { Preview, type PreviewNavigation } from "./Preview";
+interface Props extends Omit<PreviewNavigation, "onTopic"> {
+  /** Opens the topic, or says that the page doesn't have it: it may be new, or gone. */
+  onTopic: (id: string) => boolean;
   journeyId: string;
   name: string;
   sharing: Sharing;
@@ -66,12 +71,21 @@ export function ShareJourney({
   onListed,
   archived,
   hasGoal = false,
+  onTopic,
+  onFile,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [asking, setAsking] = useState<"read" | "edit" | "linkOff" | null>(
     null,
   );
+  const [preview, setPreview] = useState<PublicPreview | null>(null);
+  /** Which button asked for the preview being read. */
+  const [reading, setReading] = useState<"link" | "list" | null>(null);
+  const dismiss = () => {
+    setPreview(null);
+    setError(null);
+  };
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +93,13 @@ export function ShareJourney({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+
+  useEffect(() => {
+    if (preview) {
+      dialog.current?.querySelector("h2")?.focus();
+      dialog.current?.scrollTo(0, 0);
+    }
+  }, [preview]);
 
   const act = async (doing: () => Promise<void>) => {
     setSaving(true);
@@ -91,10 +112,30 @@ export function ShareJourney({
       setSaving(false);
     }
   };
+  const review = async (from: "link" | "list") => {
+    if (saving) return;
+    setReading(from);
+    await act(async () => {
+      setPreview(await fetchPublicPreview(journeyId));
+    });
+    setReading(null);
+  };
+  /** A button that opens the preview. While it is read, disabling the one pressed would drop the focus. */
+  const reviewButton = (from: "link" | "list", label: string) => (
+    <button
+      className="button"
+      onClick={() => void review(from)}
+      aria-disabled={reading === from}
+      disabled={saving && reading !== from}
+    >
+      {reading === from ? "Reading what it shows…" : label}
+    </button>
+  );
   const linkOn = () =>
     act(async () => {
       onPublicLink(await turnPublicLinkOn(journeyId));
       setCopied(false);
+      dismiss();
     });
   const list = (on: boolean) =>
     act(async () => {
@@ -136,13 +177,51 @@ export function ShareJourney({
       onCancel={(e) => {
         e.preventDefault();
         if (saving) return;
-        if (asking) setAsking(null);
+        if (preview) dismiss();
+        else if (asking) setAsking(null);
         else onClose();
       }}
     >
-      {asking === "linkOff" ? (
+      {preview ? (
         <>
-          <h2 id="share-title">Turn off the public link?</h2>
+          <h2 tabIndex={-1} id="share-title">
+            {publicLink
+              ? `What the public link shows for “${preview.name}”`
+              : `Make “${preview.name}” public?`}
+          </h2>
+          <p>
+            {listed
+              ? "It is on the Public list, so anyone who visits can read it without signing in."
+              : "Anyone with the link can read it without signing in."}
+          </p>
+          <Preview
+            data={preview}
+            onTopic={(id) => {
+              if (!onTopic(id))
+                setError(
+                  "The journey has changed, and that topic isn’t on this page’s map. Close this and look again.",
+                );
+            }}
+            onFile={onFile}
+            saving={saving}
+          />
+          {error && <p role="alert">{error}</p>}
+          <div>
+            {!publicLink && (
+              <button className="button" disabled={saving} onClick={linkOn}>
+                {saving ? "Turning on…" : "Make it public"}
+              </button>
+            )}
+            <button className="button" disabled={saving} onClick={dismiss}>
+              {publicLink ? "Done" : "Not now"}
+            </button>
+          </div>
+        </>
+      ) : asking === "linkOff" ? (
+        <>
+          <h2 tabIndex={-1} id="share-title">
+            Turn off the public link?
+          </h2>
           <p>
             Its address stops working for good, for anyone who has it. Turning
             the link on again makes a new address.
@@ -174,7 +253,7 @@ export function ShareJourney({
         </>
       ) : asking ? (
         <>
-          <h2 id="share-title">
+          <h2 tabIndex={-1} id="share-title">
             {asking === "read"
               ? `Let everyone read “${name}”?`
               : `Let everyone add to “${name}”?`}
@@ -210,7 +289,9 @@ export function ShareJourney({
       ) : (
         <>
           <header className="dialog-heading">
-            <h2 id="share-title">Share “{name}”</h2>
+            <h2 tabIndex={-1} id="share-title">
+              Share “{name}”
+            </h2>
             <CloseButton onClose={onClose} autoFocus />
           </header>
           <p>
@@ -249,12 +330,6 @@ export function ShareJourney({
                 without signing in.
               </p>
             )}
-            {publicLink?.personalText && (
-              <p className="hint">
-                It leaves out the text it cites from your own Sources, but the
-                AI’s own words may still say what they said.
-              </p>
-            )}
             {hasGoal && (
               <p className="hint">The journey’s goal shows there too.</p>
             )}
@@ -264,6 +339,7 @@ export function ShareJourney({
                   <button className="button" onClick={copy} disabled={saving}>
                     {copied ? "Copied" : "Copy link"}
                   </button>
+                  {reviewButton("link", "What it shows")}
                   <button
                     className="button plain danger"
                     onClick={() => setAsking("linkOff")}
@@ -273,9 +349,7 @@ export function ShareJourney({
                   </button>
                 </>
               ) : (
-                <button className="button" onClick={linkOn} disabled={saving}>
-                  Turn on the public link
-                </button>
+                reviewButton("link", "Turn on the public link")
               )}
             </div>
           </section>
@@ -316,6 +390,7 @@ export function ShareJourney({
                 )
               )}
               <div>
+                {reviewButton("list", "See what visitors can read")}
                 <button
                   className="button"
                   onClick={() => {

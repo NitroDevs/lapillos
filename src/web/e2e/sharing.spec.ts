@@ -230,9 +230,34 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   const share = page.getByRole("dialog", { name: `Share “${concept}”` });
   await expect(share).toContainText("Off.");
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const preview = page.getByRole("dialog", {
+    name: `Make “${concept}” public?`,
+  });
+  await expect(preview).toContainText("1 topic");
+  await expect(preview).not.toContainText("Worth a look first");
+  await preview.getByRole("button", { name: "Not now" }).click();
+  await expect(share).toContainText("Off.");
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   expect(address).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
 
+  const refreshed = page.waitForResponse((r) =>
+    r.url().endsWith("/public/preview"),
+  );
+  await share
+    .getByRole("button", { name: "What it shows", exact: true })
+    .click();
+  await refreshed;
+  const review = page.getByRole("dialog", {
+    name: /What the public link shows/,
+  });
+  await expect(review).toContainText("They won’t see");
+  await expect(
+    review.getByRole("button", { name: "Make it public" }),
+  ).toHaveCount(0);
+  await review.getByRole("button", { name: "Done" }).click();
+  await expect(share.getByLabel("The public link")).toHaveValue(address);
   // Someone else, with no cookies of this app's.
   const stranger = await browser.newContext();
   const theirs = await stranger.newPage();
@@ -268,6 +293,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
 
   // On again, it is a new address.
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   await expect(share.getByLabel("The public link")).not.toHaveValue(address);
 });
 
@@ -286,6 +312,7 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
     0,
   );
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   await expect(share).toContainText("Not on it.");
   await share.getByRole("button", { name: "Put it on the list" }).click();
@@ -382,6 +409,7 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   await expect(ask).toContainText("off the Public list");
   await ask.getByRole("button", { name: "Turn off", exact: true }).click();
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   await expect(share).toContainText("Not on it.");
 
   // So does archiving, which says so in the menu.
@@ -499,6 +527,21 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByText("1 personal Asset", { exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lava layers" })
+    .click();
+  await expect(
+    dialog.getByRole("heading", { name: "Lava layers" }),
+  ).toBeFocused();
+  await expect(dialog).not.toContainText("Saved as an Asset.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   await page.keyboard.press("Escape");
   const visitor = await browser.newPage();
@@ -540,6 +583,291 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button("Delete…").click();
   await button("Delete Image").click();
   await expect(dialog).toContainText("No Assets here yet.");
+});
+
+/** Imports a journey with something of each kind that the public preview lists. Answers its id and name. */
+async function importEverything(page: Page) {
+  const name = `Trust ${unique()}`;
+  await startJourney(page, name);
+  const file = await (
+    await page.request.get(`/api${new URL(page.url()).pathname}/export`)
+  ).json();
+  const start = file.concepts.find((c: any) => c.parentId === null);
+  const at = start.exploredAt;
+  const paper = await page.context().newPage();
+  const pdf = async (title: string) => {
+    await paper.setContent(`<h1>${title} ${unique()}</h1>`);
+    return paper.pdf();
+  };
+  const [notes, lost, cited] = [
+    await pdf("Notes"),
+    await pdf("Lost"),
+    await pdf("Cited"),
+  ];
+  await paper.close();
+  const hex = () => crypto.randomUUID().replaceAll("-", "");
+  const [citedId, looseId, bridgeId] = [hex(), `t${hex()}`, `b${hex()}`];
+  const passage = (source: string, title: string, text: string, more = {}) => ({
+    source,
+    title,
+    text,
+    heading: null,
+    retrievedAt: at,
+    visibility: "public",
+    ...more,
+  });
+  const section = (position: number, passages: object[], more = {}) => ({
+    ...start.sections[0],
+    id: undefined,
+    position,
+    text: `It fell.${passages.map((_, i) => `[${i + 1}]`).join("")}`,
+    topicId: null,
+    asset: null,
+    media: null,
+    sources: null,
+    highlights: [],
+    visibility: "public",
+    passages: passages.map((p, i) => ({ number: i + 1, ...p })),
+    ...more,
+  });
+  const asset = (
+    title: string,
+    kind: string,
+    mediaType: string,
+    more = {},
+  ) => ({
+    id: `a${hex()}`,
+    kind,
+    origin: "Upload",
+    title,
+    mediaType,
+    width: 0,
+    height: 0,
+    addedAt: at,
+    conceptIds: [start.id],
+    data: null,
+    visibility: "public",
+    ...more,
+  });
+  const zotero = { itemKey: "SMITH024", byline: "Smith et al., 2024" };
+  file.concepts = [
+    {
+      ...start,
+      sections: [
+        section(0, [
+          ...Array.from({ length: 10 }, (_, i) =>
+            passage("wikipedia", "Newspaper", `Newspapers said this, ${i}.`),
+          ),
+          passage("pages", "On trust", "It did.", {
+            itemKey: "https://example.org/trust",
+            byline: "example.org",
+          }),
+          passage("zotero", "A survey", "Trust fell.", zotero),
+          passage("zotero", "A survey", "Readers said so.", zotero),
+          passage("zotero", "No one’s paper", "It fell.", {
+            itemKey: "NOBODY20",
+            byline: "Proceedings of the 2024 Trust Conference",
+          }),
+        ]),
+        section(
+          1,
+          [
+            passage("documents", "Cited study", "We asked 400.", {
+              itemKey: citedId,
+              visibility: "personal",
+            }),
+          ],
+          {
+            visibility: "personal",
+            sources: [{ sourceId: "documents", use: "Cited" }],
+          },
+        ),
+        section(2, [], {
+          agent: { name: "Claude Code", readerId: null, reader: null },
+        }),
+      ],
+      events: [
+        { name: "In print", date: "1998", writtenAt: at, visibility: "public" },
+        {
+          name: "A private date",
+          date: "1999",
+          writtenAt: at,
+          visibility: "personal",
+        },
+      ],
+    },
+    {
+      ...start,
+      id: "made-printing",
+      name: "Printing",
+      parentId: start.id,
+      origin: "Loose",
+      sections: [section(0, [])],
+      events: [],
+      anchor: { sourceId: "plex", itemKey: "item/12" },
+      bridgeId,
+      hopLabel: "began with",
+      looseTopicId: looseId,
+      hopEvidence: {
+        sourceId: "zotero",
+        title: "A survey",
+        quote: "Readers said so.",
+        personal: true,
+      },
+    },
+  ];
+  file.crossLinks = [];
+  file.visits = [];
+  file.looseTopics = [
+    { id: looseId, name: "Printing", why: null, reader: null, createdAt: at },
+  ];
+  file.bridges = [
+    {
+      id: bridgeId,
+      fromId: start.id,
+      reach: "Close",
+      reader: null,
+      createdAt: at,
+    },
+  ];
+  file.assets = [
+    asset("Where we met", "Map", "application/vnd.lapillos.map+json", {
+      map: { place: "12 Example Street, Springfield" },
+    }),
+    asset("Notes", "Document", "application/pdf", {
+      data: notes.toString("base64"),
+    }),
+    asset("Lost paper", "Document", "application/pdf", {
+      data: lost.toString("base64"),
+    }),
+    asset("Cited study", "Document", "application/pdf", {
+      id: `a${citedId}`,
+      data: cited.toString("base64"),
+      conceptIds: [],
+      visibility: "personal",
+    }),
+  ];
+  const imported = await page.request.post("/api/journeys/import", {
+    data: file,
+  });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  // One file goes from the server, as after putting back a database without its files.
+  const folder = process.env.LAPILLOS_E2E_DB!.replace(/\.db$/, "-assets");
+  for (const entry of await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const path = join(entry.parentPath, entry.name);
+    if (entry.isFile() && (await readFile(path)).equals(lost)) await rm(path);
+  }
+  return { id: (await imported.json()).id as string, name };
+}
+
+test("the public preview says what a visitor gets and what stays out, once it can be read", async ({
+  page,
+}) => {
+  const { id, name } = await importEverything(page);
+  await page.goto(`/journeys/${id}`);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${name}”` });
+  const turnOn = share.getByRole("button", { name: "Turn on the public link" });
+
+  // While it is read the button says so, and keeps the focus when that fails. The link stays off.
+  const route = "**/public/preview";
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(route, async (r) => {
+    await failing;
+    await r.fulfill({ status: 500, body: "" });
+  });
+  await turnOn.click();
+  const reading = share.getByRole("button", { name: "Reading what it shows…" });
+  await expect(reading).toHaveAttribute("aria-disabled", "true");
+  await expect(reading).toBeFocused();
+  fail();
+  await expect(share.getByRole("alert")).toBeVisible();
+  await expect(turnOn).toBeFocused();
+  await expect(share).toContainText("Off.");
+  await page.unroute(route);
+
+  await turnOn.click();
+  const preview = page.getByRole("dialog", { name: `Make “${name}” public?` });
+  await expect(preview).toContainText("2 topics, 1 event");
+  expect(await preview.locator("summary").allTextContents()).toEqual([
+    "11 quotes, and 3 more without their words, from 4 works, including 2 from your Zotero library",
+    "1 place, with exactly where it is",
+    "1 PDF, available to download in full",
+    "The title of 1 Asset whose file is missing from the server",
+    "1 part by agents who may have used material left out here",
+    "1 Zotero paper missing an author or year",
+    "1 work quoted 10 or more times",
+    "1 part marked personal",
+    "1 PDF cited in the text but not linked with a topic",
+    "1 event",
+    "Which personal item started 1 topic",
+    "The words of 3 quotes from your own Sources",
+  ]);
+  const list = (label: string | RegExp) =>
+    preview
+      .locator("details")
+      .filter({ has: page.locator("summary", { hasText: label }) })
+      .getByRole("listitem");
+  for (const summary of await preview.locator("summary").all())
+    await summary.click();
+  await expect(list(/^11 quotes/)).toHaveText([
+    "NewspaperWikipedia, 10 quotes, 1 topic, 240 characters",
+    "A survey — Smith et al., 2024your Zotero library, 2 quotes without their words, 1 topic",
+    "On trust — example.orgpages you gave, 1 quote, 1 topic, 7 characters",
+    "No one’s paper — Proceedings of the 2024 Trust Conferenceyour Zotero library, 1 quote without its words, 1 topic",
+  ]);
+  // The address goes public with the place, so it is said here.
+  await expect(list(/^1 place/)).toHaveText(
+    "Where we met (Place)12 Example Street, Springfield",
+  );
+  await expect(list(/^1 PDF, available/)).toHaveText("Notes");
+  await expect(list(/whose file is missing/)).toHaveText("Lost paper (PDF)");
+  await expect(list(/not linked with a topic/)).toHaveText("Cited study");
+  await expect(list("1 event")).toContainText("A private date (1999)");
+  await expect(preview).toContainText(
+    "What 1 step of a Bridge was checked against.",
+  );
+  // What may leak is under what they will see.
+  const text = await preview.innerText();
+  expect(text.indexOf("which may say what they said")).toBeGreaterThan(-1);
+  expect(text.indexOf("which may say what they said")).toBeLessThan(
+    text.indexOf("They won’t see"),
+  );
+  await preview.screenshot({ path: test.info().outputPath("preview.png") });
+
+  // On the Public list, it says that no link is needed.
+  await preview.getByRole("button", { name: "Make it public" }).click();
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await expect(share).toContainText("On it.");
+  await page.route(route, async (r) => {
+    const response = await r.fetch();
+    const json = await response.json();
+    json.hidden.startedFrom = [{ id: "c999999", name: "Added since" }];
+    await r.fulfill({ response, json });
+  });
+  await share
+    .getByRole("button", { name: "See what visitors can read" })
+    .click();
+  const review = page.getByRole("dialog", {
+    name: /What the public link shows/,
+  });
+  await expect(review).toContainText(
+    "It is on the Public list, so anyone who visits can read it",
+  );
+
+  // The preview can be newer than the page. A topic the page doesn't have isn't opened, and the page stays.
+  await review.getByText("Which personal item started 1 topic").click();
+  await review.getByRole("button", { name: "Added since" }).click();
+  await expect(review.getByRole("alert")).toContainText(
+    "isn’t on this page’s map",
+  );
+  await review.getByRole("button", { name: "Done" }).click();
+  await expect(share).toContainText("On it.");
 });
 
 test("a place is read before it is kept, opens in Google Maps, and shows on the public link once public", async ({
@@ -655,6 +983,7 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   const visitor = await browser.newPage();
   visitor.on("request", (r) => {

@@ -76,6 +76,27 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         Assert.Equal(["Printing"], hidden.GetProperty("startedFrom").EnumerateArray().Select(c => Str(c, "name")));
     }
 
+    [Theory]
+    [InlineData("personal")]
+    [InlineData("public")]
+    public async Task A_PDF_that_is_cited_but_linked_with_no_topic_is_said_to_be_left_out(string visibility)
+    {
+        // Cited by a personal part alone, and then by one that shows.
+        string id = await ImportAsync(pdfLinked: false, pdfVisibility: visibility);
+        foreach (var hidden in new[] { (await MatchesAsync(id)).GetProperty("hidden"), await ShowAnswerAsync() })
+        {
+            var pdf = Assert.Single(hidden.GetProperty("files").EnumerateArray());
+            Assert.Equal(("The survey", "Document", 0), (Str(pdf, "title"), Str(pdf, "kind"), pdf.GetProperty("concepts").GetArrayLength()));
+        }
+
+        async Task<JsonElement> ShowAnswerAsync()
+        {
+            int section = Int((await PreviewAsync(id)).GetProperty("hidden").GetProperty("sections")[0], "id");
+            await PutAsync($"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
+            return (await MatchesAsync(id)).GetProperty("hidden");
+        }
+    }
+
     [Fact]
     public async Task What_it_counts_is_what_anyone_with_the_link_gets()
     {
@@ -174,7 +195,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     /// A journey with something of each kind that a public link shows and leaves out. Its topics: the start, a Bridge to
     /// Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
     /// </summary>
-    private async Task<string> ImportAsync()
+    private async Task<string> ImportAsync(bool pdfLinked = true, string pdfVisibility = "personal")
     {
         var at = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         const string Loose = "t0198a0000000700080000000000000a1", Bridge = "b0198a0000000700080000000000000b1", Way = "b0198a0000000700080000000000000b2";
@@ -303,7 +324,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             assets = new object[]
             {
                 Asset("a0198a0000000700080000000000000c1", "Image", "Front page", "image/png", Images.Png, "public", "c1", "c3"),
-                Asset("a" + Pdf, "Document", "The survey", "application/pdf", Pdfs.Plain(), "personal", "c1"),
+                Asset("a" + Pdf, "Document", "The survey", "application/pdf", Pdfs.Plain(), pdfVisibility, pdfLinked ? ["c1"] : []),
                 Asset("a0198a0000000700080000000000000c3", "Image", "A radio", "image/gif", Images.Gif, "personal", "c3"),
                 new
                 {

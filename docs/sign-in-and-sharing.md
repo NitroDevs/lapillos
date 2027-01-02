@@ -209,8 +209,7 @@ The web app's side of slice 6, built:
   `textKeptBack` shows its title and reference and says its text is kept back. A 404 says the link isn't one Lapillos
   made, or its owner turned it off, and a 429 says to wait, in the server's words.
 - On a journey the owner owns, in the Share panel: a public link switch, the link to copy while it is on, and Turn off,
-  which asks first and says the old address stops working for good. While `personalText` is true, the switch says the
-  page leaves out personal Sources' text, but the model's own words may still paraphrase it.
+  which asks first and says the old address stops working for good.
 - `ownerOnly` and `publicLimit` shown in the server's words.
 
 The Public list, data version 40, as in [ADR 0034](adr/0034-listed-journeys-have-an-address-of-their-own.md):
@@ -259,7 +258,8 @@ The web app's side of the Public list, built:
 
 The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
 routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
-app puts its own address before it. Turning the link on isn't asked about, as it can be turned off; turning it off is.
+app puts its own address before it. Turning the link on shows first what it reveals, as in
+[The Public preview](#the-public-preview), and turning it off is asked about.
 
 The seventh, passkeys, data version 16, as in [Passkeys](#passkeys):
 
@@ -710,6 +710,12 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 
 ### The Public preview
 
+In Share, **Turn on the public link** opens the preview. Only **Make it public** turns the link on.
+Once it is on, **What it shows** beside **Copy link** opens a fresh preview, as does **See what visitors can read**
+beside **Put it on the list**. Expand a count to see its list. A place shows where it is, as a visitor sees it, and quotes
+that show without their words are counted apart.
+The preview flags Zotero papers missing an author or year and works quoted at least ten times.
+
 `GET /api/journeys/{id}/public/preview` tells the owner what the journey's public link shows, before they turn it on and
 at any time after. It asks nothing of a model and changes nothing. It is 403 `ownerOnly` for anyone else who can read the
 journey, and 404 for anyone who can't. It is worked out from what the public routes answer with, so it can't say
@@ -741,6 +747,8 @@ something else than they do.
   words are no longer in the text. `hidden.hopChecks` counts the checks of a Bridge's Hops that stay out, as
   that of the Hop that closes one always does, and `hidden.startedFrom` names the Concepts that were started from a
   personal item and don't say which.
+- **`hidden.files`** has the personal Assets linked with the Concepts shown, and each PDF their text cites, personal parts
+  included, that is linked with none of them. Such a PDF has no `concepts`, and is left out even when it is public.
 - **What is never public** isn't in the list, as no public link shows it: the owner's name, who read what, Chats, costs,
   Versions, the web pages readers added to a Concept, the tray of Loose topics, and topics nobody explored. A Bridge's
   stones are the exception, and count among `topics`.
