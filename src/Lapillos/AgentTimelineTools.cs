@@ -31,7 +31,8 @@ public static class AgentTimelineTools
     [Description(
         "Dates Concepts of a journey, and divides its time into Eras. For each Concept given, its events replace every Event " +
         "agents gave it for this Person, and in their own journey those of the app's own model, so give them all. One a Person corrected by hand stays as it is. eras replaces all the journey's Eras. What " +
-        "is left out stays as it was, so date a large journey a few Concepts at a time. All of a call is saved, or none, with " +
+        "is left out stays as it was, so date a large journey a few Concepts at a time. For an ask to find dates events only adds to what a " +
+        "Concept has: no Event there is changed or removed, and one given again by its name is left out. All of a call is saved, or none, with " +
         "every problem and where it is. Read the Concept first with read_concept, and give the few Events a reader would want on a " +
         "timeline, each once, at the Concept that tells most about it, with a quote where a Passage there dates it.")]
     public static async Task<CallToolResult> SetTimeline(
@@ -51,7 +52,8 @@ public static class AgentTimelineTools
             return refused;
         }
 
-        if ((await AgentAskTools.ForAsync(http, me, askId, journeyId, adds: false, ct)).Refused is { } notYours)
+        var (ask, notYours) = await AgentAskTools.ForAsync(http, me, askId, journeyId, adds: false, ct);
+        if (notYours is not null)
         {
             return notYours;
         }
@@ -65,12 +67,13 @@ public static class AgentTimelineTools
         try
         {
             return await writer.SetTimelineByAgentAsync(
-                journeyId, me.Person.Id, me.Writer, model.Trim(), concepts, eras) switch
+                journeyId, me.Person.Id, me.Writer, model.Trim(), concepts, eras, ask is { Kind: Ask.Dates } ? ask : null) switch
             {
                 AgentChange.Done => await AnswerAsync(
                     http, me, journeyId, [.. (concepts ?? []).Select(c => JourneyEndpoints.IdOf(c.ConceptId))], ct),
                 AgentChange.ErasOfOthers => AgentTools.Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
                     "Another Person's agent gave this journey its Eras. Only the journey's owner may replace them."),
+                AgentChange.AskClosed => AgentAskTools.NotYours(),
                 _ => AgentTools.NotFound(),
             };
         }

@@ -46,7 +46,20 @@ can have the in-app model do it too.
   whether Eras are looked at, and how many of them the reader has a say in, with the price of the model. The app makes the estimate, as it does for a plan, and shows it before the first call.
 - **The in-app model waits for an agent that was asked for the same,** whoever asked. An Ask that nobody takes runs out after
   an hour. An agent told in its own chat to date the journey isn't held back. A Concept it dates during a call is passed over.
-- **Only the owner can press it,** as it spends the owner's money. Anyone who can edit sees what is new.
+- **A reader's own agent goes by the same record.** `take_ask` gives it only the Concepts with text that nobody has read, each
+  with its Sections to read, and `read_concept` can give those alone. Many people will use Lapillos with only an agent, and
+  would pay for the whole read on each press. With nothing new no Ask is made.
+- **The agent says which Sections it read,** also where they gave no dates: `readSectionIds` in `set_timeline`, refused when left
+  out. The server can't tell otherwise, and text written after the agent read a topic has to stay unread. An agent that
+  said nothing of the kind can't finish the Ask as done.
+- **For such an Ask an agent only adds Events.** One whose name the Concept has is left out. Someone who wants an agent to
+  correct or remove one tells it so in its own chat, and `set_timeline` without the Ask replaces whole lists as before.
+  `readSectionIds` without an Ask is refused, as a list meant to be added would take the others away.
+- **An Event is refused for a Concept with text that nobody read, until that is read.** That text would count as read by it.
+- **The agent keeps the Eras up to date too,** under the same conditions as the in-app model, where the Person it works for may replace them: the owner's
+  may replace any, and an editor's only those given for that editor. Giving them unchanged, or an empty list, counts
+  as having looked.
+- **Only the owner can press it for the in-app model,** as it spends the owner's money. Anyone who can edit sees what is new.
 
 ## How it is asked
 
@@ -62,9 +75,8 @@ Each answers with the same view: what is left to read, how far a press has come,
 `GET /api/journeys/plans` lists a press that isn't done, with `findDates`. `onlyDates` still says whether the
 journey is written, as a plan may have more to do.
 
-## Later
-
-- The reader's own agent given only what wasn't read before, and told to keep Eras up to date: the third part of the issue.
+`POST /api/journeys/{id}/askDates` asks the reader's own agent, and answers 409 `datesUpToDate` when it would have nothing to
+do.
 
 ## Considered
 

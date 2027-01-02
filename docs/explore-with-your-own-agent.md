@@ -172,15 +172,23 @@ The button asks about the whole journey, and the Timeline fills as the agent wor
 [the in-app model](using-the-app.md#finding-dates) that answers, for the journey's owner only. It doesn't start while an
 Ask for the journey's dates is open.
 
-- It is about the whole journey, or some of its Concepts. `take_ask` lists those that have text when the agent takes it,
-  by id and name, so a topic explored while it waited is in, one deleted is out, and one merged is the topic
-  it was merged into.
-- For the whole journey the agent gives Eras too, if it has Events and no Eras. For some Concepts it gives only those
-  Events, and leaves the Eras alone.
-- It sees what is dated already, and keeps what is right, so an Ask put back half done goes on from there.
+- **It reads only what is new.** `take_ask` lists the Concepts with text that nobody has read for dates yet, each with its
+  `sectionIds`: topics explored since the last time, and Sections added by **Tell me more**. What the in-app model read
+  counts too. With nothing new, no Ask is made, and the answer is 409 `datesUpToDate`. Where nothing was recorded, as for a topic
+  dated before this was kept, text older than its newest Event counts as read
+  ([ADR 0049](adr/0049-find-dates-reads-a-whole-journey.md)).
+- That list is made when the agent takes the Ask, so a topic explored while it waited is in, one deleted is out, and one
+  merged is the topic it was merged into. An Ask put back half done goes on from there.
+- **It says what it read.** It names each Concept in `set_timeline` with `readSectionIds`, also one with no dates, so that
+  nobody reads that text again. Text written after it read a topic stays new.
+- **It only adds Events.** None is changed or removed, and one given again by its name is left out. To have your agent
+  review, correct or remove dates, ask it in its own chat.
+- **Eras:** for the whole journey the agent gives some if there are none and it has five Events or more. If there are, it looks at them again
+  when Events were added or corrected since. The owner's agent may change any, and someone else's only those it gave
+  for that Person. An Ask about some Concepts leaves them alone.
 - `report_ask` says how many of the Concepts it has been through. A call to `set_timeline` with the `askId` shows that it is
   still at work, and doesn't change that count.
-- It may end as `done` with nothing dated, as some journeys have no dates. The note says so.
+- It may end as `done` with nothing dated, as some journeys have no dates, once it said what it read. The note says so.
 - It adds no text and no Concepts: `add_section` and `add_concept` with its `askId` are refused with 409 `askForDates`.
 - Cancelling keeps the dates given before.
 

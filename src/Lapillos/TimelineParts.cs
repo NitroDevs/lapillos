@@ -32,8 +32,10 @@ public record AgentEventPart(
 /// <summary>One Concept's Events, whole, as an agent gives them.</summary>
 public record AgentConceptEvents(
     [property: Description("The Concept's id, such as c12.")] string ConceptId,
-    [property: Description("Every Event this agent gives the Concept, at most 20. Empty takes away those it gave before.")]
-    IReadOnlyList<AgentEventPart> Events);
+    [property: Description("Every Event this agent gives the Concept, at most 20. Empty takes away those it gave before. With readSectionIds only those to add, and empty when there are none.")]
+    IReadOnlyList<AgentEventPart> Events,
+    [property: Description("Only with the askId of an ask to find dates, and always then: the ids of the Concept's Sections you have read for dates, also where they gave none.")]
+    IReadOnlyList<int>? ReadSectionIds = null);
 
 /// <summary>An Era an agent gives a journey.</summary>
 public record AgentEraPart(

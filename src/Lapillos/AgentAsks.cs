@@ -70,7 +70,7 @@ public class Ask
     public string? Words { get; init; }
     /// <summary>The PDFs chosen for a Question.</summary>
     public List<Guid>? Documents { get; init; }
-    /// <summary>When the agent first added a Section or Related Topic for this Ask.</summary>
+    /// <summary>When the agent first added a Section or Related Topic for this Ask, or said what it read for <see cref="Dates"/>.</summary>
     public DateTime? WrittenAt { get; set; }
 
     /// <summary>The Section to make a topic of, or that holds the highlighted words. It may be gone once the ask is taken.</summary>
@@ -220,6 +220,9 @@ public static class AskCodes
 
     /// <summary>409: none of the Concepts to date has text.</summary>
     public const string NothingToDate = "nothingToDate";
+
+    /// <summary>409: all text was read for dates, and nothing calls for another look at the Eras.</summary>
+    public const string DatesUpToDate = "datesUpToDate";
 
     /// <summary>409: no stone of the Bridge is left to write.</summary>
     public const string NothingToWrite = "nothingToWrite";
@@ -556,6 +559,43 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
 /// <param name="ConceptIds">The whole journey, when empty or left out.</param>
 public record AskDatesRequest(IReadOnlyList<string?>? ConceptIds = null);
 
+/// <summary>What an agent does with a journey's Eras, asked to find its dates.</summary>
+public enum ErasToAsk
+{
+    /// <summary>Leaves them as they are.</summary>
+    Leave,
+    /// <summary>Gives some, as there are none.</summary>
+    Give,
+    /// <summary>Looks at them again if it adds an Event.</summary>
+    ReviseIfAdded,
+    /// <summary>Looks at them again, as an Event was added or corrected since.</summary>
+    Revise,
+}
+
+/// <summary>What is left to find dates in for a Person's agent, by the same record as for the app's own model (ADR 0049).</summary>
+/// <param name="Concepts">Those with text that wasn't read before, each with its Sections to read.</param>
+public sealed record DatesToAsk(IReadOnlyList<(Concept Concept, IReadOnlyList<int> Sections)> Concepts, ErasToAsk Eras)
+{
+    public bool IsNothing => Concepts.Count == 0 && Eras is ErasToAsk.Leave or ErasToAsk.ReviseIfAdded;
+
+    /// <param name="asked">The Concepts to date. The whole journey, when empty.</param>
+    /// <param name="personId">Whose agent it is: it may only replace Eras that Person may.</param>
+    public static DatesToAsk Of(KnowledgeJourney journey, JourneyPlan plan, TextsNow texts, IReadOnlyCollection<int> asked, Guid personId)
+    {
+        var record = plan.State.Dating ?? DatingRecord.Unwanted;
+        // As a press would find it, which reads Concepts that have Events too.
+        var pressed = plan.State with { Dating = record.Pressed(plan.IsDone) };
+        var unread = texts.Unread(record.Read);
+        List<(Concept, IReadOnlyList<int>)> left =
+            [.. journey.Undated(pressed, texts).Where(c => asked.Count == 0 || asked.Contains(c.Id)).Select(c => (c, unread(c)))];
+        bool hasNews = JourneyDating.HasNewsForEras(journey, record);
+        bool mayReplace = journey.OwnerId == personId || journey.Eras.TrueForAll(e => e.AgentReaderId == personId);
+        return new(left, asked.Count > 0 || !mayReplace || (left.Count == 0 && !hasNews) || journey.DividesLater(pressed) ? ErasToAsk.Leave
+            : journey.Eras.Count == 0 ? ErasToAsk.Give
+            : hasNews ? ErasToAsk.Revise : ErasToAsk.ReviseIfAdded);
+    }
+}
+
 /// <summary>A Bridge to ask for: to a Loose topic, or between two explored Concepts.</summary>
 /// <param name="LooseTopic">The Loose topic it ends on. Left out for one between two Concepts.</param>
 /// <param name="From">The explored Concept it starts from, such as <c>c12</c>. For a Loose topic the agent picks when it is left out.</param>
@@ -629,10 +669,12 @@ public static class AskEndpoints
             Guid id, AskDatesRequest? request, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
         {
             var concepts = (request?.ConceptIds ?? []).Select(c => JourneyEndpoints.IdOf(c ?? "")).Distinct().ToList();
-            var journey = await writer.FindAsync(id, me.Id);
-            return journey is null || concepts.Exists(c => !journey.Concepts.Exists(on => on.Id == c)) ? Results.NotFound()
+            return await writer.FindForDatesAsync(id, me.Id) is not var (journey, plan, texts)
+                || concepts.Exists(c => !journey.Concepts.Exists(on => on.Id == c)) ? Results.NotFound()
                 : !ToDate(journey, concepts).Any() ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToDate,
                     "There is no text to find dates in yet. Explore a topic first.")
+                : DatesToAsk.Of(journey, plan, texts, concepts, me.Id).IsNothing ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.DatesUpToDate,
+                    "Dates are up to date. There is no new text to read.")
                 : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 

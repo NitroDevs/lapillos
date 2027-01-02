@@ -108,10 +108,14 @@ public partial class JourneyWriter
     /// </summary>
     /// <param name="concepts">The Concepts to date. None, when null.</param>
     /// <param name="eras">Every Era of the journey. They stay as they are, when null.</param>
+    /// <param name="ask">
+    /// The ask to find dates it is for, if it is for one. Events are only added then, and what was read is recorded as it is for
+    /// the app's own model, so that nobody reads it for dates again (ADR 0049).
+    /// </param>
     /// <exception cref="ImportException">Something given can't be taken. Every problem is in it, with where it is.</exception>
     public async Task<AgentChange> SetTimelineByAgentAsync(
         Guid journeyId, Guid personId, AgentWriter agent, string model,
-        IReadOnlyList<AgentConceptEvents>? concepts, IReadOnlyList<AgentEraPart>? eras)
+        IReadOnlyList<AgentConceptEvents>? concepts, IReadOnlyList<AgentEraPart>? eras, Ask? ask = null)
     {
         await changing.WaitAsync();
         try
@@ -135,9 +139,10 @@ public partial class JourneyWriter
                 .AsSplitQuery()
                 .ToDictionaryAsync(c => c.Id, c => c.Sections);
             var giving = new TimelineGiving(journey, personId, agent, model, DateTime.UtcNow);
+            var reading = ask is null ? null : await DatesRead.OfAsync(db, ask, eras is null ? ids : [.. journey.Concepts.Select(c => c.Id)]);
             for (int i = 0; i < ids.Count; i++)
             {
-                giving.Date($"$.concepts[{i}]", journey.Concepts.Find(c => c.Id == ids[i]), concepts![i]?.Events, new(texts.GetValueOrDefault(ids[i]) ?? []));
+                giving.Date($"$.concepts[{i}]", journey.Concepts.Find(c => c.Id == ids[i]), concepts![i], new(texts.GetValueOrDefault(ids[i]) ?? []), reading);
             }
 
             if (eras is not null)
@@ -150,12 +155,112 @@ public partial class JourneyWriter
                 return refused;
             }
 
+            if (reading is not null)
+            {
+                // Cancelled at this moment, or gone to another agent.
+                if (await db.Asks.FindAsync(ask!.Id) is not { State: AskState.Taken } kept || kept.TokenId != ask.TokenId)
+                {
+                    return AgentChange.AskClosed;
+                }
+
+                if (reading.Record(db, journey, lookedAtEras: eras is not null, DateTime.UtcNow))
+                {
+                    kept.WrittenAt ??= DateTime.UtcNow;
+                }
+            }
+
             await db.SaveChangesAsync();
             return AgentChange.Done;
         }
         finally
         {
             changing.Release();
+        }
+    }
+
+    /// <summary>What an agent's call for an ask to find dates says it read, and the record that it goes in.</summary>
+    private sealed class DatesRead
+    {
+        private readonly Ask ask;
+        private readonly JourneyPlan? plan;
+        private readonly DatingRecord record;
+        private readonly TextsNow texts;
+        private readonly Func<Concept, IReadOnlyList<int>> unread;
+        private readonly HashSet<int> read = [], concepts = [];
+        private bool isAnyRead;
+
+        private DatesRead(Ask ask, JourneyPlan? plan, TextsNow texts)
+        {
+            (this.ask, this.plan, this.texts) = (ask, plan, texts);
+            record = plan?.State.Dating ?? DatingRecord.Unwanted;
+            unread = texts.Unread(record.Read);
+        }
+
+        public static async Task<DatesRead> OfAsync(LapillosDb db, Ask ask, IReadOnlyCollection<int> conceptIds) =>
+            new(ask, await db.Plans.SingleOrDefaultAsync(p => p.JourneyId == ask.JourneyId), await TextsNow.OfAsync(db, conceptIds));
+
+        /// <summary>Takes note of the Sections of a Concept that were read, before it is given any Event.</summary>
+        /// <param name="adds">Whether it is then given an Event by a name it doesn't have.</param>
+        /// <returns>Why that can't be taken, or nothing.</returns>
+        public string? Add(Concept concept, IReadOnlyList<int>? sections, bool adds)
+        {
+            if (sections is null)
+            {
+                return $"Say which Sections of \"{concept.Name}\" you read for dates, by their ids.";
+            }
+
+            if (sections.Where(s => !texts.Had(concept.Id, s)).Cast<int?>().FirstOrDefault() is { } other)
+            {
+                return $"\"{concept.Name}\" has no Section {other}. Read it again with read_concept.";
+            }
+
+            // Its text would count as read once it has an Event, with nobody having read it.
+            var left = unread(concept);
+            if (sections.Count == 0 && adds && left.Count > 0)
+            {
+                return $"\"{concept.Name}\" has text nobody has read for dates yet. Read that first: Section {string.Join(", ", left)}.";
+            }
+
+            // Both read it at the same time. What they found may be the same under two names, which only the agent can tell.
+            if (adds && sections.Except(left).ToList() is { Count: > 0 } before
+                && concept.Events.Exists(e => e.AgentReaderId != ask.PersonId && e.WrittenAt > ask.AskedAt))
+            {
+                return $"Someone else dated \"{concept.Name}\" meanwhile. See its Events with get_timeline, leave Section {string.Join(", ", before)} out of readSectionIds, and give only Events that are missing.";
+            }
+
+            isAnyRead |= sections.Count > 0;
+            // With those that counted as read by its Events, which a record now says.
+            read.UnionWith(sections);
+            read.UnionWith(texts.Of(concept.Id).Except(left));
+            concepts.Add(concept.Id);
+            return null;
+        }
+
+        /// <returns>
+        /// Whether that answers the ask: the agent read something, or looked at the Eras with nothing left to read.
+        /// </returns>
+        public bool Record(LapillosDb db, KnowledgeJourney journey, bool lookedAtEras, DateTime now)
+        {
+            var after = record with
+            {
+                Read = [.. record.Read.Union(read)],
+                Failures = [.. record.Failures.Where(f => !concepts.Contains(f.Id))],
+            };
+            if (lookedAtEras)
+            {
+                // Also where the agent left them as they were, which is an answer.
+                after = after with { ErasAt = journey.Concepts.SelectMany(c => c.Events).Select(e => e.WrittenAt).Append(now).Max(), ErasProblem = null };
+            }
+
+            var kept = plan;
+            if (kept is null)
+            {
+                kept = new(ask.JourneyId, PlanState.OnlyForDates(now)) { FinishedAt = now };
+                db.Add(kept);
+            }
+
+            kept.State = kept.State with { Dating = after };
+            return isAnyRead || (lookedAtEras && JourneyDating.Left(journey, journey.Concepts, after.Pressed(kept.IsDone), texts).Count == 0);
         }
     }
 
@@ -176,8 +281,10 @@ public partial class JourneyWriter
         /// </summary>
         private bool IsTheirs(Guid? readerId) => readerId == personId || (readerId is null && IsOwner);
 
-        public void Date(string path, Concept? concept, IReadOnlyList<AgentEventPart>? given, Timelines.CitedText text)
+        /// <param name="reading">For an ask to find dates, which only adds.</param>
+        public void Date(string path, Concept? concept, AgentConceptEvents? part, Timelines.CitedText text, DatesRead? reading)
         {
+            var given = part?.Events;
             if (concept is null)
             {
                 problems.Add(new($"{path}.conceptId", "There is no such Concept in this journey."));
@@ -190,10 +297,39 @@ public partial class JourneyWriter
                 return;
             }
 
+            if (reading is not null)
+            {
+                // A word misspelt mustn't have its text count as read with no dates.
+                if (given is null)
+                {
+                    problems.Add(new($"{path}.events", $"Give the Events to add to \"{concept.Name}\", or an empty list when it has no dates."));
+                    return;
+                }
+
+                var names = concept.Events.Select(e => Concept.KeyOf(e.Name)).ToHashSet();
+                // By its name alone, as it may be given again with a date or a quote that can't be taken.
+                var others = given.Select((e, i) => (Event: (AgentEventPart?)e, Index: i)).Where(e => e.Event?.Name is not { } name || !names.Contains(Concept.KeyOf(name))).ToList();
+                if (reading.Add(concept, part!.ReadSectionIds, others.Count > 0) is { } problem)
+                {
+                    problems.Add(new($"{path}.readSectionIds", problem));
+                    return;
+                }
+
+                Add(path, concept, others, text);
+                return;
+            }
+
             // A word misspelt mustn't take them all away.
             if (given is null)
             {
                 problems.Add(new($"{path}.events", $"Give the Events of \"{concept.Name}\", or an empty list to take them away."));
+                return;
+            }
+
+            // Taken as a whole list, what is to be added would take away the rest.
+            if (part!.ReadSectionIds is not null)
+            {
+                problems.Add(new($"{path}.readSectionIds", "This goes only with the askId of an ask to find dates. Without one, leave it out and give all the Concept's Events."));
                 return;
             }
 
@@ -249,6 +385,30 @@ public partial class JourneyWriter
                 concept.Events.AddRange(after.Except(concept.Events).ToList());
                 changed = true;
             }
+        }
+
+        /// <summary>Adds Events to those a Concept has, whoever gave them.</summary>
+        /// <param name="given">Those it doesn't have by their names, each with its place in the list.</param>
+        private void Add(string path, Concept concept, List<(AgentEventPart? Event, int Index)> given, Timelines.CitedText text)
+        {
+            List<DatedEvent> made = [];
+            foreach (var (part, i) in given)
+            {
+                if (Read($"{path}.events[{i}]", part, concept, text) is { } one && !made.Exists(one.IsSame))
+                {
+                    made.Add(one);
+                }
+            }
+
+            int room = Math.Max(0, DatedEvent.MostGiven - concept.Events.Count);
+            if (made.Count > room)
+            {
+                problems.Add(new($"{path}.events", $"\"{concept.Name}\" has {concept.Events.Count} Events, and room for {room} more. Keep those that matter most."));
+                return;
+            }
+
+            concept.Events.AddRange(made);
+            changed |= made.Count > 0;
         }
 
         private DatedEvent? Read(string path, AgentEventPart? part, Concept concept, Timelines.CitedText text)

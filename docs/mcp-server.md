@@ -126,7 +126,7 @@ Reading, with any token:
 | `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first. `listed` says whether a journey is on the [Public list](sign-in-and-sharing.md#the-public-list) |
 | `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
 | `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts), the lock, and whether it is `public` and `listed`, without text |
-| `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids and writers |
+| `read_concept` | `journeyId`, `conceptId`, `version`, `sectionIds` | A Concept's text, current or an earlier Version, with Section ids and writers. With `sectionIds` only those Sections |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
 | `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, for its owner (403 `ownerOnly` for anyone else), with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
@@ -230,6 +230,9 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   the app's own model gave it or a file brought, and
   `eras` all of the journey's. An empty list takes them away, and a Concept without `events` is refused. What is left out of the call stays, so a long journey can be
   dated a few Concepts at a time, and the same call made twice changes nothing the second time.
+- **For an Ask to find dates, lists only add.** With the `askId` of [one](explore-with-your-own-agent.md#finding-dates), each
+  Concept also has `readSectionIds`, the Sections the agent read, and `events` holds only what to add. One given again by its
+  name is left out. Without such an Ask, `readSectionIds` is refused.
 - **What a Person corrected by hand stays.** Such an Event has `correctedBy`, and no agent. No list replaces it or
   takes it away. Given again as it is, it changes nothing. Given with its name and another date, the call is refused,
   unless the agent gave that one too.
