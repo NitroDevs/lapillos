@@ -179,7 +179,8 @@ public sealed partial class JourneyDatingTests
             j.Refresh(concept, [new("Gamma afresh.", "scripted", null, DateTime.UtcNow, [], [], null)], DateTime.UtcNow);
         });
         await ByAgentAsync(app, "Start", "Alpha", "Gamma");
-        Assert.Equal(1, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
+        // Beta, and Gamma, whose earlier Version may have been brought back at any time.
+        Assert.Equal(2, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
         var ids = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("id").GetString()!);
         (await app.Client.PostAsJsonAsync($"{url}/concepts/{ids["Alpha"]}/merge", new { conceptId = ids["Beta"] })).EnsureSuccessStatusCode();
         (await app.Client.PostAsync($"{url}/concepts/{ids["Gamma"]}/versions/1/restore", null)).EnsureSuccessStatusCode();
@@ -187,6 +188,36 @@ public sealed partial class JourneyDatingTests
         Assert.Equal([["Alpha", "Gamma"]], model.Groups);
         Assert.Contains("Written about Beta.", model.Asked[0]);
         Assert.Contains("Written about Gamma.", model.Asked[0]);
+        Assert.Equal((0, 0, false), ToRead(await GetAsync(app, $"{url}/dates")));
+    }
+
+    [Fact]
+    public async Task An_earlier_Version_brought_back_and_then_revised_is_read_once_too()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await ExploredAsync(app, "Alpha");
+        await TellMoreAsync(app, "Alpha", "What came of it.");
+        await WithJourneyAsync(app, j =>
+        {
+            var concept = j.Concepts.Single(c => c.Name == "Alpha");
+            j.Refresh(concept, [.. new[] { "One.", "Two." }.Select(t => new RewrittenSection(t, "scripted", null, DateTime.UtcNow, [], [], null))], DateTime.UtcNow);
+        });
+        await ByAgentAsync(app, "Start", "Alpha");
+        string id = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Alpha").GetProperty("id").GetString()!;
+        (await app.Client.PostAsync($"{url}/concepts/{id}/versions/1/restore", null)).EnsureSuccessStatusCode();
+        await WithDatabaseAsync(app, async db =>
+        {
+            var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Sections).Include(j => j.Concepts).ThenInclude(c => c.EarlierSections).AsSplitQuery().SingleAsync();
+            var concept = journey.Concepts.Single(c => c.Name == "Alpha");
+            var sections = concept.Sections.OrderBy(s => s.Position).ToList();
+            journey.Refresh(concept, [RewrittenSection.Kept(sections[0]), new("Revised.", "scripted", null, DateTime.UtcNow, [], [], null)], DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        });
+        var toRead = (await GetAsync(app, $"{url}/dates")).GetProperty("toRead");
+        Assert.Equal((1, 0), (toRead.GetProperty("concepts").GetInt32(), toRead.GetProperty("withNewText").GetInt32()));
+        await FoundAsync(app, url);
+        Assert.Contains("Written about Alpha.", model.Asked[0]);
         Assert.Equal((0, 0, false), ToRead(await GetAsync(app, $"{url}/dates")));
     }
 
@@ -215,11 +246,16 @@ public sealed partial class JourneyDatingTests
         string url = await ExploredAsync(app, "Alpha", "Beta", "Gamma", "Delta");
         await WithJourneyAsync(app, j => j.Concepts.Where(c => c.Sections.Count > 0).ToList()
             .ForEach(c => c.Events.Add(new($"{c.Name} by an agent", "1700", DateTime.UtcNow.AddHours(6)))));
-        Assert.Equal(5, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
         await FoundAsync(app, url);
-        Assert.Equal(2, model.Asked.Count);
-        await FoundAsync(app, url);
-        Assert.Equal(2, model.Asked.Count);
+        Assert.Single(model.Asked);
+
+        // Imported, they are from now at the latest, and Events after them are news for the Eras.
+        var file = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetStringAsync($"{url}/export"))!;
+        string copy = $"/api/journeys/{(await (await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString(), System.Text.Encoding.UTF8, "application/json")))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()}";
+        await WithDatabaseAsync(app, async db => Assert.All(
+            await db.Journeys.Where(j => copy.EndsWith(j.Id.ToString())).SelectMany(j => j.Concepts).SelectMany(c => c.Events).ToListAsync(),
+            e => Assert.True(e.WrittenAt <= DateTime.UtcNow)));
     }
 
     [Fact]

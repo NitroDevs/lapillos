@@ -31,8 +31,8 @@ can have the in-app model do it too.
   Concept that has Events.
 - **Where nothing was recorded, the dates tell.** For a Concept an agent dated, or whose record went with its plan, a Section is
   new if it was written after the newest Event there. Events corrected by hand don't count, as a correction changes when they were
-  written, so a Concept with no others is read whole, once. So is one that others were merged into, or that had an earlier Version
-  brought back, as old text may have come after its Events. What counted as read this way is recorded with the rest. Once
+  written, so a Concept with no others is read whole, once. So is one that others were merged into, or that has earlier Versions,
+  which can be brought back, as old text may have come after its Events. Only a file doesn't say that it was so. What counted as read this way is recorded with the rest. Once
   anything is recorded of a Concept, the record alone counts. At worst a Section is read once more than it had to be.
 - **Eras keep up with the Events.** At its end a press looks at them again if an Event was added or corrected since they were
   last looked at, or given. The model gets those there are, and is told to keep each that still fits. Here an answer is taken whole or
@@ -53,7 +53,7 @@ Each answers with the same view: what is left to read, how far a press has come,
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/dates` | Nothing but answer |
+| `GET /api/journeys/{id}/dates` | Only answers. For the owner, a press that an agent left nothing for has ended then |
 | `POST /api/journeys/{id}/dates` | Presses Find dates, or goes on with a press. `{"reviseEras": true}` has the Eras of an agent or a file revised too. 409 `datesAsked` while an agent has an open Ask for the dates |
 | `POST /api/journeys/{id}/dates/next` | Does one step, while `more` is true. `stopped` says why it paused |
 | `DELETE /api/journeys/{id}/dates` | Gives up the press. What was found and read is kept |

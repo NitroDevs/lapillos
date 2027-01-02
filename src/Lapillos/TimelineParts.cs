@@ -103,8 +103,14 @@ public static partial class JourneyImport
             Require(e is not null, $"An Event of \"{name}\" is empty.");
             return EventFrom(
                 e!.Name, e.Date, e.Quote, AgentOf(e.Agent, $"an Event of \"{name}\""),
-                Optional(e.Model, Short, "The model that gave an Event"), Utc(e.WrittenAt));
+                Optional(e.Model, Short, "The model that gave an Event"), ByNow(e.WrittenAt));
         }));
+
+    /// <summary>
+    /// When a file says it was given, and no later than now: a look for Eras goes by which Events are newer than the last
+    /// (ADR 0049), and one from the future would hide those after it.
+    /// </summary>
+    private static DateTime ByNow(DateTime writtenAt) => Utc(writtenAt) is var at && at > DateTime.UtcNow ? DateTime.UtcNow : at;
 
     /// <summary>Puts a path in front of that of any problem found.</summary>
     private static T At<T>(string path, Func<T> read)
@@ -129,7 +135,7 @@ public static partial class JourneyImport
                 Require(part is not null, "An Era in the file is empty.");
                 read.Add((index, EraFrom(
                     part!.Name, part.Date, part.ConceptId is { } id ? Find(concepts, id, "An Era") : null, AgentOf(part.Agent, "an Era"),
-                    Optional(part.Model, Short, "The model that gave an Era"), Utc(part.WrittenAt))));
+                    Optional(part.Model, Short, "The model that gave an Era"), ByNow(part.WrittenAt))));
             });
         }
 

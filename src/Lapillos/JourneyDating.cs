@@ -60,26 +60,23 @@ public sealed class TextsNow
 
     private readonly ILookup<int, (int Id, DateTime WrittenAt)> current;
     private readonly ILookup<int, int> earlier;
-    private readonly HashSet<int> restored;
     private readonly SectionCopies copies;
 
     private TextsNow(List<Written> current, List<Written> earlier, SectionCopies copies)
     {
         this.current = current.ToLookup(s => s.ConceptId, s => (s.Id, s.WrittenAt));
         this.earlier = earlier.ToLookup(s => s.ConceptId, s => s.Id);
-        var versions = current.GroupBy(s => s.ConceptId).ToDictionary(g => g.Key, g => g.Max(s => s.Version));
-        restored = [.. earlier.Where(s => versions.TryGetValue(s.ConceptId, out int version) && s.Version > version).Select(s => s.ConceptId)];
         this.copies = copies;
     }
 
-    private sealed record Written(int ConceptId, int Id, int Version, DateTime WrittenAt);
+    private sealed record Written(int ConceptId, int Id, DateTime WrittenAt);
 
     public static async Task<TextsNow> OfAsync(LapillosDb db, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default)
     {
         var now = await db.Set<Section>().AsNoTracking().Where(s => conceptIds.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
-            .Select(s => new Written(EF.Property<int?>(s, "ConceptId")!.Value, s.Id, s.Version, s.WrittenAt)).ToListAsync(ct);
+            .Select(s => new Written(EF.Property<int?>(s, "ConceptId")!.Value, s.Id, s.WrittenAt)).ToListAsync(ct);
         var before = await db.Set<Section>().AsNoTracking().Where(s => conceptIds.Contains(EF.Property<int?>(s, "EarlierConceptId")!.Value))
-            .Select(s => new Written(EF.Property<int?>(s, "EarlierConceptId")!.Value, s.Id, s.Version, s.WrittenAt)).ToListAsync(ct);
+            .Select(s => new Written(EF.Property<int?>(s, "EarlierConceptId")!.Value, s.Id, s.WrittenAt)).ToListAsync(ct);
         return new(now, before, await SectionCopies.OfConceptsAsync(db, conceptIds, ct));
     }
 
@@ -87,8 +84,9 @@ public sealed class TextsNow
     /// Tells which of a Concept's Sections nobody read for dates, by what the record says was read. One carried unchanged from
     /// a Section that was read counts as read. Where nothing of a Concept was recorded, now or before it was written again, as
     /// for one an agent dated, those written after its newest Event are new. An Event corrected by hand doesn't count for
-    /// that, as a correction changes when it was written. Nor does any where old text may have come after them, by merging
-    /// Concepts or bringing a Version back: all of it is read once then, rather than some of it never.
+    /// that, as a correction changes when it was written. Nor does any where old text may have come after them, as
+    /// others were merged into the Concept, or it has earlier Versions, which can be brought back: all of it is read once then,
+    /// rather than some of it never.
     /// </summary>
     public Func<Concept, IReadOnlyList<int>> Unread(IEnumerable<int> read)
     {
@@ -96,7 +94,7 @@ public sealed class TextsNow
         return concept =>
         {
             var unread = current[concept.Id].Where(s => !known.Contains(copies.Of(s.Id))).ToList();
-            var last = IsRecorded(concept.Id, known) || concept.MergedNames.Count > 0 || restored.Contains(concept.Id) ? null : LastDated(concept);
+            var last = IsRecorded(concept.Id, known) ? null : LastDated(concept);
             return [.. unread.Where(s => last is null || s.WrittenAt > last).Select(s => s.Id)];
         };
     }
@@ -111,9 +109,9 @@ public sealed class TextsNow
     /// <summary>Whether any of a Concept's text was recorded as read, now or before it was written again.</summary>
     private bool IsRecorded(int conceptId, HashSet<int> known) => Of(conceptId).Concat(earlier[conceptId]).Any(s => known.Contains(copies.Of(s)));
 
-    /// <summary>When a Concept was last given an Event, not counting those corrected by hand, nor one a file says was given later than now.</summary>
-    private static DateTime? LastDated(Concept concept) =>
-        concept.Events.Where(e => e.CorrectedBy is null && e.WrittenAt <= DateTime.UtcNow).Max(e => (DateTime?)e.WrittenAt);
+    /// <summary>When a Concept was last given an Event, where that tells what of its text was read then.</summary>
+    private DateTime? LastDated(Concept concept) => concept.MergedNames.Count > 0 || earlier[concept.Id].Any() ? null
+        : concept.Events.Where(e => e.CorrectedBy is null).Max(e => (DateTime?)e.WrittenAt);
 
     /// <summary>The Sections of a Concept's text.</summary>
     public IEnumerable<int> Of(int conceptId) => current[conceptId].Select(s => s.Id);

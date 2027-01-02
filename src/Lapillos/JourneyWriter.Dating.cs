@@ -167,7 +167,7 @@ public partial class JourneyWriter
 
     private Task<string?> FindErasAsync(KnowledgeJourney journey, Guid ownerId)
     {
-        // An Event added during the call is news for the next look. One that a file says was given later than now counts as looked at.
+        // An Event added during the call is news for the next look. One given later than now, by a clock that was ahead, counts as looked at.
         var at = clock.GetUtcNow().UtcDateTime;
         var looked = journey.Concepts.SelectMany(c => c.Events).Select(e => e.WrittenAt).Append(at).Max();
         var before = journey.Eras.Select(e => e.Id).ToHashSet();
