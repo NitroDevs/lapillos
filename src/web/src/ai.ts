@@ -1782,8 +1782,72 @@ export const fetchUnfinishedPlans = async (): Promise<
     total: number;
     /** The journey is written, and only dates are left. */
     onlyDates: boolean;
+    /** Find dates was pressed and isn't done. The journey may have no plan. */
+    findDates: boolean;
   }[]
 > => (await answer("/api/journeys/plans")).json();
+
+/** What Find dates would read with the in-app model, and how far a press of it has come (docs/adr/0049). */
+export interface DatesView {
+  /** As if it were pressed now, which tries again what failed. */
+  toRead: {
+    concepts: number;
+    /** How many of those were read or dated before. Only their new text is read. */
+    withNewText: number;
+    calls: number;
+    characters: number;
+    /** One more call may look at the Eras at the end. */
+    eras: boolean;
+    /** Eras by an agent or a file, which stay unless the reader says otherwise. 0 when nothing calls for a look at them. */
+    erasToAsk: number;
+  };
+  /** How many the whole map has. */
+  concepts: number;
+  /** For a million tokens. Null when the model has no price set. */
+  price: { input: number; output: number } | null;
+  /** A press isn't done. */
+  underway: boolean;
+  progress: { done: number; of: number } | null;
+  /** The press underway revises the Eras of an agent or a file too. */
+  revisesEras: boolean;
+  more: boolean;
+  busy: boolean;
+  failed: { id: string; name: string; problem: string }[];
+  erasProblem: string | null;
+  events: number;
+  eras: number;
+  /** An agent, of anyone's, was asked for the dates, so the in-app model waits. */
+  agentAsked: boolean;
+  /** A plan is still being written. */
+  writing: boolean;
+  /** Why it paused at the last step, if it did. */
+  stopped: string | null;
+}
+
+const datesPath = (id: string) =>
+  `/api/journeys/${encodeURIComponent(id)}/dates`;
+
+/** Spends nothing. */
+export const fetchDates = async (id: string): Promise<DatesView> =>
+  (await answer(datesPath(id))).json();
+
+/** Presses Find dates, or goes on with a press. No model is called yet. Without `reviseEras`, a press keeps the choice it had. */
+export const pressDates = async (
+  id: string,
+  reviseEras?: boolean,
+): Promise<DatesView> =>
+  (
+    await answer(datesPath(id), { method: "POST", json: { reviseEras } })
+  ).json();
+
+/** Has the in-app model read a few topics, or look at the Eras. */
+export const findNextDates = async (id: string): Promise<DatesView> =>
+  (await answer(`${datesPath(id)}/next`, { method: "POST" })).json();
+
+/** Gives up a press. What was found stays. */
+export async function giveUpDates(id: string): Promise<void> {
+  await answer(datesPath(id), { method: "DELETE" });
+}
 
 const planPath = (id: string) => `/api/journeys/${id}/plan`;
 

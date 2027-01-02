@@ -66,8 +66,8 @@ export function AskPanel({
           ) : (
             withAgent && (
               <p>
-                Your agent handles Explore, Questions, new Bridges and what else
-                you ask of a topic.
+                Your agent handles Explore, Questions, new Bridges, Find dates
+                and what else you ask of a topic.
               </p>
             )
           )}

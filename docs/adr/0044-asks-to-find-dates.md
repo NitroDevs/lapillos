@@ -39,4 +39,5 @@ for Explore. The queue of Asks left room for a second kind.
 - **Having the server count how far it is,** from the Concepts that `set_timeline` names. One without dates is never named,
   so the count would stop short of the whole. The agent says it instead, with `report_ask`.
 - **Dating with the in-app model, with its Cost shown.** Still [an idea](../ideas.md#historical-timeline) here. For a planned
-  journey it came a day later ([ADR 0047](0047-the-app-dates-a-planned-journey.md)).
+  journey it came a day later ([ADR 0047](0047-the-app-dates-a-planned-journey.md)), and then for any
+  ([ADR 0049](0049-find-dates-reads-a-whole-journey.md)). **My agent** has decided who answers since.

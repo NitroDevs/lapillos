@@ -100,9 +100,9 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   dot while Age or Compact is on.
 - **Map | Timeline**, first in the toolbar, shows a journey with dates by when it all happened. T does too. On a phone,
   **Timeline** is behind the button at the end of the toolbar. See [The Timeline](#the-timeline).
-- **My agent**, in the toolbar if the server accepts asks, leaves Explore, Questions, new Bridges and what else you ask of
+- **My agent**, in the toolbar if the server accepts asks, leaves Explore, Questions, new Bridges, Find dates and what else you ask of
   a topic to [your own agent](explore-with-your-own-agent.md). This browser remembers it for every journey. Another browser
-  or device has its own choice, and starts with it off. **Find dates** asks your agent either way.
+  or device has its own choice, and starts with it off. It also decides who [finds dates](#finding-dates).
 
 ### A Concept's card
 
@@ -117,11 +117,8 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 
 A journey seen by when things happened, for one whose Concepts have dated Events. A public link shows it too.
 
-If you can edit the journey and the server accepts asks, choose **Find dates** in the map toolbar or its options.
-This asks [your own agent](explore-with-your-own-agent.md#finding-dates) to look through the whole journey, even
-with **My agent** unchecked. The Timeline appears with the first Event. You can also choose **Find dates** there.
-Follow the agent’s progress on the map or Timeline. **Cancel** keeps the dates already added. Ask again to continue.
-A [planned journey](#write-an-approved-plan) can get its dates from the in-app model instead, with no agent.
+It appears with the first Event. [Find dates](#finding-dates) looks for them, and a
+[planned journey](#write-an-approved-plan) can get them as it is written.
 
 ![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
 
@@ -158,6 +155,39 @@ A [planned journey](#write-an-approved-plan) can get its dates from the in-app m
 - In the list, the up and down arrows choose the Event before or after, and Home and End the first or last. Esc or T goes
   back to the map, which is as you left it, or at the chosen Event's Concept.
 - **Concepts without dates**, at the end of the list, leads to each explored Concept that has none.
+
+#### Finding dates
+
+**Find dates**, in the map toolbar or its options and on the Timeline, looks through the whole journey. "(4 new)" on it says
+how many topics have something to read: those explored since the last time, those with new text, and those that
+couldn't be read then. **My agent** decides who answers:
+
+| The server and you | Pressing **Find dates** |
+| --- | --- |
+| Agents can't be asked | The in-app model, after you have seen the cost |
+| They can, and **My agent** is ticked | [Your agent](explore-with-your-own-agent.md#finding-dates), at once |
+| They can, and **My agent** isn't ticked | The in-app model, after you have seen the cost |
+| You can edit the journey, and somebody else owns it | Your agent, with **My agent** ticked. Otherwise the button is off, or isn't there if agents can't be asked |
+
+With the in-app model:
+
+- **The cost comes first**, such as "32 topics to read, then the Eras, about $0.17". Nothing is spent until you press
+  **Find dates** there, and **Cancel** spends nothing. It is an estimate, from the length of the text and the model's prices.
+- **It reads only what it hasn't read before,** and can only add Events to a topic that has some. With nothing new it says
+  "Dates are up to date" and spends nothing.
+- **Eras** are added at the end, if there are enough Events, and looked at again when Events were added or corrected
+  since. Those your agent made, or that came with a file, stay unless you tick **Also revise the 5 Eras your agent made**.
+  They are the in-app model's then. The box starts unticked with each new press.
+- **Progress** shows on the map and the Timeline, which fills as it goes. **Pause** stops after the step underway, as does leaving the
+  page. **Go on**, **Find dates** or **Go on finding dates** on the start page goes on from there, in any browser. The cost shows
+  again if there is more to read than you agreed to, or if the page was loaded again since. **Stop here** gives the rest up
+  and keeps what was found.
+- **Topics that couldn't be read** are named at the end, and the next press tries them again.
+- **While a plan is still being written** there is a choice: **Go on with the plan**, which then looks for dates once all of it is written,
+  or **Date what is written** now.
+- It waits while an agent, yours or another reader's, has an open Ask for the journey's dates.
+
+Your agent's progress shows in the same places. **Cancel** keeps the dates already added. Ask again to continue.
 
 Dates stay in the calendar their Source uses, and years before the common era read as 44 BCE.
 
@@ -1321,6 +1351,7 @@ Daily cap but is outside the journey total.
 
 **Pause** or close the dialog to stop after the current step. The server keeps the plan with the journey, so choose
 **Resume planned journey** on the start page in any browser to continue. It says "finding dates" when only those are left.
+**Go on finding dates** there is for a press of [Find dates](#finding-dates) instead.
 Completed Concepts are skipped. **Stop and keep
 map** forgets the plan and keeps the journey, which can be explored by hand either way. An export doesn't carry the plan.
 

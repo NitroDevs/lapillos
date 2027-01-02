@@ -318,6 +318,9 @@ test("Find dates follows Events between reports and keeps them on cancellation",
     },
     summary: "An assembly",
   });
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
   await page.goto(`/journeys/${journeyId}`);
   await page.getByRole("button", { name: "Whole map", exact: true }).click();
   const find = page.getByRole("button", { name: "Find dates" });
@@ -358,6 +361,9 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   await expect(status.getByRole("link")).toHaveCount(0);
   await expect(find).toBeEnabled();
   // With My agent unchecked the finished Ask still has a live presence indicator.
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: /^Map options/ }).click();
+  await page.getByRole("checkbox", { name: "My agent" }).uncheck();
   await page.waitForResponse("**/api/me/asks", { timeout: 13000 });
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
