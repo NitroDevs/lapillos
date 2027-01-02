@@ -150,7 +150,7 @@ public static class AgentAskTools
         "journey's Timeline. Each has in sectionIds its text that nobody has read for dates yet: read only that. See with get_timeline " +
         "what is dated already. Then take a few Concepts at a time: read each with read_concept, giving it those sectionIds, and call " +
         "set_timeline with this askId. Name there every Concept you read, with the Sections you read as readSectionIds and the Events " +
-        "to add. Give no events for one that has no dates, so that nobody reads it again. For this ask you only add: what is dated " +
+        "to add. Give an empty list of events for one that has no dates, so that nobody reads it again. For this ask you only add: what is dated " +
         "already stays, so give only other Events, under names of their own. If one there is wrong, tell the Person in the chat. " +
         "After each few, and at least every five minutes, call report_ask with how many of the Concepts you have been through as " +
         "done, and how many there are as of. It also says if they cancelled. ";
@@ -347,16 +347,18 @@ public static class AgentAskTools
                 : await FinishedAsync();
         }
 
-        // An ask for dates may end as done with nothing dated, as some journeys have no dates, once the agent said what it read.
+        // An ask for dates may end as done with nothing dated, as some journeys have no dates, once the agent said what it read,
+        // or has nothing left to read or to look at.
         if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { Kind: not Ask.WriteBridge, State: AskState.Taken } ask && ask.TokenId == me.TokenId
             && (ask.Kind == Ask.Explore || ask.MakesTopic
                 ? (await writer.FindAsync(ask.JourneyId, me.Person.Id))?.Concepts
                     .Find(c => c.Id == (ask.MakesTopic ? ask.TopicId : ask.ConceptIds[0]))?.ExploredAt is null
+                : ask.Kind == Ask.Dates ? ask.WrittenAt is null && await LeftToDateAsync(writer, ask) is (_, _, { IsNothing: false })
                 : ask.WrittenAt is null))
         {
             return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.NothingWritten,
                 ask.Kind == Ask.Topics ? "Add a Related Topic with add_concept and this askId first."
-                : ask.Kind == Ask.Dates ? "Say with set_timeline and this askId what you read first, also where it has no dates, or finish as declined or failed."
+                : ask.Kind == Ask.Dates ? "Say with set_timeline and this askId what you read first, also where it has no dates, and give the Eras if you were to look at them. Or finish as declined or failed."
                 : ask.Kind == Ask.Bridge ? "Build it with add_bridge first, or finish as declined when there is no good way across."
                 : ask.Kind == Ask.Refresh ? "Write the text with rewrite_concept first, or finish as declined or failed."
                 : ask.MakesTopic && ask.TopicId is null ? "Name the topic with add_concept and this askId first, or finish as declined or failed."
@@ -781,19 +783,25 @@ public static class AgentAskTools
             null, null);
     }
 
+    /// <summary>What an ask for dates has left, with the Concepts it is about, or nothing when none of those has text.</summary>
+    private static async Task<(KnowledgeJourney Journey, List<int> Asked, DatesToAsk Left)?> LeftToDateAsync(JourneyWriter writer, Ask ask)
+    {
+        // The text of one merged since is with the Concept it was merged into.
+        var asked = ask.ConceptIds.Select(id => writer.MergedInto(id) ?? id).Distinct().ToList();
+        return await writer.FindForDatesAsync(ask.JourneyId, ask.PersonId) is var (journey, plan, texts) && AskEndpoints.ToDate(journey, asked).Any()
+            ? (journey, asked, DatesToAsk.Of(journey, plan, texts, asked, ask.PersonId)) : null;
+    }
+
     /// <summary>What a taken ask for dates is about: the text that nobody has read for dates yet, as it is now.</summary>
     private static async Task<TakenAskView?> DescribeDatesAsync(
         AgentCaller me, AgentAsks asks, JourneyWriter writer, Ask ask, CancellationToken ct)
     {
-        // The text of one merged since is with the Concept it was merged into.
-        var asked = ask.ConceptIds.Select(id => writer.MergedInto(id) ?? id).Distinct().ToList();
-        if (await writer.FindForDatesAsync(ask.JourneyId, me.Person.Id) is not var (journey, plan, texts) || !AskEndpoints.ToDate(journey, asked).Any())
+        if (await LeftToDateAsync(writer, ask) is not var (journey, asked, left))
         {
             await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, "There is no text left to find dates in.", ct);
             return null;
         }
 
-        var left = DatesToAsk.Of(journey, plan, texts, asked, me.Person.Id);
         if (left.IsNothing)
         {
             await asks.EndAsync(me.Person.Id, ask.Id, AskState.Done, "Dates are up to date.", ct);

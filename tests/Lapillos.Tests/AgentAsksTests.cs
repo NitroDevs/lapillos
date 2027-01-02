@@ -764,6 +764,9 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         await mcp.CallToolAsync("take_ask");
         // Otherwise the next press would have it all read again.
         Assert.Contains(AskCodes.NothingWritten, Text(await FinishAsync(mcp, askId, "done")), StringComparison.Ordinal);
+        Json(await SetDatesAsync(mcp, id, askId));
+        Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, events = Array.Empty<object>(), readSectionIds = Array.Empty<int>() }));
+        Assert.Contains(AskCodes.NothingWritten, Text(await FinishAsync(mcp, askId, "done")), StringComparison.Ordinal);
         Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, events = Array.Empty<object>(), readSectionIds = await SectionIdsAsync(mcp, id, root) }));
 
         var finished = Json(await mcp.CallToolAsync(

@@ -58,6 +58,8 @@ public sealed partial class AgentAsksTests
             Assert.Equal([("A collection opens", "1905"), ("A museum opens", "1910")], await DatesAsync(app.Client, id));
         }
 
+        // A list left out is an empty one here, where it takes nothing away.
+        Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, readSectionIds = read }));
         // What can't be taken is refused, and nothing of the call is saved.
         string many = Text(await SetDatesAsync(mcp, id, askId, new
         {
@@ -88,6 +90,30 @@ public sealed partial class AgentAsksTests
         Assert.Contains("Read that first", Text(await SetDatesAsync(mcp, id, askId, unread)), StringComparison.Ordinal);
         // One that was read can still gain an Event that another topic tells of.
         Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, unread.events, unread.readSectionIds }));
+        Assert.Equal(2, await EventsAsync(app.Client, id));
+    }
+
+    [Fact]
+    public async Task Text_someone_else_dated_meanwhile_isnt_dated_twice()
+    {
+        var app = await StartSignedInAsync();
+        var bert = await AddPersonAsync(app, "Bert", "bert@example.com");
+        var (id, root) = await JourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        await ShareAsync(app.Client, id, "edit");
+        var adas = await ConnectAsync(app, await TokenAsync(app.Client));
+        var berts = await ConnectAsync(app, await TokenAsync(bert));
+        string hers = await DatesAskedAsync(app.Client, id), his = await DatesAskedAsync(bert, id);
+        int[] read = Given(Json(await adas.CallToolAsync("take_ask")))[root];
+        await berts.CallToolAsync("take_ask");
+        Json(await DateAsync(adas, id, root, hers));
+
+        object[] events = [new { name = "The collection opened", date = "1905" }];
+        Assert.Contains("Someone else read this text", Text(await SetDatesAsync(berts, id, his, new { conceptId = root, events, readSectionIds = read })), StringComparison.Ordinal);
+        // What the other missed can still be added, and the one who read it first goes on.
+        Json(await SetDatesAsync(berts, id, his, new { conceptId = root, events = new[] { new { name = "A museum opens", date = "1910" } }, readSectionIds = Array.Empty<int>() }));
+        Json(await SetDatesAsync(adas, id, hers, new { conceptId = root, events = Array.Empty<object>(), readSectionIds = read }));
+        Json(await FinishAsync(berts, his, "done"));
         Assert.Equal(2, await EventsAsync(app.Client, id));
     }
 
