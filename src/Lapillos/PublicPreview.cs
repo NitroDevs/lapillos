@@ -26,9 +26,11 @@ public sealed partial record PublicPreview(
     /// <param name="Personal">It is from a Source of the owner's own, such as Zotero, or a PDF kept with the journey.</param>
     /// <param name="Topics">How many of the Concepts shown cite it.</param>
     /// <param name="Characters">How long the words shown are together.</param>
+    /// <param name="WithoutWords">How many of its quotes the journey doesn't have the words of, as a file of before version 48 could leave them out.</param>
     /// <param name="Unattributed">It is a paper from Zotero that doesn't say who wrote it, or when.</param>
     public sealed record WorkPart(
-        string SourceId, string Title, string? Byline, bool Personal, int Quotes, int Topics, int Characters, bool Unattributed);
+        string SourceId, string Title, string? Byline, bool Personal, int Quotes, int WithoutWords, int Topics, int Characters,
+        bool Unattributed);
 
     /// <param name="Name">What its token is called.</param>
     /// <param name="Dates">How many of the Events and Eras shown it gave.</param>
@@ -101,7 +103,7 @@ public sealed partial record PublicPreview(
                 var first = work.First();
                 var quotes = work.DistinctBy(q => q.Words).ToList();
                 return new WorkPart(
-                    first.SourceId, first.Title, first.Byline, first.Personal, quotes.Count,
+                    first.SourceId, first.Title, first.Byline, first.Personal, quotes.Count, quotes.Count(q => q.Text.Length == 0),
                     work.Select(q => q.ConceptId).Distinct().Count(), quotes.Sum(q => q.Text.Length),
                     first.SourceId == ZoteroSource.Id
                         && !(first.Byline?.Split(ZoteroClient.WhereAfter)[0] is { } byline && WhoAndWhen().IsMatch(byline)));

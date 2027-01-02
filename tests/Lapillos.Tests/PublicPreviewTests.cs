@@ -32,7 +32,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         Assert.Equal(
         [
             // The journey came without these words, so that nothing says whether two are the same.
-            new("zotero", "A lost paper", "Jones, 2021", true, 3, 1, 0, false),
+            new("zotero", "A lost paper", "Jones, 2021", true, 3, 1, 0, false, WithoutWords: 3),
             // Once more where the map shows what a Hop rests on, in words the text quotes too.
             new("zotero", "A survey of readers", "Smith et al., 2024", true, 2, 2, Fell.Length + "Readers said so.".Length, false),
             // Cited by two topics, in the same words.
@@ -116,11 +116,11 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     private sealed record Work(
-        string? SourceId, string? Title, string? Byline, bool Personal, int Quotes, int Topics, int Characters, bool Unattributed);
+        string? SourceId, string? Title, string? Byline, bool Personal, int Quotes, int Topics, int Characters, bool Unattributed, int WithoutWords = 0);
 
     private static List<Work> Works(JsonElement preview) => [.. preview.GetProperty("works").EnumerateArray().Select(w => new Work(
         Str(w, "sourceId"), Str(w, "title"), Str(w, "byline"), w.GetProperty("personal").GetBoolean(), Int(w, "quotes"),
-        Int(w, "topics"), Int(w, "characters"), w.GetProperty("unattributed").GetBoolean()))];
+        Int(w, "topics"), Int(w, "characters"), w.GetProperty("unattributed").GetBoolean(), Int(w, "withoutWords")))];
 
     /// <summary>Turns the link on, and checks the preview against each of the public routes.</summary>
     private async Task<JsonElement> MatchesAsync(string id)

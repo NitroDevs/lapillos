@@ -16,6 +16,6 @@ A journey is private until its owner shares it. Once its public link is on, anyo
 
 **Look before you share.** **Share…** lists what would show before you turn the link on: the works quoted and how much of each, the files and the agents that wrote in it. What is added later shows at once: new text with its quotes, and files. While the link is on, the line under the journey's name says that anyone with it can read the journey, and so does the app before you save a file.
 
-**Something to keep to yourself?** Keep it in a journey of its own, and share the other. Topics nobody has explored and your Chats never show on a public link.
+**Something to keep to yourself?** Keep it in a journey of its own, and share the other. Your Chats never show on a public link, nor do topics nobody has explored, unless a Bridge runs through them.
 
 Agents read all of every journey you can open. Only a journey's owner can export it.

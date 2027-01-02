@@ -19,7 +19,8 @@ feature had to settle again what a mark meant for it, and where one got that wro
   before the link is turned on and at any time after
   ([The Public preview](../sign-in-and-sharing.md#the-public-preview)).
 - **Some things aren't the journey's.** A public link still never shows whose it is, who read what, Chats, costs, earlier
-  Versions, web pages readers added, a topic nobody has explored, or a file that nothing shown uses.
+  Versions, web pages readers added, a topic nobody has explored unless a Bridge runs through
+  it, or a file that nothing shown uses.
 - **Only its owner exports a journey, and exports all of it.** Somebody it is shared with got an export without the
   personal parts. With nothing to leave out it would be a copy of everything, files included, so it waits for a choice of
   its own.

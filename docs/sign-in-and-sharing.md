@@ -723,7 +723,7 @@ something else than they do.
 | --- | --- |
 | `name`, `goal` | The starting Concept's name, and the journey's goal, or null |
 | `topics`, `events`, `eras` | How many Concepts, Events and Eras the link shows |
-| `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, topics, characters, unattributed }` |
+| `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, withoutWords, topics, characters, unattributed }` |
 | `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them. A place has where it is in `map`, which the link shows too |
 | `pictures` | The pictures, sound and film its text came with from Wikimedia, each once, as a Section's `asset` and `media` have them |
 | `agents` | The agents it names, as they wrote parts of its text or dated things: `{ name, sections, dates }` |
@@ -732,14 +732,16 @@ something else than they do.
   a check keeps only a title, so its quote counts under the work cited by that title, or as a work of its own when none
   or more than one is. A quote from a Source of the owner's own is never counted under a public work of that title, nor the other way
   round. `quotes` counts the same words once, however many Sections quote them,
-  `topics` says how many Concepts do, and `characters` how long the words shown are together. `personal` says that it
+  `topics` says how many Concepts do, and `characters` how long the words shown are together.
+  `withoutWords` counts the quotes among them that came without their words, in a file of an earlier release. `personal` says that it
   comes from a Source of the owner's own, such as a Zotero library or a PDF.
 - **`unattributed`** marks a paper from Zotero whose byline has no name or no year, so that the owner can put that right
   in Zotero.
 - **An agent** may have written from things the journey doesn't name, which no list can show. Who the agent wrote for
   isn't in the answer.
 - **What is never public** isn't in the list, as no public link shows it: the owner's name, who read what, Chats, costs,
-  Versions, the web pages readers added to a Concept, the tray of Loose topics, topics nobody explored, and Assets that nothing shown uses. A Bridge's
+  Versions, the web pages readers added to a Concept, the tray of Loose topics, topics nobody explored, and Assets that
+  nothing shown uses. A Bridge's
   stones are the exception, and count among `topics`.
 
 ### The Public list

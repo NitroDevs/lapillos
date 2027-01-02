@@ -300,6 +300,8 @@ export interface PublicPreview {
     quotes: number;
     topics: number;
     characters: number;
+    /** How many of its quotes the journey doesn’t have the words of. */
+    withoutWords: number;
     unattributed: boolean;
   }[];
   files: JourneyAsset[];

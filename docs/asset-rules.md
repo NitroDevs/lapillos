@@ -16,7 +16,8 @@ the same journeys, so the same rules hold in both.
 
 On a public link an Asset is there when it is linked with a Concept the link shows, or is a PDF that the text shown
 quotes. Its file can be downloaded, a PDF in full, with whatever the file says about itself. A map can give away an exact
-address, such as someone's home. Topics nobody has explored aren't shown, and nor is an Asset that only they have.
+address, such as someone's home. Topics nobody has explored aren't shown, but for
+[a Bridge's stones](sign-in-and-sharing.md#the-public-preview), and nor is an Asset that only they have.
 
 What a public link never says, whoever's journey it is: its owner, who supplied or read what, Chats, costs and earlier
 Versions. [The Public preview](sign-in-and-sharing.md#the-public-preview) lists what it does show.

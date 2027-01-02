@@ -29,6 +29,15 @@ const sourceOf = ({ sourceId, personal }: Work) => {
   return personal && !name.startsWith("your ") ? `${name}, your Source` : name;
 };
 
+/** How many quotes show, and how many say only where they are from. */
+const quotesOf = (quotes: number, withoutWords: number) =>
+  quotes === withoutWords
+    ? `${count(quotes, "quote")} without ${quotes === 1 ? "its" : "their"} words`
+    : together(
+        count(quotes - withoutWords, "quote"),
+        withoutWords ? `and ${withoutWords} more without their words` : "",
+      );
+
 type Work = PublicPreview["works"][number];
 function Works({ items, label }: { items: Work[]; label: string }) {
   return (
@@ -40,9 +49,9 @@ function Works({ items, label }: { items: Work[]; label: string }) {
           <small>
             {together(
               sourceOf(w),
-              count(w.quotes, "quote"),
+              quotesOf(w.quotes, w.withoutWords),
               count(w.topics, "topic"),
-              w.characters ? count(w.characters, "character") : "without words",
+              count(w.characters, "character"),
             )}
           </small>
         </li>
@@ -57,6 +66,7 @@ export function Preview({ data }: { data: PublicPreview }) {
   const frequent = works.filter((w) => w.quotes >= 10);
   const zotero = works.filter((w) => w.sourceId === "zotero").length;
   const quotes = works.reduce((n, w) => n + w.quotes, 0);
+  const withoutWords = works.reduce((n, w) => n + w.withoutWords, 0);
   const gone = files.filter((f) => f.fileMissing);
   const there = files.filter((f) => !f.fileMissing);
   const pdfs = there.filter((f) => f.kind === "Document");
@@ -78,7 +88,7 @@ export function Preview({ data }: { data: PublicPreview }) {
       {!!works.length && (
         <Works
           items={works}
-          label={`${count(quotes, "quote")} from ${count(works.length, "work")}${
+          label={`${quotesOf(quotes, withoutWords)}${withoutWords ? "," : ""} from ${count(works.length, "work")}${
             zotero ? `, including ${zotero} from your Zotero library` : ""
           }`}
         />
@@ -172,8 +182,9 @@ export function Preview({ data }: { data: PublicPreview }) {
       )}
       <h3>They won’t see</h3>
       <p>
-        Topics nobody has explored yet, files that nothing on the map uses, your
-        name, who read what, chats, costs or earlier versions.
+        Topics nobody has explored yet, but for those a Bridge runs through,
+        files that nothing on the map uses, your name, who read what, chats,
+        costs or earlier versions.
       </p>
     </section>
   );
