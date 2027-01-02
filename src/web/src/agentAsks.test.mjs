@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askLine, exploreTarget, isOpenAsk } from "./agentAsks.ts";
+import { askedTopics, askLine, exploreTarget, isOpenAsk } from "./agentAsks.ts";
 
 const ask = (state, more) => ({
   id: "a",
@@ -8,6 +8,32 @@ const ask = (state, more) => ({
   by: null,
   note: null,
   ...more,
+});
+
+test("a Bridge's topics say which one is being written, and those with text say nothing", () => {
+  const bridge = (state) =>
+    ask(state, {
+      kind: "writeBridge",
+      conceptIds: ["c1", "c2", "c3"],
+      by: state === "taken" ? "Claude Code" : null,
+      progress: state === "taken" ? { done: 1, of: 3 } : null,
+    });
+  const waiting = "Waiting for your agent…";
+  assert.deepEqual(
+    askedTopics(bridge("waiting"), () => false),
+    [
+      ["c1", waiting],
+      ["c2", waiting],
+      ["c3", waiting],
+    ],
+  );
+  assert.deepEqual(
+    askedTopics(bridge("taken"), (id) => id === "c1"),
+    [
+      ["c2", "Claude Code is writing…"],
+      ["c3", "Your agent writes it after the one before."],
+    ],
+  );
 });
 
 test("an ask says what it waits for, who is writing and how it went", () => {

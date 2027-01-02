@@ -66,8 +66,8 @@ export function AskPanel({
           ) : (
             withAgent && (
               <p>
-                Your agent handles Explore, Questions, new Bridges and what else
-                you ask of a topic.
+                Your agent handles Explore, Questions, Bridges and what else you
+                ask of a topic.
               </p>
             )
           )}
@@ -76,7 +76,8 @@ export function AskPanel({
             <ul>
               {asks.toReversed().map((ask) => {
                 const conceptId = askedAt(ask);
-                const isBridge = ask.kind === "bridge";
+                const isBridge =
+                  ask.kind === "bridge" || ask.kind === "writeBridge";
                 const madeId = isBridge
                   ? bridgeEnd(ask)
                   : (ask.topicId ?? conceptId);

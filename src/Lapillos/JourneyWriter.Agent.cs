@@ -24,12 +24,17 @@ public enum AgentChange
     AskClosed,
     /// <summary>The Concept's text isn't the one that was asked about or read.</summary>
     TextChanged,
+    /// <summary>A stone before it on the Bridge the agent is writing has no text yet.</summary>
+    NotYet,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
 /// <param name="Section">The Section that was added or written again, saved, when it was.</param>
 /// <param name="Link">The Cross-link that was added, saved, when it was.</param>
-/// <param name="Existing">The Concept already on the map by that name, for <see cref="AgentChange.AlreadyThere"/>.</param>
+/// <param name="Existing">
+/// The Concept already on the map by that name, for <see cref="AgentChange.AlreadyThere"/>, or the one to write first, for
+/// <see cref="AgentChange.NotYet"/>.
+/// </param>
 public record AgentResult(
     AgentChange Change, Concept? Concept = null, Section? Section = null, CrossLink? Link = null, Concept? Existing = null);
 
@@ -44,7 +49,7 @@ public partial class JourneyWriter
 
     // Record the first answer in the same transaction as the write. A retry after a lost response
     // must not append the same answer twice. More topics can add several Concepts, and so can a topic made of
-    // a part of the text, once it is named.
+    // a part of the text, once it is named, and a whole Bridge.
     private static async Task<bool> RecordAnswerAsync(LapillosDb db, Ask? taken)
     {
         if (taken is null or { Kind: Ask.Explore })
@@ -54,7 +59,7 @@ public partial class JourneyWriter
 
         var ask = await db.Asks.FindAsync(taken.Id);
         if (ask is not { State: AskState.Taken } || ask.TokenId != taken.TokenId ||
-            (ask.Kind != Ask.Topics && !ask.MakesTopic && ask.WrittenAt is not null))
+            (ask.Kind is not (Ask.Topics or Ask.WriteBridge) && !ask.MakesTopic && ask.WrittenAt is not null))
         {
             return false;
         }
@@ -183,6 +188,14 @@ public partial class JourneyWriter
                 return;
             }
 
+            // Each stone follows on from the text of the one before.
+            if (ask is { Kind: Ask.WriteBridge } && concept.ExploredAt is null
+                && AskEndpoints.ToWrite(journey, ask) is [var first, ..] && first != concept)
+            {
+                result = new(AgentChange.NotYet, Existing: first);
+                return;
+            }
+
             if (!await RecordAnswerAsync(db, ask))
             {
                 result = new(AgentChange.AskClosed);
@@ -195,6 +208,12 @@ public partial class JourneyWriter
             if (summary is not null && concept.Sections.Count == 1 && concept.Summary.Length == 0)
             {
                 concept.Revise(null, null, summary);
+            }
+
+            if (ask is { Kind: Ask.WriteBridge } && AskEndpoints.ToWrite(journey, ask) is { } left
+                && await db.Asks.FindAsync(ask.Id) is { } kept)
+            {
+                (kept.Done, kept.Of) = (ask.ConceptIds.Count - left.Count, ask.ConceptIds.Count);
             }
 
             result = new(AgentChange.Done, concept, concept.Sections[^1]);

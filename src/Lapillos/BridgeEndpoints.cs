@@ -139,8 +139,14 @@ public static class BridgeEndpoints
         // against the writing limit, as exploring it would.
         journeys.MapPost("{id:guid}/bridges/{bridgeId:guid}/write", async Task<IResult> (
             Guid id, Guid bridgeId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
-            SourceAccess access) =>
+            SourceAccess access, McpSettings mcp, AgentAsks asks) =>
         {
+            // Their own agent is to write it, until they cancel that.
+            if (mcp.Asks && await asks.IsToWriteAsync(me.Id, bridgeId, ct))
+            {
+                return Refused(BridgeRefusal.Writing);
+            }
+
             var start = await writer.WriteBridgeAsync(id, me.Id, bridgeId, me.ReaderName, access.For(me));
             if (start.Events is null)
             {
