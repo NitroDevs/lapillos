@@ -20,7 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@fontsource-variable/literata": "5.3.1",
+    "@fontsource-variable/literata": "6.0.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@xyflow/react": "13.1.0",
     "react": "19.3.1",
