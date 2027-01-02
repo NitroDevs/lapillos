@@ -583,7 +583,8 @@ function Start({
               className="button small give-goal"
               onClick={() => setWriting(p.id)}
             >
-              Resume planned journey: {p.name} ({p.written} of {p.total})
+              Resume planned journey: {p.name} (
+              {p.onlyDates ? "finding dates" : `${p.written} of ${p.total}`})
             </button>
           ))}
           {offered.length > 0 && (

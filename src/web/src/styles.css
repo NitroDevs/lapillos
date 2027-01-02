@@ -6715,6 +6715,13 @@ i.key-line.tree-cross {
   border-radius: 8px;
   font: inherit;
 }
+.plan-journey .check {
+  display: flex;
+  grid-column: 1 / -1;
+}
+.plan-journey .check input {
+  padding: 0;
+}
 /* A list may be long, and the limits below it go two by two. */
 .plan-journey .discovery-effort,
 .plan-journey .must-include {

@@ -1639,6 +1639,8 @@ export interface JourneyPlan {
     referenceCount: number | null;
     limits: { reason: string } | null;
     alternatives: { grouping: string; tradeOff: string }[];
+    /** Whether dated events are a good part of the subject, so that a Timeline is worth suggesting. */
+    hasHistory: boolean;
   };
   preview: PlanCheck;
   planningCost: number | null;
@@ -1668,11 +1670,12 @@ export const createPlannedJourney = async (
   fromPicture: boolean,
   detailed: boolean,
   stopAt: number | null,
+  dates: boolean,
 ): Promise<JourneyView> =>
   (
     await answer("/api/journeys/planned", {
       method: "POST",
-      json: { request, map, sources, fromPicture, detailed, stopAt },
+      json: { request, map, sources, fromPicture, detailed, stopAt, dates },
     })
   ).json();
 
@@ -1682,6 +1685,27 @@ export interface PlanProposal {
   why: string;
   other: string;
   label: string;
+}
+
+/** How far finding a planned journey's dates has come. */
+export interface PlanDates {
+  /** Whether they are wanted. Turned off, what was read is remembered. */
+  on: boolean;
+  /** How many Concepts were looked through, of those on the map. */
+  tried: number;
+  total: number;
+  /** The next step has something to read, without trying again what failed. */
+  more: boolean;
+  /** Nothing is left, what failed included. */
+  finished: boolean;
+  failed: { id: string; name: string; problem: string }[];
+  /** Why Eras couldn't be looked for. */
+  erasProblem: string | null;
+  /** How many Concepts were read and have none. */
+  withoutDates: number;
+  /** How many the journey has, whoever gave them. */
+  events: number;
+  eras: number;
 }
 
 /** How far writing a plan has come. The server works it out from the map as it is. */
@@ -1710,13 +1734,22 @@ export interface PlanProgress {
   spent: number | null;
   /** Why writing stopped at the last step, if it did. */
   stopped: string | null;
-  /** The next Concept is being written by an earlier request. */
+  /** A step is being done by an earlier request. */
   busy: boolean;
+  /** Null when dates were never wanted. */
+  dates: PlanDates | null;
 }
 
 /** Plans of the reader's with something left to do, the latest first. */
 export const fetchUnfinishedPlans = async (): Promise<
-  { id: string; name: string; written: number; total: number }[]
+  {
+    id: string;
+    name: string;
+    written: number;
+    total: number;
+    /** The journey is written, and only dates are left. */
+    onlyDates: boolean;
+  }[]
 > => (await answer("/api/journeys/plans")).json();
 
 const planPath = (id: string) => `/api/journeys/${id}/plan`;
@@ -1724,22 +1757,33 @@ const planPath = (id: string) => `/api/journeys/${id}/plan`;
 export const fetchPlan = async (id: string): Promise<PlanProgress> =>
   (await answer(planPath(id))).json();
 
-/** Does the plan's next step: a Concept, or the relationships once all are written. */
+/** What a step tries again first: what couldn't be written or joined, or what couldn't be read for dates. */
+export type PlanRetry = "writing" | "dates";
+
+/** Does the plan's next step: a Concept, the relationships once all are written, or then the dates, if wanted. */
 export const writeNext = async (
   id: string,
-  retry: boolean,
+  retry: PlanRetry | null,
 ): Promise<PlanProgress> =>
   (
-    await answer(`${planPath(id)}/next`, { method: "POST", json: { retry } })
+    await answer(`${planPath(id)}/next`, {
+      method: "POST",
+      json: { retry: retry === "writing", retryDates: retry === "dates" },
+    })
   ).json();
 
+/** Without `dates`, whether they are wanted stays as it was. */
 export const changePlan = async (
   id: string,
   detailed: boolean,
   stopAt: number | null,
+  dates?: boolean,
 ): Promise<PlanProgress> =>
   (
-    await answer(planPath(id), { method: "PUT", json: { detailed, stopAt } })
+    await answer(planPath(id), {
+      method: "PUT",
+      json: { detailed, stopAt, dates },
+    })
   ).json();
 
 export const answerProposal = async (

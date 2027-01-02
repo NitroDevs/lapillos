@@ -16,7 +16,7 @@ import {
   removeTopic,
   renameTopic,
 } from "./planEdits";
-import { money } from "./spending";
+import { datingTokens, money, roughly } from "./spending";
 
 const limits = [
   ["maxConcepts", "Concepts", 30, 2, 200],
@@ -95,6 +95,8 @@ export function PlanJourney({
   const [saving, setSaving] = useState(false);
   const [detailed, setDetailed] = useState(false);
   const [threshold, setThreshold] = useState("");
+  /** Whether to find dates, once the reader chose. Until then the plan shown suggests it. */
+  const [datesChosen, setDatesChosen] = useState<boolean | null>(null);
   const [saveError, setSaveError] = useState("");
   const [error, setError] = useState("");
   // The first plan, then the same coverage grouped other ways, to compare.
@@ -210,6 +212,7 @@ export function PlanJourney({
         picture !== null,
         detailed,
         threshold ? Number(threshold) : null,
+        dates,
       );
       await keepPicture(j, picture);
       onCreated(j.id);
@@ -275,11 +278,19 @@ export function PlanJourney({
 
   const inputTokens = sources.length ? 8500 : 2500;
   const outputTokens = detailed ? 1400 : 1000;
-  const estimate = plan?.price
-    ? ((plan.map.concepts.length + 1) *
-        (plan.price.input * inputTokens + plan.price.output * outputTokens)) /
-      1000000
-    : null;
+  const count = (plan?.map.concepts.length ?? 0) + 1;
+  const costOf = (input: number, output: number) =>
+    plan?.price
+      ? (plan.price.input * input + plan.price.output * output) / 1000000
+      : null;
+  const estimate = costOf(count * inputTokens, count * outputTokens);
+  const dates = datesChosen ?? plan?.map.hasHistory ?? false;
+  const dating = datingTokens(count, detailed);
+  const datesEstimate = costOf(dating.input, dating.output);
+  const whole =
+    estimate === null || datesEstimate === null
+      ? null
+      : estimate + (dates ? datesEstimate : 0);
 
   const blocked = !!(
     plan?.preview.conflicts.length || plan?.preview.missing.length
@@ -653,18 +664,41 @@ export function PlanJourney({
                         placeholder="No threshold"
                       />
                     </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={dates}
+                        aria-describedby="dates-help"
+                        onChange={(e) => setDatesChosen(e.target.checked)}
+                      />
+                      <span>
+                        Find dates for the Timeline
+                        <small id="dates-help">
+                          {plan.map.hasHistory &&
+                            "Suggested, as this subject has a history. "}
+                          {datesEstimate === null
+                            ? "What it adds to the cost is unknown."
+                            : `Adds about ${roughly(datesEstimate)}.`}
+                        </small>
+                      </span>
+                    </label>
                   </fieldset>
                   <p>
-                    Estimated writing cost{" "}
-                    {estimate === null ? "unknown" : money(estimate)}. Checked
-                    between Concepts. A Concept in progress can exceed the
-                    threshold.
+                    Estimated cost:{" "}
+                    {estimate === null || datesEstimate === null
+                      ? "unknown"
+                      : `writing ${roughly(estimate)}${dates ? `, dates ${roughly(datesEstimate)}` : ""}`}
+                    . The threshold is checked between steps, so the one in
+                    progress can exceed it.
                   </p>
                   <details>
                     <summary>How this is estimated</summary>Assumes{" "}
                     {inputTokens} input and {outputTokens} output tokens per
-                    Concept at the planning model’s prices. Actual usage, model
-                    changes, searches and citation checks can change the total.
+                    Concept at the planning model’s prices.{" "}
+                    {dates &&
+                      `For dates it assumes ${dating.calls} calls, with ${dating.input.toLocaleString("en")} input and ${dating.output.toLocaleString("en")} output tokens in all, going by two journeys that used Wikipedia. Without Sources there is less to read. `}
+                    Actual usage, model changes, searches and citation checks
+                    can change the total.
                   </details>
                 </>
               )}
@@ -682,8 +716,8 @@ export function PlanJourney({
               {!blocked && (
                 <>
                   <span>
-                    Writing estimate{" "}
-                    {estimate === null ? "unknown" : money(estimate)}
+                    {dates ? "Estimate with dates" : "Writing estimate"}{" "}
+                    {whole === null ? "unknown" : roughly(whole)}
                   </span>
                   <button className="button primary" disabled={saving || busy}>
                     {saving ? "Saving…" : "Create and write journey"}

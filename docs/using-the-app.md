@@ -118,6 +118,7 @@ If you can edit the journey and the server accepts asks, choose **Find dates** i
 This asks [your own agent](explore-with-your-own-agent.md#finding-dates) to look through the whole journey, even
 with **My agent** unchecked. The Timeline appears with the first Event. You can also choose **Find dates** there.
 Follow the agent’s progress on the map or Timeline. **Cancel** keeps the dates already added. Ask again to continue.
+A [planned journey](#write-an-approved-plan) can get its dates from the in-app model instead, with no agent.
 
 ![The Timeline of the Magna Carta journey, from 1100 to 1297, beside the list of its Events by Era](screenshots/timeline.webp)
 
@@ -1278,6 +1279,8 @@ without another call while the planning inputs stay the same. Leaving planning m
 
 Once there are no missing inventory items or limit conflicts, choose a Section length and review the selected Sources.
 The estimate uses the planning model's prices and approximate token counts, shown under **How this is estimated**.
+**Find dates for the Timeline** is ticked where the plan says the subject has a history, and the line below says what it
+adds. What you choose stays when you edit topics or group them another way.
 An unknown price is shown as unknown. **Create and write journey** saves the whole tree and its plan, then asks the
 current model to write one Concept at a time using the selected Sources. Writing the plan adds no extra Related Topics.
 
@@ -1294,13 +1297,24 @@ once the agreed coverage has finished Sections, each Concept has its one-line su
 Connection between two steps joins them, whichever grew from the other. Until then the dialog lists what is missing.
 Exploring a planned Concept from the map counts too.
 
+With **Find dates for the Timeline** ticked, the in-app model then reads the finished text, up to eight Concepts at a time,
+and gives them Events for [the Timeline](#the-timeline). One last call divides the journey into Eras, if there are enough Events.
+It needs no agent, and leaves alone any Concept that has Events already. The journey counts as written without its dates,
+and the end says how many Events and Eras there are, and how many Concepts have none. An Event says which model dated it.
+
+If a call for dates fails, the rest goes on, unless two fail in a row. The Concepts it was for are listed at the end.
+**Try dates again** reads each in a call of its own, and looks for Eras again if that failed. **Leave undated** ends the plan
+without them. While paused, you can also untick the box to end without the rest. What was read is remembered, so ticking it
+again reads nothing twice.
+
 **Pause at USD** is optional and can be changed while paused. Before each step, the server checks what the Owner has
 already spent on this journey. With a threshold set it also pauses if a previous call has no price. A Concept already
 underway and background citation checks can take the total past the threshold. The separate planning call counts toward the
 Daily cap but is outside the journey total.
 
 **Pause** or close the dialog to stop after the current step. The server keeps the plan with the journey, so choose
-**Resume planned journey** on the start page in any browser to continue. Completed Concepts are skipped. **Stop and keep
+**Resume planned journey** on the start page in any browser to continue. It says "finding dates" when only those are left.
+Completed Concepts are skipped. **Stop and keep
 map** forgets the plan and keeps the journey, which can be explored by hand either way. An export doesn't carry the plan.
 
 ## A journey's goal
