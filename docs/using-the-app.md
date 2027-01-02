@@ -100,6 +100,9 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   dot while Age or Compact is on.
 - **Map | Timeline**, first in the toolbar, shows a journey with dates by when it all happened. T does too. On a phone,
   **Timeline** is behind the button at the end of the toolbar. See [The Timeline](#the-timeline).
+- **My agent**, in the toolbar if the server accepts asks, leaves Explore, Questions, new Bridges and what else you ask of
+  a topic to [your own agent](explore-with-your-own-agent.md). This browser remembers it for every journey. Another browser
+  or device has its own choice, and starts with it off. **Find dates** asks your agent either way.
 
 ### A Concept's card
 
