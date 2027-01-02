@@ -564,5 +564,5 @@ public static partial class MarkdownCode
     [GeneratedRegex(
         @"^[ ]{0,3}(?<fence>`{3,}|~{3,})[^\n]*(?:\n.*?(?:^[ ]{0,3}\k<fence>[`~]*[ \t\r]*$|\z)|\z)|(?<!`)(?<ticks>`+)(?!`)(?:(?!\n\s*\n).)+?(?<!`)\k<ticks>(?!`)",
         RegexOptions.Singleline | RegexOptions.Multiline)]
-    private static partial Regex Code();
+    internal static partial Regex Code();
 }

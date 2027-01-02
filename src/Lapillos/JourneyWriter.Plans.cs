@@ -76,26 +76,21 @@ public partial class JourneyWriter
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
-            bool wanted = plan.State.Dating is { On: true }, wasDone = plan.IsDone, isPress = forDates || plan.State.Dating is { Run: not null };
-            var (stones, linkedAt) = (plan.State.Stones, plan.State.LinkedAt);
+            var (before, wasDone) = (plan.State, plan.IsDone);
             await change(db, journey, plan);
             journey.JoinWaiting(plan, now);
             // Read after the change, which may be the first to want dates.
             var texts = await TextsForDatesAsync(db, journey, plan);
-            if (plan.State.Dating is { Run: { } press })
-            {
-                // Not once it was given more to write or to look for.
-                wasDone = press.PlanIsDone && plan.State.Stones == stones && plan.State.LinkedAt == linkedAt;
-                plan.State = journey.IsDated(plan.State, texts) ? plan.State.Alone
-                    : plan.State with { Dating = plan.State.Dating with { Run = press with { PlanIsDone = wasDone } } };
-            }
-
-            // A press leaves a plan that was done as it was, whatever became of its Concepts since. Otherwise what it had dated
-            // before stays so whatever text it gained.
-            bool isDone = plan.State.Dating is not { Run: not null } && ((isPress && wasDone)
-                || (journey.IsFinished(plan.State) && ((wasDone && wanted) || journey.IsDated(plan.State, texts))));
-            plan.FinishedAt = isDone ? plan.FinishedAt ?? now : null;
-            if (kept is null && !isDone)
+            var alone = plan.State.Alone;
+            // What was done stays so, whatever became of its Concepts or their text since, until there is more to write, to join or
+            // to date.
+            bool isDone = (wasDone && alone.Stones == before.Stones && alone.LinkedAt == before.LinkedAt
+                    && !(alone.Dating is { On: true } && before.Dating is not { On: true }))
+                || (journey.IsFinished(alone) && journey.IsDated(alone, texts));
+            bool isPressed = plan.State.Dating is { Run: not null } && !journey.IsDated(plan.State, texts);
+            plan.State = isPressed ? plan.State with { Dating = plan.State.Dating! with { Run = plan.State.Dating.Run! with { PlanIsDone = isDone } } } : alone;
+            plan.FinishedAt = isDone && !isPressed ? plan.FinishedAt ?? now : null;
+            if (kept is null && isPressed)
             {
                 db.Add(plan);
             }

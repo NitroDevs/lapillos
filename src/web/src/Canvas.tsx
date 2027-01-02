@@ -2380,6 +2380,12 @@ function JourneyMap({
                           "Download it all, text, sources and files included, as one JSON file",
                       },
                       {
+                        label: "Export as Markdown",
+                        download: `${exportUrl(journey.id)}?for=markdown`,
+                        title:
+                          "Download all current text with Zotero citation keys and source footnotes",
+                      },
+                      {
                         label: "Export for a repository",
                         download: `${exportUrl(journey.id)}?for=commit`,
                         note: exportNote(missingFiles, tooLarge?.repository),
