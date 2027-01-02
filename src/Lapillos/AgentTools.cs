@@ -126,6 +126,7 @@ public static class AgentTools
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
         [Description("An earlier Version of its text. The current one when left out.")] int? version = null,
+        [Description("Only these of its Sections, by their ids, as an ask to find dates gives. All of them when left out.")] IReadOnlyList<int>? sectionIds = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
@@ -152,7 +153,7 @@ public static class AgentTools
             return NotFound();
         }
 
-        return Answer(new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Select(View.Of)]), JourneyEndpoints.Json);
+        return Answer(new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Where(s => sectionIds?.Contains(s.Id) ?? true).Select(View.Of)]), JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "reading_now", ReadOnly = true, Idempotent = true)]

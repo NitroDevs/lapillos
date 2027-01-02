@@ -69,10 +69,12 @@ public record AskedLink(string ConceptId, string From, string Label, string To, 
 
 /// <param name="Why">Only to explore it.</param>
 /// <param name="Path">The names that lead to the Concept, from the journey's start. Only to explore it.</param>
+/// <param name="SectionIds">The Sections of it to read for dates, which nobody has yet. Only to find dates.</param>
 public record AskedConcept(
     string ConceptId, string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? SectionIds = null);
 
 /// <summary>What <c>wait_for_ask</c> gives when nothing was asked in time.</summary>
 public record NoAskView(bool Nothing, string WhatToDo);
@@ -145,20 +147,35 @@ public static class AgentAskTools
 
     private const string Dates =
         "The Person pressed Find dates in the app, and is waiting for the Concepts in material.concepts to have their Events on the " +
-        "journey's Timeline. See with get_timeline what is dated already, and keep what is right. Then take a few Concepts at a time: " +
-        "read each with read_concept, and give their Events with set_timeline and this askId. Leave out one that has no dates. After " +
-        "each few, and at least every five minutes, call report_ask with how many of the Concepts you have been through as done, and " +
-        "how many there are as of. It also says if they cancelled. ";
+        "journey's Timeline. Each has in sectionIds its text that nobody has read for dates yet: read only that. See with get_timeline " +
+        "what is dated already. Then take a few Concepts at a time: read each with read_concept, giving it those sectionIds, and call " +
+        "set_timeline with this askId. Name there every Concept you read, with the Sections you read as readSectionIds and the Events " +
+        "to add. Give no events for one that has no dates, so that nobody reads it again. For this ask you only add: what is dated " +
+        "already stays, so give only other Events, under names of their own. If one there is wrong, tell the Person in the chat. " +
+        "After each few, and at least every five minutes, call report_ask with how many of the Concepts you have been through as " +
+        "done, and how many there are as of. It also says if they cancelled. ";
 
-    private const string DatesOfAll =
-        "Once you have been through all of them, give the journey Eras too, with set_timeline and this askId, but only if it has Events " +
-        "and no Eras yet. ";
+    private const string NothingNew =
+        "The Person pressed Find dates in the app. All of the journey's text was read for dates before, but its Events have changed " +
+        "since its Eras were last looked at. See them with get_timeline. ";
+
+    private const string AfterAll = "Once you have been through all of them, ";
+
+    private const string ErasGiven =
+        "give the journey Eras too, if it has five Events or more by then, with set_timeline and this askId. Give an empty list when " +
+        "they don't fall into stretches that mean something. ";
+
+    private const string ErasRevised =
+        "look again at the Eras the journey has{0}. Keep each that still fits exactly as it is, change, add or leave out only what the " +
+        "Events call for now, and give the whole list with set_timeline and this askId, also when nothing changes. ";
+
+    private const string ErasLeft = "Leave the journey's Eras as they are. ";
 
     private const string DatesOfSome =
         "Give Events to these Concepts only, leaving out what another Concept tells more about, and leave the journey's Eras as they are. ";
 
     private const string DatesEnd =
-        "Add no text and no Concepts for this. Then call finish_ask, as done also when there was nothing to date, with a note that says " +
+        "Add no text and no Concepts for this. Then call finish_ask, as done also when nothing you read had dates, with a note that says " +
         "so, and tell the Person in the chat, in a line or two, what you dated. If you can't do it, call finish_ask with declined or " +
         "failed and why.";
 
@@ -330,8 +347,8 @@ public static class AgentAskTools
                 : await FinishedAsync();
         }
 
-        // An ask for dates may end as done with nothing dated, as some journeys have no dates.
-        if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { Kind: not (Ask.Dates or Ask.WriteBridge), State: AskState.Taken } ask && ask.TokenId == me.TokenId
+        // An ask for dates may end as done with nothing dated, as some journeys have no dates, once the agent said what it read.
+        if (state == AskState.Done && await asks.FindAsync(me.Person.Id, askId, ct) is { Kind: not Ask.WriteBridge, State: AskState.Taken } ask && ask.TokenId == me.TokenId
             && (ask.Kind == Ask.Explore || ask.MakesTopic
                 ? (await writer.FindAsync(ask.JourneyId, me.Person.Id))?.Concepts
                     .Find(c => c.Id == (ask.MakesTopic ? ask.TopicId : ask.ConceptIds[0]))?.ExploredAt is null
@@ -339,6 +356,7 @@ public static class AgentAskTools
         {
             return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.NothingWritten,
                 ask.Kind == Ask.Topics ? "Add a Related Topic with add_concept and this askId first."
+                : ask.Kind == Ask.Dates ? "Say with set_timeline and this askId what you read first, also where it has no dates, or finish as declined or failed."
                 : ask.Kind == Ask.Bridge ? "Build it with add_bridge first, or finish as declined when there is no good way across."
                 : ask.Kind == Ask.Refresh ? "Write the text with rewrite_concept first, or finish as declined or failed."
                 : ask.MakesTopic && ask.TopicId is null ? "Name the topic with add_concept and this askId first, or finish as declined or failed."
@@ -561,7 +579,7 @@ public static class AgentAskTools
         return AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.BridgeImpossible, $"{BridgeGone} The ask is closed: stop working on it.");
     }
 
-    private static CallToolResult NotYours() => AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.AskNotYours,
+    internal static CallToolResult NotYours() => AgentTools.Refused(StatusCodes.Status409Conflict, AskCodes.AskNotYours,
         "You don't have this ask, or not for this journey: the Person cancelled it, or it went back to waiting. Stop working on it, and leave what you wrote.");
 
     /// <summary>
@@ -603,7 +621,7 @@ public static class AgentAskTools
             ? await writer.FindAsync(ask.JourneyId, me.Person.Id, ask.MakesTopic && ask.TopicId is null ? ask.ConceptIds[0] : null) : null;
         if (journey is not null && ask.Kind == Ask.Dates)
         {
-            return await DescribeDatesAsync(me, asks, writer, ask, journey, ct);
+            return await DescribeDatesAsync(me, asks, writer, ask, ct);
         }
 
         if (journey is not null && ask.Kind == Ask.Bridge)
@@ -763,21 +781,35 @@ public static class AgentAskTools
             null, null);
     }
 
-    /// <summary>What a taken ask for dates is about: the Concepts that have text now.</summary>
+    /// <summary>What a taken ask for dates is about: the text that nobody has read for dates yet, as it is now.</summary>
     private static async Task<TakenAskView?> DescribeDatesAsync(
-        AgentCaller me, AgentAsks asks, JourneyWriter writer, Ask ask, KnowledgeJourney journey, CancellationToken ct)
+        AgentCaller me, AgentAsks asks, JourneyWriter writer, Ask ask, CancellationToken ct)
     {
         // The text of one merged since is with the Concept it was merged into.
         var asked = ask.ConceptIds.Select(id => writer.MergedInto(id) ?? id).Distinct().ToList();
-        var toDate = AskEndpoints.ToDate(journey, asked).ToList();
-        if (toDate.Count == 0)
+        if (await writer.FindForDatesAsync(ask.JourneyId, me.Person.Id) is not var (journey, plan, texts) || !AskEndpoints.ToDate(journey, asked).Any())
         {
             await asks.EndAsync(me.Person.Id, ask.Id, AskState.Failed, "There is no text left to find dates in.", ct);
             return null;
         }
 
+        var left = DatesToAsk.Of(journey, plan, texts, asked, me.Person.Id);
+        if (left.IsNothing)
+        {
+            await asks.EndAsync(me.Person.Id, ask.Id, AskState.Done, "Dates are up to date.", ct);
+            return null;
+        }
+
+        string what = left.Concepts.Count == 0 ? NothingNew + "Now, " : Dates + (asked.Count > 0 ? DatesOfSome : left.Eras == ErasToAsk.Leave ? "" : AfterAll);
         return new(ask.Id, ask.Kind, ask.JourneyId, [.. asked.Select(View.Id)],
-            Dates + (asked.Count == 0 ? DatesOfAll : DatesOfSome) + DatesEnd,
-            new(About, journey.Root.Name, journey.Goal, [.. toDate.Select(c => new AskedConcept(View.Id(c), c.Name))]), null, null);
+            what + (asked.Count > 0 ? "" : left.Eras switch
+            {
+                ErasToAsk.Give => ErasGiven,
+                ErasToAsk.Revise => string.Format(CultureInfo.InvariantCulture, ErasRevised, ""),
+                ErasToAsk.ReviseIfAdded => string.Format(CultureInfo.InvariantCulture, ErasRevised, ", if you added an Event"),
+                _ => ErasLeft,
+            }) + DatesEnd,
+            new(About, journey.Root.Name, journey.Goal,
+                [.. left.Concepts.Select(c => new AskedConcept(View.Id(c.Concept), c.Concept.Name, SectionIds: c.Sections))]), null, null);
     }
 }

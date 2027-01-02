@@ -116,6 +116,9 @@ public sealed class TextsNow
     /// <summary>The Sections of a Concept's text.</summary>
     public IEnumerable<int> Of(int conceptId) => current[conceptId].Select(s => s.Id);
 
+    /// <summary>Whether a Section is of a Concept's text now, or was in an earlier Version.</summary>
+    public bool Had(int conceptId, int section) => Of(conceptId).Contains(section) || earlier[conceptId].Contains(section);
+
     /// <summary>Whether a Concept's text still has all of these Sections, each as it was.</summary>
     public bool Has(int conceptId, IEnumerable<int> sections) => !sections.Except(Of(conceptId)).Any();
 }
