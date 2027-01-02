@@ -44,7 +44,9 @@ public sealed class WholeJourneyTests : IAsyncDisposable
         // A file that says it is of this version, which marks nothing, was written by somebody who believes that it hides.
         var refused = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("it can't be personal", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+        string why = (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString()!;
+        Assert.Contains("it can't be personal", why);
+        Assert.EndsWith("The problem is at $.concepts[0].sections[0].visibility.", why);
 
         file["version"] = 47;
         var made = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));

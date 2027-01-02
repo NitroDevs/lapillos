@@ -24,7 +24,7 @@ internal static class FormerMarks
     /// <summary>Why nothing new can be marked personal, for an agent or whoever wrote a file.</summary>
     public const string Why =
         "Nothing in a journey is kept from those who can open it, so it can't be personal. If the journey is shared or has a public link, "
-        + "ask its owner before you add this. Otherwise give it without visibility.";
+        + "ask its owner before you add this. Otherwise give it without the mark.";
 
     public static bool IsPersonal(string? mark) => string.Equals(mark, Personal, StringComparison.OrdinalIgnoreCase);
 

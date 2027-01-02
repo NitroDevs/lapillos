@@ -58,7 +58,8 @@ An import makes a new journey, which belongs to whoever imports it, and saves it
 deleting the original later doesn't touch the copy, nor the other way round. It is private until its new owner shares it.
 
 A file from before version 48 may mark parts of it personal. They are imported as the rest is, and the answer says how many
-there were, in `partsOncePersonal`, as everyone the journey is shared with will see them.
+there were, in `partsOncePersonal`, as everyone the journey is shared with will see them. A file that says it is of version 48, and
+still marks one, is refused, with where.
 
 An image or PDF comes from the first of these that the file has:
 

@@ -141,12 +141,62 @@ public static partial class JourneyImport
     /// </summary>
     internal static int? PartsOncePersonal(JourneyExport export)
     {
-        int parts = export.Concepts.Sum(c => (c.Events ?? []).Count(e => e.Visibility == FormerMark.Personal)
-                + c.Sections.Sum(s => s.Visibility == FormerMark.Personal ? 1 : s.Passages.Count(p => p.Visibility == FormerMark.Personal)))
-            + export.Concepts.Count(c => c.HopEvidence?.Personal == true)
-            + (export.Bridges ?? []).Count(b => b.ClosingEvidence?.Personal == true)
-            + (export.Assets ?? []).Count(a => a.Visibility == FormerMark.Personal);
+        int parts = Marked(export).Count();
         return parts == 0 ? null : parts;
+    }
+
+    /// <summary>Where each part is that the file marks personal. What a Section marked so cites counts with it.</summary>
+    private static IEnumerable<string> Marked(JourneyExport export)
+    {
+        foreach (var (ci, concept) in export.Concepts.Index())
+        {
+            string at = $"$.concepts[{ci}]";
+            foreach (var (si, section) in concept.Sections.Index())
+            {
+                if (section.Visibility == FormerMark.Personal)
+                {
+                    yield return $"{at}.sections[{si}].visibility";
+                    continue;
+                }
+
+                foreach (var (pi, passage) in section.Passages.Index())
+                {
+                    if (passage.Visibility == FormerMark.Personal)
+                    {
+                        yield return $"{at}.sections[{si}].passages[{pi}].visibility";
+                    }
+                }
+            }
+
+            foreach (var (ei, dated) in (concept.Events ?? []).Index())
+            {
+                if (dated.Visibility == FormerMark.Personal)
+                {
+                    yield return $"{at}.events[{ei}].visibility";
+                }
+            }
+
+            if (concept.HopEvidence?.Personal == true)
+            {
+                yield return $"{at}.hopEvidence.personal";
+            }
+        }
+
+        foreach (var (bi, bridge) in (export.Bridges ?? []).Index())
+        {
+            if (bridge.ClosingEvidence?.Personal == true)
+            {
+                yield return $"$.bridges[{bi}].closingEvidence.personal";
+            }
+        }
+
+        foreach (var (ai, asset) in (export.Assets ?? []).Index())
+        {
+            if (asset.Visibility == FormerMark.Personal)
+            {
+                yield return $"$.assets[{ai}].visibility";
+            }
+        }
     }
 
     /// <summary>
@@ -253,7 +303,12 @@ public static partial class JourneyImport
         {
             var export = JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
             // No export of this version marks anything. One that does was written by somebody who believes that it hides.
-            return version < FormerMarks.EndedIn || PartsOncePersonal(export) is null ? export : throw new ImportException(FormerMarks.Why);
+            return version < FormerMarks.EndedIn || Marked(export).ToList() is not [var first, ..] marks
+                ? export
+                : throw new ImportException($"{FormerMarks.Why} The problem is at {first}.", first)
+                {
+                    Problems = [.. marks.Select(at => new ProblemAt(at, FormerMarks.Why))],
+                };
         }
         catch (JsonException e)
         {

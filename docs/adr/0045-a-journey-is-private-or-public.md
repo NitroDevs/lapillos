@@ -34,6 +34,8 @@ feature had to settle again what a mark meant for it, and where one got that wro
 - **Whoever still asks for a personal part is refused,** rather than having it kept where everyone sees it: an agent, a file
   that says it is of version 48, or a page of an earlier release still open, which may also ask for an export, or a token,
   with nothing personal in it. So the file for a repository is asked for with a new name, `for=commit`.
+  A file, a place or a question of a PDF that such a page sends says nothing of being personal, though the page does, so it
+  is taken: the release notes say to close open pages before the upgrade.
 - **That a Hop's check quotes a Source of the owner's own is kept,** as a fact and not a mark, where nothing else says so, for
   the Public preview to name it as theirs.
 
