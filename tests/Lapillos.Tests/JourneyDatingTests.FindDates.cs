@@ -310,9 +310,47 @@ public sealed partial class JourneyDatingTests
         await FoundAsync(app, url);
         Assert.Equal(["Gamma"], model.Groups[^1]);
         Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        // Given up during a step, and again with nothing to give up.
         await AddExploredAsync(app, url, "Delta");
         await PressAsync(app, url);
+        model.Hold = new();
+        int groups = model.Groups.Count;
+        var step = StepAsync(app, url);
+        for (int i = 0; i < 100 && model.Groups.Count == groups; i++)
+        {
+            await Task.Delay(50);
+        }
+
         (await app.Client.DeleteAsync($"{url}/dates")).EnsureSuccessStatusCode();
+        model.Hold.SetResult();
+        Assert.False((await step).GetProperty("underway").GetBoolean());
+        (await app.Client.DeleteAsync($"{url}/dates")).EnsureSuccessStatusCode();
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_plan_that_ends_during_a_press_has_ended_after_it_and_can_still_come_to_want_dates()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, false, "Alpha", "Beta");
+        await NextAsync(app, url);
+        await PressAsync(app, url);
+        await UntilAsync(app, url, p => p.GetProperty("finished").GetBoolean());
+
+        // Dates wanted for it during the press are still wanted when that is given up.
+        await PutAsync(app, url, new { detailed = false, stopAt = (decimal?)null, dates = true });
+        Assert.Equal((0, 3, false), Progress(await GetAsync(app, $"{url}/plan")));
+        (await app.Client.DeleteAsync($"{url}/dates")).EnsureSuccessStatusCode();
+        Assert.Single((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+        await PutAsync(app, url, new { detailed = false, stopAt = (decimal?)null, dates = false });
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
+
+        await PressAsync(app, url);
+        var beta = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Beta");
+        (await app.Client.DeleteAsync($"{url}/concepts/{beta.GetProperty("id").GetString()}")).EnsureSuccessStatusCode();
+        await FoundAsync(app, url);
+        Assert.Equal([["Start", "Alpha"]], model.Groups);
         Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
     }
 

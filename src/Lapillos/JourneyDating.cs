@@ -44,7 +44,7 @@ public sealed record DatingRecord(
 
 /// <summary>A press of Find dates, from when it was made until nothing is left for it, or its reader gives it up.</summary>
 /// <param name="Tried">How many Concepts it has read, or failed to.</param>
-/// <param name="PlanIsDone">Whether the journey's plan had ended when it was pressed, as it then has again after.</param>
+/// <param name="PlanIsDone">Whether the journey's plan itself has nothing left to do, so that it has ended once the press has.</param>
 public sealed record DatingRun(int Tried, bool PlanIsDone);
 
 /// <summary>Which Sections each Concept's text has now, by their ids.</summary>
