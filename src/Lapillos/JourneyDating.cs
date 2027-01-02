@@ -190,11 +190,16 @@ public static partial class JourneyDating
 
     /// <exception cref="LanguageModelException">The model failed, or its answer couldn't be read.</exception>
     public static async Task<Found> FindAsync(ILanguageModel model, KnowledgeJourney journey, IReadOnlyList<Reading> group, CancellationToken ct) =>
-        ConceptGenerator.ReadJson<Found>(await model.GetJsonAsync(Rules, Input(journey, group), Schema, Effort, ct));
+        // No list at all isn't an empty one: taken as such, all of the group would count as read.
+        ConceptGenerator.ReadJson<Found>(await model.GetJsonAsync(Rules, Input(journey, group), Schema, Effort, ct)) is { Concepts: not null } found
+            ? found : throw Unreadable();
 
     /// <exception cref="LanguageModelException">The model failed, or its answer couldn't be read.</exception>
     public static async Task<FoundEras> FindErasAsync(ILanguageModel model, KnowledgeJourney journey, CancellationToken ct) =>
-        ConceptGenerator.ReadJson<FoundEras>(await model.GetJsonAsync(EraRules, EraInput(journey), EraSchema, Effort, ct));
+        ConceptGenerator.ReadJson<FoundEras>(await model.GetJsonAsync(EraRules, EraInput(journey), EraSchema, Effort, ct)) is { Eras: not null } found
+            ? found : throw Unreadable();
+
+    private static LanguageModelException Unreadable() => new("The AI's answer couldn't be read. Try again.");
 
     internal static string Input(KnowledgeJourney journey, IReadOnlyList<Reading> group) => $"""
         {About(journey)}
