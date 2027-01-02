@@ -335,6 +335,14 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     public Task<bool> IsToWriteAsync(Guid personId, Guid bridgeId, CancellationToken ct = default) =>
         WithAsync(personId, (_, mine, _) => mine.Exists(a => a.IsOpen && a.Kind == Ask.WriteBridge && a.BridgeId == bridgeId), ct);
 
+    /// <summary>The one of these Concepts that another open ask of the Person's has the agent explore, if any.</summary>
+    public Task<int?> ExploringAsync(Guid personId, Guid journeyId, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default) =>
+        WithAsync(personId, (_, mine, _) =>
+        {
+            var explores = mine.Where(a => a.IsOpen && a.Kind != Ask.WriteBridge && a.JourneyId == journeyId).ToList();
+            return conceptIds.Where(c => explores.Exists(a => a.Explores(c))).Select(c => (int?)c).FirstOrDefault();
+        }, ct);
+
     /// <summary>Whether anyone's ask of a kind is open for a journey. One whose Person hasn't been back to see it run out isn't.</summary>
     public async Task<bool> IsOpenAsync(Guid journeyId, string kind, CancellationToken ct = default)
     {
@@ -672,6 +680,13 @@ public static class AskEndpoints
             }
 
             var stones = ToWrite(journey, bridge).ToList();
+            // Two asks for one stone could each add its text, as both would be the same agent's.
+            if (await asks.ExploringAsync(me.Id, id, [.. stones.Select(s => s.Id)], ct) is { } exploring)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
+                    $"Your agent is asked to explore \u201c{stones.Find(s => s.Id == exploring)!.Name}\u201d already. Wait for that, or cancel it.");
+            }
+
             return stones.Count == 0
                 ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToWrite, "Every topic of this bridge is explored on the map already.")
                 : stones.Exists(s => s.IsWriting) ? BridgeEndpoints.Refused(BridgeRefusal.Busy)

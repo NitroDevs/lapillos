@@ -150,13 +150,16 @@ Kind `writeBridge`, for a Bridge on the map, whoever built it. One Ask is for ev
 2. The agent writes each with `add_section` and adds Related Topics under it with `add_concept`, with the `askId`. Text for a topic
    is refused with 409 `notYet` while one before it has none. Each shows in the app as it is written, and the Ask's progress
    counts them by itself.
-3. It finishes as `done` once all of them have text.
+3. It finishes as `done` once all of them have text, but for any whose name another explored topic has by then: the map
+   can't hold both, so that one is refused with 409 `alreadyOnMap` and left.
 
 - A topic explored some other way meanwhile is refused with 409 `alreadyExplored`, and one deleted with 404. The Ask stays open, and the agent goes on
   with the next.
 - If the reader cancels, what was written stays, and **Write the bridge** asks for the rest. If the agent goes quiet, the
   Ask waits again, and the next agent is given the rest.
 - If the whole Bridge is removed, the Ask fails when it is taken, written for or finished, with 409 `bridgeImpossible`.
+- While an Ask to explore one of its topics is open, **Write the bridge** is refused with 409 `conceptBusy`, so that no
+  topic is written twice.
 - While it is open, **Explore** on one of its topics with **My agent** on gives the same Ask, and the in-app **Write the
   bridge** is refused for that reader.
 

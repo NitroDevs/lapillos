@@ -168,14 +168,6 @@ public partial class JourneyWriter
                 return;
             }
 
-            // Each stone follows on from the text of the one before.
-            if (ask is { Kind: Ask.WriteBridge } && concept.ExploredAt is null
-                && AskEndpoints.ToWrite(journey, ask) is [var first, ..] && first != concept)
-            {
-                result = new(AgentChange.NotYet, Existing: first);
-                return;
-            }
-
             if (!await KeepsDocumentsAsync(db, journeyId, section, []))
             {
                 result = new(AgentChange.DocumentNotFound);
@@ -193,6 +185,14 @@ public partial class JourneyWriter
                 && existing != concept)
             {
                 result = new(AgentChange.AlreadyThere, Existing: existing);
+                return;
+            }
+
+            // Each stone follows on from the text of the one before.
+            if (ask is { Kind: Ask.WriteBridge } && concept.ExploredAt is null
+                && AskEndpoints.ToWrite(journey, ask) is [var first, ..] && first != concept)
+            {
+                result = new(AgentChange.NotYet, Existing: first);
                 return;
             }
 

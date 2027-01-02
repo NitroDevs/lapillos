@@ -718,6 +718,18 @@ test("the reader's agent writes a whole Bridge in order, can be stopped, and goe
     .getByRole("button", { name: /^Show Bridge .*to Jazz$/ })
     .click();
 
+  // How a look for another way ended gives way to how the writing goes, below.
+  await bar.getByRole("button", { name: "Try another" }).click();
+  const another = await tool("take_ask", {});
+  await tool("finish_ask", {
+    askId: another.askId,
+    outcome: "declined",
+    note: "This is the best.",
+  });
+  await expect(bar).toContainText(
+    "Claude Code found no way. This is the best.",
+  );
+
   // Pressed, it waits, and nothing else can be done to the Bridge.
   await press.click();
   await expect(bar).toContainText("Waiting for your agent…");
@@ -757,7 +769,7 @@ test("the reader's agent writes a whole Bridge in order, can be stopped, and goe
     note: "My search is down.",
   });
   await expect(bar).toContainText(
-    "Claude Code didn’t write it. My search is down.",
+    "Claude Code didn’t write all of it. My search is down.",
   );
   await press.click();
   taken = await tool("take_ask", {});

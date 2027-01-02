@@ -387,6 +387,50 @@ public sealed partial class AgentAsksTests
     }
 
     [Fact]
+    public async Task A_Bridge_with_a_topic_the_agent_is_asked_to_explore_waits_for_that_ask()
+    {
+        var c = await CrossingAsync();
+        var (bridgeId, stones) = await c.BridgedAsync();
+        var pressed = await c.App.Client.PostAsync($"/api/journeys/{c.Id}/concepts/{stones[1]}/askAgent", null);
+        pressed.EnsureSuccessStatusCode();
+        string explore = (await pressed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        var refused = await c.PressWriteAsync(bridgeId);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JourneyAccessCodes.ConceptBusy, problem.GetProperty("code").GetString());
+        Assert.Contains("Rhythm", problem.ToString(), StringComparison.Ordinal);
+
+        (await c.App.Client.DeleteAsync($"/api/me/asks/{explore}")).EnsureSuccessStatusCode();
+        await c.WriteAskedAsync(bridgeId);
+        Assert.Equal(["Percussion", "Rhythm", "Jazz"], StonesOf(await c.TakeAsync()));
+    }
+
+    [Fact]
+    public async Task A_topic_whose_name_another_explored_one_takes_meanwhile_is_left()
+    {
+        var c = await CrossingAsync();
+        var (bridgeId, stones) = await c.BridgedAsync();
+        string askId = await c.WriteAskedAsync(bridgeId);
+        await c.TakeAsync();
+        // Two topics of one name, which only the database can be made to hold here.
+        string namesake = await AddConceptAsync(c.Mcp, c.Id, c.Other, "Percussio");
+        using (var scope = c.App.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Concept>().Where(x => x.Name == "Percussio")
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Name, "Percussion").SetProperty(x => x.NameKey, "percussion"));
+        }
+
+        Json(await AddSectionAsync(c.Mcp, c.Id, namesake, null));
+
+        Refused(BridgeCodes.AlreadyOnMap, await AddSectionAsync(c.Mcp, c.Id, stones[0], askId));
+        await WriteAsync(c.Mcp, c.Id, stones[1], askId);
+        await WriteAsync(c.Mcp, c.Id, stones[2], askId);
+        Json(await FinishAsync(c.Mcp, askId, "done"));
+        Assert.Equal(["Rhythm", "Jazz"], await c.WrittenAsync(bridgeId));
+    }
+
+    [Fact]
     public async Task What_was_written_before_cancelling_stays_and_the_rest_can_be_asked_for_again()
     {
         var c = await CrossingAsync();

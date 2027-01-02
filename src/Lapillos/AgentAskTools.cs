@@ -196,11 +196,14 @@ public static class AgentAskTools
         "each topic, read the Concept its beforeId names with read_concept, as the Person reads that just before. Research the topic " +
         "with the tools and sources they let you use. Cover it in its own right, and say how it links the one before to the next, as " +
         "into and outOf say, or for the last how it follows from the one before, so that the Person can cross through it. Don't repeat " +
-        "what they just read. Where a link isn't quite right, say what the real one is. Write it with add_section, giving a summary " +
+        "what they just read. For the last topic, also read the Concept material.crossing.toConceptId names, if there, so that your text " +
+        "leads into it. Where a link isn't quite right, say what the real one is. Write it with add_section, giving a summary " +
         "too, and add three to five Related Topics under it with add_concept, none of them another topic of this Bridge. Then go on " +
         "with the next. If a topic is refused as alreadyExplored or alreadyOnMap, leave it and go on with the next.";
 
     private const string BridgeGone = "The bridge is no longer on the map.";
+
+    private const string NothingLeft = "Nothing was left to write.";
 
     private const string HasText = "It has its text already.";
 
@@ -743,7 +746,7 @@ public static class AgentAskTools
         var left = AskEndpoints.ToWrite(journey, ask);
         if (left is not { Count: > 0 })
         {
-            await asks.EndAsync(me.Person.Id, ask.Id, left is null ? AskState.Failed : AskState.Done, left is null ? BridgeGone : HasText, ct);
+            await asks.EndAsync(me.Person.Id, ask.Id, left is null ? AskState.Failed : AskState.Done, left is null ? BridgeGone : NothingLeft, ct);
             return null;
         }
 

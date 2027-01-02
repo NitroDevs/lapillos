@@ -136,7 +136,7 @@ export function askLine(ask: AskView): string {
         return `${agent} couldn’t finish looking for dates. ${ask.note ?? ""}`.trim();
       if (bridge)
         return `${ask.state === "declined" ? `${agent} found no way.` : `${agent} couldn’t build it.`} ${ask.note ?? ""}`.trim();
-      return `${agent} didn’t write it. ${ask.note ?? ""}`.trim();
+      return `${agent} didn’t write ${ask.kind === "writeBridge" ? "all of it" : "it"}. ${ask.note ?? ""}`.trim();
     case "cancelled":
       return "Cancelled.";
     case "expired":

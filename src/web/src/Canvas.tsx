@@ -1313,9 +1313,18 @@ function JourneyMap({
     !isPublic &&
     barStones.some((s) => s.status === "Unexplored");
 
+  /** The reader has read how the last look for another way ended, so the bar can say something newer. */
+  const readBarBusy = () => {
+    if (!barBusy || "steps" in barBusy || "waiting" in barBusy) return;
+    const { askId } = barBusy;
+    if (askId) setReadAskIds((ids) => [...ids, askId]);
+    else setBridging(null);
+  };
+
   /** Write the bridge: its Unexplored stones explored in order, its bar staying while they are. */
   const writeAcross = async (b: BridgeView) => {
     setWriteProblem(null);
+    readBarBusy();
     if (withAgent || !isKnown) {
       try {
         // Not taken for a no, as for a Bridge to build.
@@ -2157,7 +2166,7 @@ function JourneyMap({
       {agent.isOn && (
         <label
           className="agent-choice"
-          data-tip="Leave Explore, Questions, new Bridges and what else you ask of a topic to your agent"
+          data-tip="Leave Explore, Questions, Bridges and what else you ask of a topic to your agent"
         >
           <input
             type="checkbox"
@@ -2864,11 +2873,7 @@ function JourneyMap({
                 setWriteProblem(null);
                 if (barUnwritten)
                   setReadAskIds((ids) => [...ids, barUnwritten.id]);
-                const { askId } = barBusy ?? {};
-                if (!barBusy || "steps" in barBusy || "waiting" in barBusy)
-                  return;
-                if (askId) setReadAskIds((ids) => [...ids, askId]);
-                else setBridging(null);
+                readBarBusy();
               }}
             />
           )}
