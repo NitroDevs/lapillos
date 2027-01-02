@@ -6,6 +6,7 @@ namespace Lapillos;
 public enum AgentChange
 {
     Done,
+    CannotReviseStart,
     /// <summary>No such Concept or Section in the journey, or none of the agent's own to change.</summary>
     NotFound,
     /// <summary>The Concept is being written, so it can't be changed yet.</summary>
@@ -273,38 +274,65 @@ public partial class JourneyWriter
         AgentResult result = new(AgentChange.NotFound);
         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
+            if (concept.Parent is null)
+            {
+                result = new(AgentChange.CannotReviseStart);
+                return;
+            }
+
             if (concept.Origin != ConceptOrigin.Agent || concept.ReaderId != personId)
             {
                 return;
             }
 
-            if (name is not null
-                && new[] { journey.FindOnMap(name), journey.Named(name) }.FirstOrDefault(c => c is not null && c != concept) is { } existing)
-            {
-                result = new(AgentChange.AlreadyThere, Existing: existing);
-                return;
-            }
-
-            if (name is not null && name != concept.Name)
-            {
-                foreach (var stone in journey.ChildrenOf(concept).Where(c => c.BridgeId is not null))
-                {
-                    stone.WikipediaLinked = null;
-                    stone.HopEvidence = null;
-                }
-
-                foreach (var bridge in journey.Bridges.Where(b => b.To == concept))
-                {
-                    bridge.ClosingWikipediaLinked = null;
-                    bridge.ClosingEvidence = null;
-                }
-            }
-
-            concept.Revise(name, why, summary);
-            journey.Changed(DateTime.UtcNow);
-            result = new(AgentChange.Done, concept);
+            result = Revise(journey, concept, name, why, summary);
         });
         return result;
+    }
+
+    public async Task<AgentResult> RenameJourneyAsync(Guid journeyId, Guid ownerId, string name)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        int rootId = await db.Journeys.Allowing(ownerId, JourneyAccess.Owner)
+            .Where(j => j.Id == journeyId).SelectMany(j => j.Concepts)
+            .Where(c => c.Parent == null).Select(c => c.Id).SingleOrDefaultAsync();
+        AgentResult result = new(AgentChange.NotFound);
+        if (rootId != 0)
+        {
+            await ChangeAsync(journeyId, ownerId, rootId, (journey, root) =>
+                result = Revise(journey, root, KnowledgeJourney.Tidy(name), null, null), need: JourneyAccess.Owner);
+        }
+
+        return result;
+    }
+
+    private static AgentResult Revise(KnowledgeJourney journey, Concept concept, string? name, string? why, string? summary)
+    {
+        if (name is not null
+            && new[] { journey.FindOnMap(name), journey.Named(name) }.FirstOrDefault(c => c is not null && c != concept) is { } existing)
+        {
+            return new(AgentChange.AlreadyThere, Existing: existing);
+        }
+
+        if (name is not null && name != concept.Name)
+        {
+            foreach (var stone in journey.ChildrenOf(concept).Where(c => c.BridgeId is not null))
+            {
+                stone.WikipediaLinked = null;
+                stone.HopEvidence = null;
+            }
+
+            foreach (var bridge in journey.Bridges.Where(b => b.To == concept))
+            {
+                bridge.ClosingWikipediaLinked = null;
+                bridge.ClosingEvidence = null;
+            }
+        }
+
+        concept.Revise(name, why, summary);
+        journey.Changed(DateTime.UtcNow);
+        return new(AgentChange.Done, concept);
     }
 
     private async Task<int?> ConceptOfSectionAsync(Guid journeyId, int sectionId)

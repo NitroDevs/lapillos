@@ -537,6 +537,26 @@ public static class AgentTools
             linksLeftOut: JourneyImport.LinksLeftOut(section, JourneyImport.MayLink(sources)));
     }
 
+    [McpServerTool(Name = "rename_journey", Destructive = false, Idempotent = true)]
+    [Description("Renames the journey and its Start together. Only the owner may do this. Existing text stays as written.")]
+    public static async Task<CallToolResult> RenameJourney(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("The new name, up to 200 characters with no web address.")] string name,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Owner, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        return MapLimits.Line(name, MapLimits.StartName) is { Length: > 0 } line
+            ? Written(await writer.RenameJourneyAsync(journeyId, me.Person.Id, line), me.IncludesPersonal)
+            : Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
+                $"Give the journey a name of up to {MapLimits.StartName} characters with no web address.");
+    }
+
     [McpServerTool(Name = "revise_concept", Destructive = false)]
     [Description("Changes the name, the reason or the summary of a Concept an agent added for this Person. What is left out stays.")]
     public static async Task<CallToolResult> ReviseConcept(
@@ -639,6 +659,8 @@ public static class AgentTools
                 result.Link is { } l ? View.Of(l) : null,
                 result.Section?.Version,
                 linksLeftOut), JourneyEndpoints.Json),
+            { Change: AgentChange.CannotReviseStart } => Refused(StatusCodes.Status400BadRequest, "cannotReviseStart",
+                "The Start cannot be revised this way. Its owner can use rename_journey to change its name."),
             { Change: AgentChange.AskClosed } => Refused(StatusCodes.Status409Conflict, AskCodes.AskNotYours, "The Ask has ended or been answered already."),
             { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
                 "This Concept is being written. Try again once it's done."),

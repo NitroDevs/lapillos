@@ -38,7 +38,7 @@ public static class McpServer
     /// <summary>The tools that change a journey, listed only to a <c>write</c> token while <c>Mcp:Write</c> is on.</summary>
     public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(
         [
-            "import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept",
+            "import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "rename_journey",
             "set_visibility", .. AgentAssetTools.WriteTools, .. AgentTimelineTools.WriteTools,
         ], StringComparer.Ordinal);
 
