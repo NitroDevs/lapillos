@@ -740,7 +740,7 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         // Only what has text is there to date, and nothing of why it was worth a look.
         var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
         Assert.Equal(("dates", 0), (taken.GetProperty("kind").GetString(), taken.GetProperty("conceptIds").GetArrayLength()));
-        Assert.Equal($$"""[{"conceptId":"{{root}}","name":"Obsidian"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
+        Assert.Equal($$"""[{"conceptId":"{{root}}","name":"Obsidian","sectionIds":[{{string.Join(",", await SectionIdsAsync(mcp, id, root))}}]}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
         Assert.Contains("give the journey Eras too", taken.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain("Perlite", taken.GetRawText(), StringComparison.Ordinal);
 
@@ -750,7 +750,7 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         Assert.Equal("""{"done":0,"of":1}""", asked.GetProperty("progress").GetRawText());
         Assert.Equal("done", Json(await FinishAsync(mcp, askId, "done")).GetProperty("state").GetString());
         Assert.Equal(1, await EventsAsync(app.Client, id));
-        Assert.NotEqual(askId, await DatesAskedAsync(app.Client, id));
+        Assert.Contains(AskCodes.DatesUpToDate, await (await AskDatesAsync(app.Client, id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -762,11 +762,15 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
         string askId = await DatesAskedAsync(app.Client, id);
         await mcp.CallToolAsync("take_ask");
+        // Otherwise the next press would have it all read again.
+        Assert.Contains(AskCodes.NothingWritten, Text(await FinishAsync(mcp, askId, "done")), StringComparison.Ordinal);
+        Json(await SetDatesAsync(mcp, id, askId, new { conceptId = root, events = Array.Empty<object>(), readSectionIds = await SectionIdsAsync(mcp, id, root) }));
 
         var finished = Json(await mcp.CallToolAsync(
             "finish_ask", new Dictionary<string, object?> { ["askId"] = askId, ["outcome"] = "done", ["note"] = "Nothing here has a date." }));
 
         Assert.Equal(("done", "Nothing here has a date."), (finished.GetProperty("state").GetString(), finished.GetProperty("note").GetString()));
+        Assert.Contains(AskCodes.DatesUpToDate, await (await AskDatesAsync(app.Client, id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -890,7 +894,7 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         {
             var taken = Json(await mcp.CallToolAsync("take_ask", new Dictionary<string, object?> { ["askId"] = askId }));
             Assert.Equal([tektite], taken.GetProperty("conceptIds").EnumerateArray().Select(c => c.GetString()));
-            Assert.Equal($$"""[{"conceptId":"{{tektite}}","name":"Tektite"}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
+            Assert.Equal($$"""[{"conceptId":"{{tektite}}","name":"Tektite","sectionIds":[{{string.Join(",", await SectionIdsAsync(mcp, id, tektite))}}]}]""", taken.GetProperty("material").GetProperty("concepts").GetRawText());
         }
     }
 
@@ -920,7 +924,11 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         await ExploreAsync(off.Client, quiet, start);
         Assert.Equal(HttpStatusCode.NotFound, (await AskDatesAsync(off.Client, quiet)).StatusCode);
         // An id is ignored then.
-        Json(await DateAsync(await ConnectAsync(off, await TokenAsync(off.Client)), quiet, start, Guid.NewGuid().ToString()));
+        var agent = await ConnectAsync(off, await TokenAsync(off.Client));
+        string old = Guid.NewGuid().ToString();
+        Json(await SetDatesAsync(agent, quiet, old, new { conceptId = start, events = new[] { new { name = "A collection opens", date = "1905" } } }));
+        // But a list meant to add mustn't replace what is there.
+        Assert.Contains("readSectionIds", Text(await DateAsync(agent, quiet, start, old, "1906")), StringComparison.Ordinal);
     }
 
     // Security.
@@ -1121,14 +1129,27 @@ public sealed partial class AgentAsksTests : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
     }
 
-    private static Task<CallToolResult> DateAsync(McpClient mcp, string journeyId, string conceptId, string? askId, string date = "1905") =>
+    /// <summary>Gives a Concept one Event. For an ask it also says that all of its text was read.</summary>
+    private static async Task<CallToolResult> DateAsync(McpClient mcp, string journeyId, string conceptId, string? askId, string date = "1905") =>
+        await SetDatesAsync(mcp, journeyId, askId, new
+        {
+            conceptId,
+            events = new[] { new { name = "A collection opens", date } },
+            readSectionIds = askId is null ? null : await SectionIdsAsync(mcp, journeyId, conceptId),
+        });
+
+    private static Task<CallToolResult> SetDatesAsync(McpClient mcp, string journeyId, string? askId, params object[] concepts) =>
         mcp.CallToolAsync("set_timeline", new Dictionary<string, object?>
         {
             ["askId"] = askId,
             ["journeyId"] = journeyId,
             ["model"] = "claude",
-            ["concepts"] = new[] { new { conceptId, events = new[] { new { name = "A collection opens", date } } } },
+            ["concepts"] = concepts,
         }).AsTask();
+
+    private static async Task<int[]> SectionIdsAsync(McpClient mcp, string journeyId, string conceptId) =>
+        [.. Json(await mcp.CallToolAsync("read_concept", new Dictionary<string, object?> { ["journeyId"] = journeyId, ["conceptId"] = conceptId }))
+            .GetProperty("sections").EnumerateArray().Select(s => s.GetProperty("id").GetInt32())];
 
     private static async Task<int> EventsAsync(HttpClient client, string id) =>
         (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/timeline")).GetProperty("events").GetArrayLength();
