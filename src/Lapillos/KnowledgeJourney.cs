@@ -1284,13 +1284,6 @@ public class Passage(int number, string title, string? heading, string text, str
     /// </summary>
     public bool Paraphrased { get; init; }
 
-    /// <summary>
-    /// Whether another Passage is the same text of the same item, wherever it is cited. A Source that gives its items no
-    /// key, as Wikipedia, knows them by title.
-    /// </summary>
-    public bool IsSame(Passage other) =>
-        SourceId == other.SourceId && ItemKey == other.ItemKey && Text == other.Text && (ItemKey is not null || Title == other.Title);
-
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
     public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)
     {

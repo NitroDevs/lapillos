@@ -933,7 +933,9 @@ test("a journey without dates has no Timeline", async ({ page }) => {
   await expect(card(page)).toBeVisible();
 });
 
-test("a public link shows the public Events alone", async ({ page }) => {
+test("a public link shows every Event, and nothing to edit them", async ({
+  page,
+}) => {
   const id = await makeJourney(page, CONCEPTS, ERAS);
   const link = await page.request.put(`/api/journeys/${id}/public`, {
     data: {},
@@ -946,9 +948,9 @@ test("a public link shows the public Events alone", async ({ page }) => {
   await expect(card(page)).toBeVisible();
   await timelineButton(page).click();
   await expect(
-    view(page).getByRole("heading", { name: "4 Events" }),
+    view(page).getByRole("heading", { name: "5 Events" }),
   ).toBeVisible();
-  await expect(event(page, "A private recipe")).toHaveCount(0);
+  await expect(event(page, "A private recipe")).toBeVisible();
   await event(page, "A furnace opens").click();
   await expect(view(page).getByRole("button", { name: "Edit" })).toHaveCount(0);
   await view(page).getByRole("button", { name: "Read" }).click();

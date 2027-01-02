@@ -316,7 +316,7 @@ public sealed class TimelineTests : IAsyncDisposable
         await SetAsync(mcp, copy, [Of(start, new { name = "Concord", date = "1775-04-19" })]);
         Assert.Equal(["Concord"], Names(await TimelineAsync(mcp, copy)));
 
-        string repository = await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository");
+        string repository = await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=commit");
         Assert.Contains("The march home", repository, StringComparison.Ordinal);
         Assert.DoesNotContain("\"reader\": \"Ada\"", repository, StringComparison.Ordinal);
         Assert.Contains("\"date\": \"1775-04-19\"", repository, StringComparison.Ordinal);
@@ -509,7 +509,9 @@ public sealed class TimelineTests : IAsyncDisposable
         var before = (await TimelineAsync(mcp, id)).GetProperty("events")[0];
         string address = $"/api/journeys/{id}/timeline/events/{before.GetProperty("id").GetInt32()}";
         string seen = Str(before, "writtenAt")!;
-        Assert.Equal((204, null), await PutAsync(app.Client, address, new { name = "Elected", date = "1860-11-06", writtenAt = seen }));
+        // A page of an earlier release, still open, can ask for what nothing is any more. What everything is, it may say.
+        Assert.Equal((400, "eventInvalid"), await PutAsync(app.Client, address, new { name = "Elected", date = "1860-11-06", visibility = "personal", writtenAt = seen }));
+        Assert.Equal((204, null), await PutAsync(app.Client, address, new { name = "Elected", date = "1860-11-06", visibility = "public", writtenAt = seen }));
 
         await SetAsync(mcp, id, [Of(root, second)]);
         Assert.Equal(["1860-11-06", "1864-11-08"], (await TimelineAsync(mcp, id)).GetProperty("events").EnumerateArray().Select(e => Str(e, "date")));

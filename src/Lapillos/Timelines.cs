@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -18,7 +21,12 @@ public record DatedEventView(
 /// <param name="Quote">Words of a Passage its Concept cites, or those it had. None, when empty.</param>
 /// <param name="WrittenAt">The Event's own, as the Person saw it, to be refused if it was corrected since. Not looked at, when left out.</param>
 public record EventRequest(
-    string? Name, string? Date, string? Quote, DateTime? WrittenAt = null);
+    string? Name, string? Date, string? Quote, DateTime? WrittenAt = null)
+{
+    /// <summary>What else was sent, such as the mark a page of an earlier release still gives (<see cref="FormerMarks"/>).</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
+}
 
 /// <summary>The Passage an Event's quote was found in: by its Section, and the number that Section's text cites it by.</summary>
 /// <param name="SourceId">The id of the Source it comes from.</param>
@@ -70,6 +78,12 @@ public static class Timelines
         app.MapPut("/api/journeys/{id:guid}/timeline/events/{eventId:int}", async (
             Guid id, int eventId, EventRequest request, JourneyWriter writer, CurrentPerson me) =>
         {
+            if (FormerMarks.Refusal(request.Others) is not null)
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.EventInvalid,
+                    "An Event can't be personal any more: it shows wherever its journey does. Reload the page, then correct it again.");
+            }
+
             try
             {
                 return Changed(await writer.CorrectEventAsync(id, eventId, me.Id, new(me.Id, me.ReaderName), request));

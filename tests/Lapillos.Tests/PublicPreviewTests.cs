@@ -35,13 +35,14 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             new("zotero", "A lost paper", "Jones, 2021", true, 3, 1, 0, false),
             // Once more where the map shows what a Hop rests on, in words the text quotes too.
             new("zotero", "A survey of readers", "Smith et al., 2024", true, 2, 2, Fell.Length + "Readers said so.".Length, false),
-            // What a Hop rests on says only the title, and the text cites one work called that.
-            new("git", "README.md", "my-notes", true, 2, 2, "My own notes.".Length + "Letters move".Length, false),
             // Cited by two topics, in the same words.
             new("wikipedia", "Newspaper", null, false, 1, 2, Shared.Length, false),
             // Quoted only where the map shows what a Hop rests on.
             new("wikipedia", "Movable type", null, false, 1, 1, Checked.Length, false),
             new("documents", "The survey", null, true, 1, 1, "We asked 400 readers.".Length, false),
+            new("git", "README.md", "my-notes", true, 1, 1, "My own notes.".Length, false),
+            // What a Hop rests on, in a public repository, and not in the folder of the owner's own that has a file called the same.
+            new("git", "README.md", null, false, 1, 1, "Letters move".Length, false),
             new("zotero", "No one's paper", "Proceedings of the 2024 Trust Conference", true, 1, 1, "It fell.".Length, true),
             new("pages", "On trust", "example.org", false, 1, 1, "It did.".Length, false),
         ], Works(preview));
@@ -57,6 +58,17 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync(Str(file, "url"))).StatusCode);
         // Asking turns nothing on.
         Assert.Equal(JsonValueKind.Null, (await GetAsync($"/api/journeys/{id}")).GetProperty("publicLink").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_Hops_quote_from_a_folder_is_said_to_be_the_owners_own()
+    {
+        string id = await ImportAsync(folder: true);
+
+        var readme = Works(await PreviewAsync(id)).Where(w => w.Title == "README.md");
+
+        // The text cites one work of the owner's own called that, which it counts under.
+        Assert.Equal([new("git", "README.md", "my-notes", true, 2, 2, "My own notes.".Length + "Letters move".Length, false)], readme);
     }
 
     [Fact]
@@ -131,7 +143,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     /// A journey with something of each kind that a public link shows, from a file whose parts an earlier release marked
     /// personal. Its topics: the start, a Bridge to Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
     /// </summary>
-    private async Task<string> ImportAsync()
+    private async Task<string> ImportAsync(bool folder = false)
     {
         var at = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         const string Loose = "t0198a0000000700080000000000000a1", Bridge = "b0198a0000000700080000000000000b1", Way = "b0198a0000000700080000000000000b2";
@@ -246,7 +258,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                     [Passage(1, "git", "README.md", "My own notes.", "~/my-notes:file:README.md", "my-notes", locator: new string('a', 40))])], bridgeId: Way, hopLabel: "needed",
                     hopEvidence: new { sourceId = "wikipedia", title = "Movable type", quote = Checked, personal = false }),
                 Concept("c6", "Letterpress", "c5", [], bridgeId: Way, hopLabel: "led to",
-                    hopEvidence: new { sourceId = "git", title = "README.md", quote = "Letters move", personal = false }),
+                    hopEvidence: new { sourceId = "git", title = "README.md", quote = "Letters move", personal = folder }),
             },
             crossLinks = new[] { new { id = "x1", @from = "c6", to = "c2", label = "made possible", reads = "Letterpress made possible Newspapers", createdAt = at } },
             visits = Array.Empty<object>(),
@@ -271,6 +283,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             },
             eras = new[] { new { name = "The fall", date = "1990/2010", writtenAt = at, agent = new { name = "Dating agent", readerId = (Guid?)null, reader = (string?)null } } },
         });
+        // The Section, the Event, two Assets and the check of a Hop, or of two.
+        Assert.Equal(folder ? 6 : 5, Int(made, "partsOncePersonal"));
         return Str(made, "id")!;
     }
 

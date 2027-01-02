@@ -30,6 +30,9 @@ public sealed class Upgrade47To48Tests : IDisposable
             UPDATE "JourneyAssets" SET "Visibility" = 'Personal', "FromPersonal" = CASE WHEN "FromPersonal" IS NULL THEN NULL ELSE 1 END;
             UPDATE "DatedEvents" SET "Visibility" = 'Personal';
             UPDATE "Concepts" SET "HopEvidence" = '{"sourceId":"zotero","title":"A survey","quote":"It cools.","personal":true}' WHERE "Id" = 7;
+            UPDATE "Concepts" SET "HopEvidence" = '{"sourceId":"git","title":"plan.md","quote":"It cools.","personal":true}' WHERE "Id" = 6;
+            UPDATE "Concepts" SET "HopEvidence" = '{"sourceId":"wikipedia","title":"Ash","quote":"It falls.","personal":true}' WHERE "Id" = 5;
+            UPDATE "Concepts" SET "HopEvidence" = '{"sourceId":null,"title":null,"quote":null,"personal":true}' WHERE "Id" = 4;
             UPDATE "Bridges" SET "ClosingEvidence" = '{"sourceId":"wikipedia","title":"Ash","quote":"It falls.","personal":false}';
             """);
         string[] before = [.. await RowsAsync()];
@@ -39,7 +42,9 @@ public sealed class Upgrade47To48Tests : IDisposable
         Assert.Equal(before, await RowsAsync());
         await using var db = Open();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-        Assert.Equal(new HopEvidence("zotero", "A survey", "It cools."), (await db.Set<Concept>().SingleAsync(c => c.Id == 7)).HopEvidence);
+        // Only what came from a Source of somebody's own still says so, as of a folder nothing else does.
+        HopEvidence[] kept = [new(null, null, null), new("wikipedia", "Ash", "It falls."), new("git", "plan.md", "It cools.", true), new("zotero", "A survey", "It cools.", true)];
+        Assert.Equal(kept, (await db.Set<Concept>().Where(c => c.Id >= 4 && c.Id <= 7).OrderBy(c => c.Id).ToListAsync()).Select(c => c.HopEvidence));
         Assert.All(await db.Set<Bridge>().ToListAsync(), b => Assert.Equal(new HopEvidence("wikipedia", "Ash", "It falls."), b.ClosingEvidence));
         Assert.Equal(0L, await ScalarAsync("""
             SELECT (SELECT count(*) FROM "Concepts" WHERE "HopEvidence" LIKE '%personal%') + (SELECT count(*) FROM "Bridges" WHERE "ClosingEvidence" LIKE '%personal%')

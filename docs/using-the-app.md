@@ -257,7 +257,7 @@ On the map, **Journey**, beside Menu, holds what acts on the whole journey:
 - **Rename…** lets the owner rename the Start and the journey together. Choose a name that no other Concept on the map uses, up to 200 characters with no web address. Links stay the same. Existing text may still use the old name.
 - **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
-- **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
+- **Export journey**, for the owner, downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
   without text. It is meant to be kept, read and shared.
 - **Delete journey…** deletes the open journey and everything in it for good, after asking, for the owner.
@@ -507,7 +507,7 @@ downloaded, and isn't there when there are none.
   of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
 - **Who sees it.** Everyone who can open the journey, and its exports and agents hold it too. While the journey has a
   public link, anyone with that link sees an Asset linked with a Concept the link shows, or that the text there draws on,
-  with no reader's name: see [Asset rules](asset-rules.md). The app says so before you save a file there. Keep what
+  with no reader's name: see [Asset rules](asset-rules.md). The app says so before you save a file or a place there, link an Asset, or save a Chat's Diagram. Keep what
   others shouldn't see in a journey of its own.
 - **Linking.** Anyone who may add to the journey links an Asset with any of its Concepts, explored or not, and unlinks
   it. A link grants no access of its own.
@@ -1397,7 +1397,7 @@ are in [Lapillos as an MCP server](mcp-server.md).
 
 In the web app, **Agent tokens** in Menu, You lists your tokens: what each may do, whether it searches your own Sources, until
 when it works and when it was last used, with **Revoke**. **Make a token** asks for a name, Read or Read and write (the
-second only where the server lets agents write), how many days it works, and, where the server and your role allow it, **Search my own Sources**. The
+second only where the server lets agents write), how many days it works, and, where the server lets agents search Sources, **Search my own Sources**. The
 token is then shown once, with Copy, and the `claude mcp add` line that connects Claude Code to this app. In development
 the web app passes `/mcp` on to the server, as it does `/api`, so that line works there too. An admin sees in People how
 many agent tokens each Person has, and **Revoke their agent tokens**.

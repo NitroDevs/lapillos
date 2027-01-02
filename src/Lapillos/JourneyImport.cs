@@ -143,6 +143,8 @@ public static partial class JourneyImport
     {
         int parts = export.Concepts.Sum(c => (c.Events ?? []).Count(e => e.Visibility == FormerMark.Personal)
                 + c.Sections.Sum(s => s.Visibility == FormerMark.Personal ? 1 : s.Passages.Count(p => p.Visibility == FormerMark.Personal)))
+            + export.Concepts.Count(c => c.HopEvidence?.Personal == true)
+            + (export.Bridges ?? []).Count(b => b.ClosingEvidence?.Personal == true)
             + (export.Assets ?? []).Count(a => a.Visibility == FormerMark.Personal);
         return parts == 0 ? null : parts;
     }
@@ -249,7 +251,9 @@ public static partial class JourneyImport
 
         try
         {
-            return JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
+            var export = JsonSerializer.Deserialize<JourneyExport>(file, Json) ?? throw new ImportException(NotAnExport);
+            // No export of this version marks anything. One that does was written by somebody who believes that it hides.
+            return version < FormerMarks.EndedIn || PartsOncePersonal(export) is null ? export : throw new ImportException(FormerMarks.Why);
         }
         catch (JsonException e)
         {
@@ -1144,7 +1148,8 @@ public static partial class JourneyImport
             || (evidence.SourceId is { Length: > 0 and <= 100 } && evidence.Title is { Length: > 0 and <= 500 }
                 && evidence.Quote is { Length: > 0 and <= 500 } && !string.IsNullOrWhiteSpace(evidence.Quote)),
             "A supporting quote needs a Source, a title and up to 500 characters of text.");
-        return new(evidence.SourceId, evidence.Title, evidence.Quote);
+        return new(evidence.SourceId, evidence.Title, evidence.Quote,
+            evidence.SourceId is { } source && SourceCatalog.IsOwn(source, evidence.OwnSource ?? evidence.Personal ?? false));
     }
 
     /// <summary>Text that shows on the map, or names its model: one line within the map's limits, as the server keeps it.</summary>

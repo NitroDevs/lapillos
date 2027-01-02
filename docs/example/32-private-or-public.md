@@ -14,7 +14,7 @@ A journey is private until its owner shares it. Once its public link is on, anyo
 
 **Your own libraries count too.** What a journey quotes from Zotero, Plex or a folder shows with the rest, and so do a PDF it cites and the exact spot of a place.
 
-**Look before you share.** **Share…** lists what would show before you turn the link on: the works quoted and how much of each, the files and the agents that wrote in it. What is added later shows at once, and the app says so where you add it.
+**Look before you share.** **Share…** lists what would show before you turn the link on: the works quoted and how much of each, the files and the agents that wrote in it. What is added later shows at once: new text with its quotes, and files. While the link is on, the line under the journey's name says that anyone with it can read the journey, and so does the app before you save a file.
 
 **Something to keep to yourself?** Keep it in a journey of its own, and share the other. Topics nobody has explored and your Chats never show on a public link.
 

@@ -362,9 +362,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
     "Scripted, 2026, your Zotero library · scripted2026",
   );
   await expect(sources.getByRole("link")).toHaveCount(0);
-  await expect(sources).toContainText(
-    "Quoted from your Zotero library for your own reading.",
-  );
+  await expect(sources).toContainText("Quoted from a Zotero library.");
   await expect(sources).not.toContainText("Text from Wikipedia");
 
   // The choice is kept for the next journey, like Wikipedia's.

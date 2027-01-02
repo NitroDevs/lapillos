@@ -6554,6 +6554,11 @@ i.key-line.tree-cross {
   margin-bottom: var(--space-2);
   font: 400 var(--text-s) / 1.4 var(--sans);
 }
+.save-diagram small {
+  display: block;
+  max-width: 16rem;
+  color: var(--ink-soft);
+}
 .save-diagram.saved {
   clear: right;
   margin: 0;

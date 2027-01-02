@@ -59,9 +59,7 @@ test("a journey starts from an album in the Plex library, and cites it as a Reco
   await expect(sources).toContainText(
     "Simon & Garfunkel, 1968, your Plex library",
   );
-  await expect(sources).toContainText(
-    "Quoted from your Plex library for your own reading.",
-  );
+  await expect(sources).toContainText("Quoted from a Plex library.");
 
   // Its passage is a small table, with the summary below, and a link named for Plex, never its address.
   await sources.locator("summary").first().click();

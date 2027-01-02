@@ -85,8 +85,14 @@ test("a journey shared to read can be read, and nothing more", async ({
   }
 
   await page.getByRole("button", { name: "Journey", exact: true }).click();
-  await expect(menu(page).getByText("Export journey")).toBeVisible();
-  for (const name of ["Share…", "Delete journey…"])
+  await expect(menu(page).getByText("Journey overview")).toBeVisible();
+  // Taking a copy of it all is for its owner.
+  for (const name of [
+    "Export journey",
+    "Export for a repository",
+    "Share…",
+    "Delete journey…",
+  ])
     await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
@@ -417,7 +423,10 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   await page.getByRole("button", { name: "Journey", exact: true }).click();
   await expect(menu(page)).toContainText("Takes it off the Public list too");
   await menu(page).getByRole("button", { name: "Archive journey" }).click();
-  await expect(page.locator(".whose-journey")).toHaveCount(0);
+  // It is off the list, and its link still works.
+  await expect(page.locator(".whose-journey")).toHaveText(
+    "Anyone with its link can read it",
+  );
   await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Share…").click();
   await expect(
@@ -864,10 +873,10 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   const buffer = await paper.pdf();
   await paper.close();
   await file.setInputFiles({ ...pdf, buffer });
+  await expect(dialog).toContainText("including metadata");
   await save.click();
   const link = dialog.getByRole("link", { name: "Open the PDF" });
   await expect(link).toHaveAttribute("target", "_blank");
-  await expect(dialog).toContainText("including metadata");
   await expect(dialog.getByRole("button", { name: "Delete…" })).toBeVisible();
   await dialog.getByRole("button", { name: "All Assets" }).click();
   await dialog.getByRole("button", { name: /^Study PDF/ }).click();

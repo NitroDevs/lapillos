@@ -39,7 +39,7 @@ public static class McpServer
     public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(
         [
             "import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "rename_journey",
-            "set_visibility", .. AgentAssetTools.WriteTools, .. AgentTimelineTools.WriteTools,
+            .. AgentAssetTools.WriteTools, .. AgentTimelineTools.WriteTools,
         ], StringComparer.Ordinal);
 
     /// <summary>

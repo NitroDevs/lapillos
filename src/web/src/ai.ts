@@ -81,7 +81,7 @@ export interface HopEvidence {
   sourceId: string | null;
   title: string | null;
   quote: string | null;
-  personal: boolean;
+  ownSource: boolean;
 }
 
 export interface ConceptView {

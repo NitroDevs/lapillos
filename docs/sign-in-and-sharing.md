@@ -254,7 +254,8 @@ The web app's side of the Public list, built:
 
 The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
 routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
-app puts its own address before it. Turning the link on isn't asked about, as it can be turned off; turning it off is.
+app puts its own address before it. Turning the link on first shows [what it would show](#the-public-preview), and waits for **Make it public**; turning it
+off is asked about too.
 
 The seventh, passkeys, data version 16, as in [Passkeys](#passkeys):
 
@@ -683,7 +684,8 @@ What each Person, and everyone together, may spend in a day can be capped too, i
   dates, pictures, and the [Assets that what it shows uses](asset-rules.md#who-sees-it), whose files can be downloaded.
   Nothing in a journey can be left out of it. Concepts show no Reader names, which are People's names or emails. No
   Versions, Replay, costs or export.
-- **What is added later** shows at once, whoever adds it. The app says so to everyone who may change the journey.
+- **What is added later** shows at once, whoever adds it. Under the journey's name, the app tells everybody who can open it in the app that anyone with the
+  link can read it.
 - **No AI.** The public api has only `GET` routes, and none of them reaches the language model.
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
@@ -726,7 +728,8 @@ something else than they do.
 
 - **A work** is an article, a paper, a page or a PDF that the text quotes, or a check of a Bridge's Hop on the map. Such
   a check keeps only a title, so its quote counts under the work cited by that title, or as a work of its own when none
-  or more than one is. `quotes` counts the same words once, however many Sections quote them,
+  or more than one is. A quote from a Source of the owner's own is never counted under a public work of that title, nor the other way
+  round. `quotes` counts the same words once, however many Sections quote them,
   `topics` says how many Concepts do, and `characters` how long the words shown are together. `personal` says that it
   comes from a Source of the owner's own, such as a Zotero library or a PDF.
 - **`unattributed`** marks a paper from Zotero whose byline has no name or no year, so that the owner can put that right
@@ -828,8 +831,9 @@ routes below.
   everyone who may read the journey whether it is there.
 - `GET /api/journeys/{id}/public/preview`, owner only, tells what the public link shows, whether or not it is on, as in
   [The Public preview](#the-public-preview).
-- `GET /api/journeys/{id}/export` is the owner's only. `personalText=false`, which a page of an earlier release may ask
-  for, is refused with `exportInvalid`, as there is no such export any more.
+- `GET /api/journeys/{id}/export` is the owner's only. `for=commit` makes the one for a repository. `for=repository` and
+  `personalText=false`, by which earlier releases asked for one with nothing personal in it, are refused with
+  `exportInvalid`, as there is no such export any more.
 
 ### Public
 

@@ -12,7 +12,13 @@ namespace Lapillos;
 public static class ExportPurposes
 {
     /// <summary>A file to commit with a repository's code (ADR 0017).</summary>
-    public const string Repository = "repository";
+    public const string Repository = "commit";
+
+    /// <summary>
+    /// What a page of a release before version 48 asks for, and says that nothing personal is in. It is refused, as all of
+    /// the journey would be.
+    /// </summary>
+    public const string FormerRepository = "repository";
 }
 
 /// <summary>
@@ -187,12 +193,15 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidencePart? ClosingEvidence = null);
 
     /// <summary>What a check of a Hop found. No quote means the Passages examined didn't support it. Not before version 45.</summary>
-    /// <param name="Personal">Files before version 48 only: whether it drew on a Source of the exporting Person's own.</param>
+    /// <param name="Personal">Files before version 48 only: whether it was marked personal, or drew on such a Source.</param>
+    /// <param name="OwnSource">Whether the quote came from a Source of the exporting Person's own. From version 48.</param>
     public record HopEvidencePart(
         string? SourceId, string? Title, string? Quote,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Personal = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Personal = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? OwnSource = null)
     {
-        internal static HopEvidencePart? From(HopEvidence? found) => found is null ? null : new(found.SourceId, found.Title, found.Quote);
+        internal static HopEvidencePart? From(HopEvidence? found) =>
+            found is null ? null : new(found.SourceId, found.Title, found.Quote, OwnSource: found.OwnSource ? true : null);
     }
 
     /// <summary>

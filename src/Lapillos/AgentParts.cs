@@ -164,6 +164,32 @@ public static partial class JourneyImport
             top[key] = value;
         }
 
+        WithoutMarks(top);
         return top;
+
+        // What only a file before version 48 has isn't offered to whoever writes a new one.
+        static void WithoutMarks(System.Text.Json.Nodes.JsonNode? node)
+        {
+            if (node is System.Text.Json.Nodes.JsonArray items)
+            {
+                foreach (var item in items)
+                {
+                    WithoutMarks(item);
+                }
+            }
+            else if (node is System.Text.Json.Nodes.JsonObject part)
+            {
+                if (part["properties"] is System.Text.Json.Nodes.JsonObject properties)
+                {
+                    properties.Remove(FormerMarks.Member);
+                    properties.Remove("personal");
+                }
+
+                foreach (var (_, value) in part)
+                {
+                    WithoutMarks(value);
+                }
+            }
+        }
     }
 }

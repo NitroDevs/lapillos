@@ -1,5 +1,8 @@
 # Asks to find dates
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Accepted, 1 January 2027, from [issue 250](https://github.com/NitroDevs/lapillos/issues/250).
 [Finding dates](../explore-with-your-own-agent.md#finding-dates) describes it as built.
 

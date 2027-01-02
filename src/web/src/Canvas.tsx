@@ -881,18 +881,15 @@ function JourneyMap({
     setIsOpen(true);
     moveCamera("card");
   };
-  const visit = (target: string) => {
-    markOpened(target);
-    replay.stop();
-    setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
-    show(target);
-  };
   const open = (id: string) => {
     if (!canEdit && concepts[id]?.status === "Unexplored") return;
     const target = explore(id); // May be an existing Concept with the same name.
     // There is nothing to read until the agent has written it. The reader stays where they are meanwhile.
     if (isLeft && isUnexplored(concepts, target)) return setCursor(target);
-    visit(target);
+    markOpened(target);
+    replay.stop();
+    setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
+    show(target);
   };
   const back = () => {
     if (!isOpen) return open(activeId);
@@ -2112,7 +2109,7 @@ function JourneyMap({
             onHome={onLeave}
             onMenu={() => {
               lookForAssets();
-              measureExports();
+              if (isOwner) measureExports();
             }}
             note={
               [
@@ -2225,7 +2222,7 @@ function JourneyMap({
                       },
                       {
                         label: "Export for a repository",
-                        download: `${exportUrl(journey.id)}?for=repository`,
+                        download: `${exportUrl(journey.id)}?for=commit`,
                         note: exportNote(missingFiles, tooLarge?.repository),
                         title:
                           "A file to commit beside the code: all of it too, but nothing about who read it",

@@ -360,14 +360,6 @@
                         ],
                         "default": null
                       },
-                      "visibility": {
-                        "enum": [
-                          "public",
-                          "personal",
-                          null
-                        ],
-                        "default": null
-                      },
                       "paraphrased": {
                         "type": "boolean",
                         "default": false
@@ -613,14 +605,6 @@
                     "reader"
                   ],
                   "default": null
-                },
-                "visibility": {
-                  "enum": [
-                    "public",
-                    "personal",
-                    null
-                  ],
-                  "default": null
                 }
               },
               "required": [
@@ -799,14 +783,6 @@
                     "null"
                   ],
                   "default": null
-                },
-                "visibility": {
-                  "enum": [
-                    "public",
-                    "personal",
-                    null
-                  ],
-                  "default": null
                 }
               },
               "required": [
@@ -848,7 +824,7 @@
                   "null"
                 ]
               },
-              "personal": {
+              "ownSource": {
                 "type": [
                   "boolean",
                   "null"
@@ -1052,7 +1028,7 @@
                   "null"
                 ]
               },
-              "personal": {
+              "ownSource": {
                 "type": [
                   "boolean",
                   "null"
@@ -1218,13 +1194,6 @@
               "writtenAt": {
                 "type": "string",
                 "format": "date-time"
-              },
-              "personal": {
-                "type": [
-                  "boolean",
-                  "null"
-                ],
-                "default": null
               }
             },
             "required": [
@@ -1325,14 +1294,6 @@
                 "default": null
               }
             },
-            "default": null
-          },
-          "visibility": {
-            "enum": [
-              "public",
-              "personal",
-              null
-            ],
             "default": null
           }
         },

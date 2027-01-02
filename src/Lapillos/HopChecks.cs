@@ -116,7 +116,7 @@ public sealed class HopChecks(SourceRegistry registry, SourceAccess access, ILog
                     && question.Passages[n - 1].Text.Contains(quote, StringComparison.Ordinal))
                 {
                     var passage = passages[n - 1];
-                    result[index] = hops[index] with { Evidence = new(passage.SourceId, passage.Title, quote) };
+                    result[index] = hops[index] with { Evidence = new(passage.SourceId, passage.Title, quote, SourceCatalog.IsPersonal(passage.SourceId, passage.ItemKey)) };
                 }
             }
 

@@ -19,7 +19,6 @@ export interface CardPanel {
   tab: CardTab;
   /** The Asset just saved, to open on. */
   savedId?: string;
-  selectedId?: string;
   /** Opens on the whole journey’s Assets, not only this Concept’s. */
   whole?: boolean;
   /** Words from the text, to add a place of. */

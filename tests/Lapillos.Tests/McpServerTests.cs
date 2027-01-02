@@ -1000,7 +1000,7 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.All(assets, a => Assert.False(a.TryGetProperty("reference", out _) || a.TryGetProperty("reader", out _)));
         // In a stable order: exported again unchanged, it is the same file, from the app too, and with files or not.
         Assert.Equal(file, Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true, withFiles = true }))));
-        Assert.Equal(file, await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository"));
+        Assert.Equal(file, await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=commit"));
 
         // Another Lapillos, which has never seen the journey, takes it with every file.
         var other = await StartAsync();

@@ -17,6 +17,6 @@ Type a name on the start page and choose **Explore**. The AI writes a short intr
 
 **Going deeper in one place.** **Tell me more** adds another part to the text. **More topics** suggests more stones.
 
-**Starting from a picture.** The picture button on the start page takes a photo: choose one, paste it, or drop it on the page. Ask something like "What flower is this?", or just explore. The AI sees the picture. Select **Keep this picture with the journey** to save a resized copy as a personal Asset on the starting topic. You can also choose **Plan a journey** to explore several things in one picture.
+**Starting from a picture.** The picture button on the start page takes a photo: choose one, paste it, or drop it on the page. Ask something like "What flower is this?", or just explore. The AI sees the picture. Select **Keep this picture with the journey** to save a resized copy as an Asset on the starting topic. You can also choose **Plan a journey** to explore several things in one picture.
 
 If you follow a topic that is already explored elsewhere on the map, you are led to it, and the two are joined, so nothing is written twice.

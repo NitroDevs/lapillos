@@ -297,7 +297,7 @@ public sealed class MapAssetTests : IAsyncDisposable
         // A link is built where it is shown, so no file carries one.
         Assert.DoesNotContain("google.com", file, StringComparison.Ordinal);
         Assert.Equal(exported.Select(a => a.GetProperty("map").GetRawText()),
-            (await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=repository")).GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("map").GetRawText()));
+            (await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=commit")).GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("map").GetRawText()));
 
         var elsewhere = await StartWithAdminAsync();
         var imported = await elsewhere.Client.PostAsync("/api/journeys/import", new StringContent(file));

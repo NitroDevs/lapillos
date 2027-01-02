@@ -155,7 +155,7 @@ public sealed class BridgeTests : IAsyncDisposable
         // Found, checked, and the stretch without a quote repaired and checked again, whatever its Passages come from.
         Assert.Equal(4, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
         Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
-        Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository"));
+        Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=commit"));
     }
 
     [Fact]

@@ -992,7 +992,6 @@ function CardFace({
               concept={concept}
               showing={tab === "assets"}
               savedId={assetsAsked.savedId}
-              selectedId={assetsAsked.selectedId}
               whole={assetsAsked.whole}
               place={assetsAsked.place}
               onBackToText={() => {

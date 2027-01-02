@@ -621,14 +621,14 @@ public static class JourneyEndpoints
                 : await writer.ArchiveAsync(id, me.Id, archived) ? Results.NoContent() : Results.NotFound())
             .RequireJourney(JourneyAccess.Owner);
 
-        // The whole journey in one file, for its owner. for=repository makes one to commit with the code, which says nothing
+        // The whole journey in one file, for its owner. for=commit makes one to commit with the code, which says nothing
         // about who read it.
         journeys.MapGet("{id:guid}/export", async (
             Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct,
             [FromQuery(Name = "for")] string? purpose = null, string? personalText = null) =>
         {
             // As a page of an earlier release still open asks: the file would hold what it says is left out.
-            if (string.Equals(personalText, "false", StringComparison.OrdinalIgnoreCase))
+            if (purpose == ExportPurposes.FormerRepository || string.Equals(personalText, "false", StringComparison.OrdinalIgnoreCase))
             {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
                     "An export holds all of a journey, as nothing in one is personal any more. Reload the page, then export again.");
@@ -637,7 +637,7 @@ public static class JourneyEndpoints
             if (purpose is not (null or ExportPurposes.Repository))
             {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
-                    "An export is for=repository, or has no for at all.");
+                    "An export is for=commit, or has no for at all.");
             }
 
             bool repository = purpose == ExportPurposes.Repository;

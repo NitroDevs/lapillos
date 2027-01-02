@@ -108,7 +108,7 @@ public class HopChecksTests
         };
         var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
             model, _ => { }, () => Task.FromResult(true), CancellationToken.None);
-        Assert.Equal(new HopEvidence("zotero", result[0].Evidence!.Title, "A scripted abstract about Basalt"), result[0].Evidence);
+        Assert.Equal(new HopEvidence("zotero", result[0].Evidence!.Title, "A scripted abstract about Basalt", OwnSource: true), result[0].Evidence);
         Assert.Equal(("wikipedia", "A scripted passage that introduces Glass"), (result[1].Evidence?.SourceId, result[1].Evidence?.Quote));
     }
 }

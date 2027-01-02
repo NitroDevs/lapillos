@@ -31,7 +31,6 @@ public sealed class WholeJourneyTests : IAsyncDisposable
         var (id, _) = await StartAndExploreAsync(app.Client, "Lava");
         var file = JsonNode.Parse((await ExportAsync(app.Client, $"/api/journeys/{id}/export")).Bytes)!;
         Assert.DoesNotContain("visibility", file.ToJsonString(), StringComparison.OrdinalIgnoreCase);
-        file["version"] = 47;
         var sections = file["concepts"]![0]!["sections"]!.AsArray();
         foreach (var section in sections)
         {
@@ -42,6 +41,12 @@ public sealed class WholeJourneyTests : IAsyncDisposable
             }
         }
 
+        // A file that says it is of this version, which marks nothing, was written by somebody who believes that it hides.
+        var refused = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("it can't be personal", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+
+        file["version"] = 47;
         var made = await app.Client.PostAsync("/api/journeys/import", new StringContent(file.ToJsonString()));
 
         Assert.True(made.IsSuccessStatusCode, await made.Content.ReadAsStringAsync());
@@ -80,7 +85,7 @@ public sealed class WholeJourneyTests : IAsyncDisposable
         {
             await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing });
             Assert.False((await grace.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("public").GetBoolean());
-            foreach (string query in new[] { "", "?for=repository" })
+            foreach (string query in new[] { "", "?for=commit" })
             {
                 var refused = await grace.GetAsync($"/api/journeys/{id}/export{query}");
                 Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
@@ -92,8 +97,13 @@ public sealed class WholeJourneyTests : IAsyncDisposable
 
         Assert.True((await grace.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("public").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync($"/api/journeys/{id}/export")).StatusCode);
-        // A page of an earlier release asks for a file without personal text, which there is none of.
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.GetAsync($"/api/journeys/{id}/export?personalText=false")).StatusCode);
+        // A page of an earlier release, still open, asks for a file with nothing personal in it, which there is none of.
+        foreach (string former in new[] { "for=repository", "personalText=false" })
+        {
+            var refused = await app.Client.GetAsync($"/api/journeys/{id}/export?{former}");
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("Reload the page", await refused.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]
@@ -124,8 +134,8 @@ public sealed class WholeJourneyTests : IAsyncDisposable
         Assert.NotEmpty(everything.GetProperty("visits").EnumerateArray());
         Assert.Equal(sections.Count, everything.GetProperty("concepts")[0].GetProperty("sections").GetArrayLength());
 
-        var (name, bytes, file) = await ExportAsync(app.Client, $"/api/journeys/{id}/export?for=repository");
-        byte[] again = (await ExportAsync(app.Client, $"/api/journeys/{id}/export?for=repository")).Bytes;
+        var (name, bytes, file) = await ExportAsync(app.Client, $"/api/journeys/{id}/export?for=commit");
+        byte[] again = (await ExportAsync(app.Client, $"/api/journeys/{id}/export?for=commit")).Bytes;
 
         Assert.Equal("lava.lapillos.json", name);
         Assert.Equal(bytes, again);
@@ -174,21 +184,6 @@ public sealed class WholeJourneyTests : IAsyncDisposable
             JourneyImport.Read(JourneyExport.Of(journey, DateTime.UtcNow).ToJson()), People.Owner, DateTime.UtcNow, [WikipediaSource.Id]);
 
         Assert.Equal("claude.ai/code", Assert.Single(imported.Root.Sections).Agent!.Name);
-    }
-
-    [Fact]
-    public void Passages_are_the_same_when_their_text_is_and_they_are_of_one_item()
-    {
-        static Passage Of(string source, string title, string? key = null, string text = "It cools.") =>
-            new(1, title, null, text, null, DateTime.UnixEpoch) { SourceId = source, ItemKey = key };
-
-        Assert.True(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Lava")));
-        // Wikipedia's Passages have no key, so their article's title says which item it is.
-        Assert.False(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Basalt")));
-        Assert.False(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Lava", text: "It flows.")));
-        // An item with a key is that item whatever it is called now.
-        Assert.True(Of("zotero", "Lava", "K1").IsSame(Of("zotero", "Lava, second edition", "K1")));
-        Assert.False(Of("zotero", "Lava", "K1").IsSame(Of("zotero", "Lava", "K2")));
     }
 
     [Fact]

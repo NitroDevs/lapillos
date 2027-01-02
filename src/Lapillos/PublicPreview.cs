@@ -91,9 +91,10 @@ public sealed partial record PublicPreview(
         var checks = map.Concepts.Where(c => c.HopEvidence is { SourceId: not null, Title: not null, Quote.Length: > 0 }).Select(c =>
         {
             var check = c.HopEvidence!;
-            return works[(check.SourceId!, check.Title!)].ToList() is [var same]
+            bool own = SourceCatalog.IsOwn(check.SourceId!, check.OwnSource);
+            return works[(check.SourceId!, check.Title!)].Where(w => w.Personal == own).ToList() is [var same]
                 ? same with { ConceptId = c.Id, Text = check.Quote!, Words = check.Quote! }
-                : new Quote(check.SourceId!, $"\n{check.Title}", check.Title!, null, SourceCatalog.IsPersonal(check.SourceId, null), c.Id, check.Quote!, check.Quote!);
+                : new Quote(check.SourceId!, $"\n{own}\n{check.Title}", check.Title!, null, own, c.Id, check.Quote!, check.Quote!);
         });
         return [.. cited.Concat(checks).GroupBy(q => (q.SourceId, q.Item)).Select(work =>
             {

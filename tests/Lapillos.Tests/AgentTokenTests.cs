@@ -106,6 +106,20 @@ public sealed class AgentTokenTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.BadRequest, code), (refused.StatusCode, await CodeAsync(refused)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_page_of_an_earlier_release_makes_no_token_that_reads_more_than_it_says(bool includesPersonal)
+    {
+        var app = await StartWithAdminAsync();
+
+        var refused = await app.Client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access = "read", includesPersonal });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Reload the page", await refused.Content.ReadAsStringAsync());
+        Assert.Empty((await GetJsonAsync(app.Client, "/api/me/agent-tokens")).EnumerateArray());
+    }
+
     [Fact]
     public async Task A_name_longer_than_100_characters_is_refused()
     {

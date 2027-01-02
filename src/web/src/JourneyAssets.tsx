@@ -19,7 +19,6 @@ interface Props {
   showing: boolean;
   /** The Asset just saved, to open on. */
   savedId?: string;
-  selectedId?: string;
   /** Opens on the whole journey’s. */
   whole?: boolean;
   /** Words from the text to open on adding a place of. */
@@ -54,7 +53,6 @@ export function JourneyAssets({
   concept,
   showing,
   savedId,
-  selectedId = savedId,
   whole,
   place,
   onBackToText,
@@ -78,7 +76,7 @@ export function JourneyAssets({
   const [items, setItems] = useState<JourneyAsset[]>();
   const picker = useRef<HTMLInputElement>(null);
   const [all, setAll] = useState(!!whole);
-  const [selected, setSelected] = useState(selectedId);
+  const [selected, setSelected] = useState(savedId);
   /** The Asset saved just now, which says so. */
   const [saved, setSaved] = useState(savedId);
   /** The file chosen to be added, once it has been. */
@@ -99,7 +97,7 @@ export function JourneyAssets({
     (c) => !item?.concepts.some((use) => use.id === c.id),
   );
   /** The Asset to go to once it has loaded. */
-  const goTo = useRef(selectedId);
+  const goTo = useRef(savedId);
   // Again when the card's count changes, as writing may have kept a Diagram.
   useEffect(() => {
     if (!showing) return;
@@ -478,6 +476,12 @@ export function JourneyAssets({
                     </select>
                     <button className="button">Link</button>
                   </form>
+                )}
+                {canEdit && hasPublicLink && available.length > 0 && (
+                  <small>
+                    This journey is public, so anyone with its link will see
+                    this beside a topic it shows.
+                  </small>
                 )}
                 {canEdit && (
                   <div className="asset-actions">

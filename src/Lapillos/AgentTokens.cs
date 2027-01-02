@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -177,7 +180,15 @@ public record MadeAgentToken(
 
 /// <param name="Access"><c>read</c> or <c>write</c>.</param>
 /// <param name="Days">How many days it works, from 1 to 365; 90 when left out.</param>
-public record AgentTokenRequest(string? Name, string? Access, int? Days, bool OwnSources = false);
+public record AgentTokenRequest(string? Name, string? Access, int? Days, bool OwnSources = false)
+{
+    /// <summary>What else was sent, such as what a page of an earlier release asks for.</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
+
+    /// <summary>A page of a release before version 48 asks for it, and says that without personal text the agent reads less.</summary>
+    internal bool IsFormer => Others?.ContainsKey("includesPersonal") == true;
+}
 
 /// <param name="Deleted">How many tokens were revoked.</param>
 public record AgentTokensDeleted(int Deleted);
@@ -231,6 +242,12 @@ public static class AgentTokens
     private static async Task<IResult> MakeAsync(
         AgentTokenRequest request, CurrentPerson me, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct)
     {
+        if (request.IsFormer)
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, AgentTokenCodes.AccessInvalid,
+                "An agent reads all of every journey you can open now. Reload the page, then make the token again.");
+        }
+
         string? name = Readers.Tidy(request.Name);
         if (name is null or { Length: > AgentTokenLimits.MaxName })
         {

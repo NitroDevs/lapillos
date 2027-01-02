@@ -418,7 +418,8 @@ Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, 
    and see `indexedAt` change. Asked again with nothing changed, it stays as it was.
 4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines.
    With your clone at a commit that is on GitHub, the log says it links there, and each citation links to github.com
-   at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Export it with your own Sources' text left out, and see the folder's Passages without their text.
+   at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Turn its public link on, and see that **Share…** names each file of the folder's as
+   your Source.
 
 ## Films and TV
 
@@ -673,7 +674,7 @@ Set `Sources:Plex:Url` and `Sources:Plex:Token`, and start the server. Then:
    cites films in your library and that each citation opens it in Plex Web.
 3. Start a journey from an artist, through `/api/sources/plex/items?parent=section/{key}`, and see that it is written
    from the artist and their albums, and that some related topics are tied to other artists in the library.
-4. Export the journey with your own Sources' text left out, and see the Plex passages without their text.
+4. Open **Share…**, and see that what the public link would show names the Plex titles as your Source.
 
 ## Pages readers give
 

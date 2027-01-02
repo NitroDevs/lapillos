@@ -224,7 +224,7 @@ test("an open journey shows what an agent adds without a reload, and exports for
     .getByRole("link", { name: "Export for a repository" })
     .click();
   expect((await download).url()).toContain(
-    `/api/journeys/${journey.id}/export?for=repository`,
+    `/api/journeys/${journey.id}/export?for=commit`,
   );
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);

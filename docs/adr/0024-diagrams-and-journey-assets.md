@@ -1,5 +1,8 @@
 # Keep inline Diagrams in the text and extracted Assets with the journey
 
+Amended by [ADR 0045](0045-a-journey-is-private-or-public.md): nothing in a journey is personal any more, so what is said of
+that below is how it was.
+
 Accepted, 19 December 2026. See [the implementation plan](../ideas.md#diagrams-and-journey-assets)
 and [ADR 0017](0017-one-journey-schema-for-import-and-an-mcp-server.md).
 

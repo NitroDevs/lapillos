@@ -343,7 +343,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.False(kept.TryGetProperty("assetId", out _));
 
         // A file for a repository holds the same.
-        byte[] repository = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?for=repository");
+        byte[] repository = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?for=commit");
         var (again, againRoot) = await ImportAsync(app.Client, repository);
         passage = (await LastSectionAsync(app.Client, again, againRoot)).GetProperty("passages")[0];
         Assert.Equal("Larkspur survey", passage.GetProperty("title").GetString());

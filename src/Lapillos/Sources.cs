@@ -336,6 +336,11 @@ public static partial class SourceCatalog
     /// <summary>Whether a Passage's text is the reader's own. A Source this build doesn't know is taken to be.</summary>
     public static bool IsPersonal(string? sourceId, string? itemKey) => Find(sourceId)?.IsPersonal(itemKey) ?? true;
 
+    /// <summary>Whether words came from a Source of somebody's own, where no key of the item is kept.</summary>
+    /// <param name="said">Whether they were said to. Only heeded for a Source that holds both, such as code repositories.</param>
+    public static bool IsOwn(string sourceId, bool said) =>
+        IsPersonal(sourceId, null) || (said && Find(sourceId)?.PersonalItem is not null);
+
     /// <summary>The name the api gave a Source before Sources had ids, for the web app as it is now.</summary>
     public static string LegacyNameOf(string id) => Find(id)?.LegacyName ?? id;
 
