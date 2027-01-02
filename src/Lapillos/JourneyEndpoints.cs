@@ -373,9 +373,9 @@ public static class View
 public static class JourneyEndpoints
 {
     internal const int MaxQuestion = 300;
-    private const int MaxHighlight = 1_000;
+    internal const int MaxHighlight = 1_000;
     /// <summary>How many of the Concepts a merge joined are looked at. The writing keeps fewer in mind.</summary>
-    private const int MostJoined = 200;
+    internal const int MostJoined = 200;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {

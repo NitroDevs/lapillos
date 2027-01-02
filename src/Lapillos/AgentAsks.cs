@@ -20,6 +20,18 @@ public class Ask
     public const string Topics = "moreTopics";
     public const string Question = "question";
 
+    /// <summary>The <see cref="Kind"/> that has a whole Section made a topic of its own, and that topic's text written (ADR 0046).</summary>
+    public const string OwnTopic = "ownTopic";
+
+    /// <summary>As <see cref="OwnTopic"/>, for words highlighted in a Section.</summary>
+    public const string Highlight = "highlight";
+
+    /// <summary>The <see cref="Kind"/> that has a Concept's whole text written afresh, whoever wrote it.</summary>
+    public const string Refresh = "refresh";
+
+    /// <summary>The <see cref="Kind"/> that has one Section added on how a Concept bears on those a merge joined it to.</summary>
+    public const string Tie = "tieTogether";
+
     /// <summary>The <see cref="Kind"/> that has Concepts given their Events, and a journey its Eras (ADR 0044).</summary>
     public const string Dates = "dates";
     public const int MaxKind = 20;
@@ -40,15 +52,27 @@ public class Ask
     public Guid JourneyId { get; init; }
 
     /// <summary>
-    /// The Concepts it is about: one for <see cref="Explore"/>. None means the whole journey. Not kept as rows that
-    /// point at Concepts, as whether each is still on the map is looked up when the ask is taken.
+    /// The Concepts it is about: for <see cref="Dates"/> those to date, where none means the whole journey, and for any
+    /// other the one that was pressed, with those a merge joined it to after it for <see cref="Tie"/> and
+    /// <see cref="Refresh"/>. Not kept as rows that point at Concepts, as whether each is still on the map is looked up when
+    /// the ask is taken.
     /// </summary>
     public List<int> ConceptIds { get; init; } = [];
-    /// <summary>The reader's own words and chosen PDFs, only for a Question.</summary>
+    /// <summary>The reader's own words for a Question, and the journey's words they highlighted for <see cref="Highlight"/>.</summary>
     public string? Words { get; init; }
+    /// <summary>The PDFs chosen for a Question.</summary>
     public List<Guid>? Documents { get; init; }
     /// <summary>When the agent first added a Section or Related Topic for this Ask.</summary>
     public DateTime? WrittenAt { get; set; }
+
+    /// <summary>The Section to make a topic of, or that holds the highlighted words. It may be gone once the ask is taken.</summary>
+    public int? SectionId { get; init; }
+
+    /// <summary>Where in that Section the highlighted words start, as <see cref="Highlight.Start"/> counts.</summary>
+    public int? Start { get; init; }
+
+    /// <summary>The Concept the Section or words lead to, once the agent named it. The agent writes its text next.</summary>
+    public int? TopicId { get; set; }
     public AskState State { get; set; }
     public DateTime AskedAt { get; init; }
 
@@ -73,6 +97,24 @@ public class Ask
     public DateTime? EndedAt { get; set; }
 
     public bool IsOpen => State is AskState.Waiting or AskState.Taken;
+
+    /// <summary>Whether it has a topic made of part of a Concept's text.</summary>
+    public bool MakesTopic => Kind is OwnTopic or Highlight;
+
+    /// <summary>Whether it has this Concept's first text written.</summary>
+    public bool Explores(int conceptId) => Kind == Explore ? ConceptIds.Contains(conceptId) : MakesTopic && TopicId == conceptId;
+
+    /// <summary>Whether asking for the other would be asking for this again.</summary>
+    public bool IsSameAs(Ask other) => JourneyId == other.JourneyId
+        // A topic being written for a Section or Highlight is being explored.
+        && ((other.Kind == Explore && MakesTopic && Explores(other.ConceptIds[0]))
+            // The whole text is written afresh once, whatever a merge has joined the Concept to since.
+            || (Kind == Refresh && other.Kind == Refresh && ConceptIds[0] == other.ConceptIds[0])
+            || (Kind == other.Kind && ConceptIds.ToHashSet().SetEquals(other.ConceptIds)
+                // The first is the one pressed, but for dates, which are for all of them alike.
+                && (Kind == Dates || ConceptIds[0] == other.ConceptIds[0])
+                && Words == other.Words && (Documents ?? []).SequenceEqual(other.Documents ?? [])
+                && SectionId == other.SectionId && Start == other.Start));
 }
 
 public static class AskModel
@@ -97,12 +139,21 @@ public record AskProgress(int Done, int Of);
 /// <summary>An ask, as the app shows it.</summary>
 public record AskView(
     Guid Id, string Kind, Guid JourneyId, IReadOnlyList<string> ConceptIds, AskState State, string? By, string? Note,
-    AskProgress? Progress, DateTime AskedAt, string? Question)
+    AskProgress? Progress, DateTime AskedAt, string? Question, string? Highlight, string? TopicId)
 {
     public static AskView Of(Ask ask) => new(
         ask.Id, ask.Kind, ask.JourneyId, [.. ask.ConceptIds.Select(View.Id)], ask.State, ask.By, ask.Note,
-        ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt, ask.Words);
+        ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt,
+        ask.Kind == Ask.Question ? ask.Words : null, ask.Kind == Ask.Highlight ? ask.Words : null,
+        ask.TopicId is { } topic ? View.Id(topic) : null);
 }
+
+/// <summary>What is asked for beside its kind and Concepts.</summary>
+/// <param name="Words">For a Question or a Highlight.</param>
+/// <param name="Documents">For a Question.</param>
+/// <param name="SectionId">For a topic made of a Section or a Highlight.</param>
+/// <param name="Start">For a Highlight.</param>
+public record AskDetails(string? Words = null, IReadOnlyList<Guid>? Documents = null, int? SectionId = null, int? Start = null);
 
 /// <summary>A Person's open asks and those that ended in the last hour, oldest first.</summary>
 /// <param name="Listening">Whether an agent of theirs is listening for asks, or was a moment ago.</param>
@@ -128,6 +179,18 @@ public static class AskCodes
 
     /// <summary>409: the ask is for dates, and text or a Concept was to be added for it.</summary>
     public const string AskForDates = "askForDates";
+
+    /// <summary>409: the Section or words lead to a topic already, which the app shows without asking anyone.</summary>
+    public const string AlreadyTopic = "alreadyTopic";
+
+    /// <summary>409: the Concept is joined to none of those it was to be tied together with, or has no room for a Section.</summary>
+    public const string NothingToTie = "nothingToTie";
+
+    /// <summary>409: the write isn't one the ask is for.</summary>
+    public const string WrongAsk = "wrongAsk";
+
+    /// <summary>409: the Concept's text isn't the one that was read, or no longer has the Section asked about.</summary>
+    public const string TextChanged = "textChanged";
 }
 
 /// <summary>
@@ -164,12 +227,25 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
     /// <summary>Asks the Person's own agents for something. While an ask for the same is open, asking again gives that one.</summary>
     /// <returns>Nothing when the Person has <see cref="MostOpen"/> open already.</returns>
     public Task<Ask?> AddAsync(Guid personId, string kind, Guid journeyId, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default,
-        string? words = null, IReadOnlyList<Guid>? documents = null) =>
+        AskDetails? details = null) =>
         WithAsync(personId, (db, mine, now) =>
         {
             var open = mine.Where(a => a.IsOpen).ToList();
-            if (open.Find(a => a.Kind == kind && a.JourneyId == journeyId && a.ConceptIds.ToHashSet().SetEquals(conceptIds)
-                && a.Words == words && (a.Documents ?? []).SequenceEqual(documents ?? [])) is { } same)
+            var ask = new Ask
+            {
+                Id = Guid.CreateVersion7(new DateTimeOffset(now)),
+                PersonId = personId,
+                Kind = kind,
+                JourneyId = journeyId,
+                ConceptIds = [.. conceptIds],
+                Words = details?.Words,
+                Documents = details?.Documents?.ToList(),
+                SectionId = details?.SectionId,
+                Start = details?.Start,
+                AskedAt = now,
+                WaitingSince = now,
+            };
+            if (open.Find(a => a.IsSameAs(ask)) is { } same)
             {
                 return same;
             }
@@ -179,19 +255,7 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
                 return null;
             }
 
-            var ask = new Ask
-            {
-                Id = Guid.CreateVersion7(new DateTimeOffset(now)),
-                Seq = Next(mine, now),
-                PersonId = personId,
-                Kind = kind,
-                JourneyId = journeyId,
-                ConceptIds = [.. conceptIds],
-                Words = words,
-                Documents = documents?.ToList(),
-                AskedAt = now,
-                WaitingSince = now,
-            };
+            ask.Seq = Next(mine, now);
             db.Asks.Add(ask);
             return ask;
         }, ct);
@@ -411,53 +475,59 @@ public record AskDatesRequest(IReadOnlyList<string?>? ConceptIds = null);
 /// <summary>The app's own routes for asks, all 404 while <see cref="McpSettings.Asks"/> is off.</summary>
 public static class AskEndpoints
 {
-    public record AgentRequest(string Kind, string? Question = null, IReadOnlyList<Guid>? Documents = null);
+    /// <param name="Kind">Any but <see cref="Ask.Dates"/>. Each of the others is only for the kinds that <see cref="Ask"/> says.</param>
+    /// <param name="Section">The position of the Section, for <see cref="Ask.OwnTopic"/> and <see cref="Ask.Highlight"/>.</param>
+    /// <param name="Joined">The Concepts a merge joined it to, for <see cref="Ask.Tie"/>, and for <see cref="Ask.Refresh"/> after one.</param>
+    public record AgentRequest(
+        string Kind, string? Question = null, IReadOnlyList<Guid>? Documents = null, int? Section = null, string? Highlight = null,
+        int? Start = null, IReadOnlyList<string?>? Joined = null)
+    {
+        /// <summary>Whether it says what its kind needs, and nothing that is for another.</summary>
+        public bool IsWhole =>
+            (Kind is Ask.Explore or Ask.More or Ask.Topics or Ask.Question or Ask.OwnTopic or Ask.Highlight or Ask.Refresh or Ask.Tie)
+            && Kind == Ask.Question == (Question is not null) && (Kind == Ask.Question || Documents is null)
+            && (Kind is Ask.OwnTopic or Ask.Highlight) == (Section is not null)
+            && Kind == Ask.Highlight == (Highlight is not null) && Kind == Ask.Highlight == (Start is not null)
+            && (Kind == Ask.Tie ? Joined is not null : Kind == Ask.Refresh || Joined is null);
+    }
 
     public static void MapAsks(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/journeys/{id:guid}/concepts/{conceptId}/askAgent", async (
-            Guid id, string conceptId, AgentRequest? request, AgentAsks asks, JourneyWriter writer, CurrentPerson me,
+            Guid id, string conceptId, AgentRequest? body, AgentAsks asks, JourneyWriter writer, CurrentPerson me,
             LapillosDb db, DocumentTexts texts, CancellationToken ct) =>
         {
-            string kind = request is null ? Ask.Explore : request.Kind;
-            string? words = null;
-            List<Guid>? documents = null;
-            if (kind == Ask.Question)
-            {
-                words = JourneyEndpoints.OnOneLine(request?.Question);
-                if (words.Length is 0 or > JourneyEndpoints.MaxQuestion)
-                {
-                    return Results.BadRequest();
-                }
-
-                documents = request?.Documents?.Distinct().ToList();
-                if (documents is { Count: > 0 })
-                {
-                    var (_, refused) = await JourneyEndpoints.ChosenAsync(db, texts, id, documents, ct);
-                    if (refused is { } problem)
-                    {
-                        return SignIn.Problem(problem.Status, problem.Code, problem.Message);
-                    }
-                }
-            }
-            else if (kind is not (Ask.Explore or Ask.More or Ask.Topics) || request?.Question is not null || request?.Documents is not null)
+            var request = body ?? new(Ask.Explore);
+            string? words = (request.Question ?? request.Highlight) is { } said ? JourneyEndpoints.OnOneLine(said) : null;
+            if (!request.IsWhole || request.Start < 0 || words is { Length: 0 }
+                || words?.Length > (request.Kind == Ask.Question ? JourneyEndpoints.MaxQuestion : JourneyEndpoints.MaxHighlight))
             {
                 return Results.BadRequest();
             }
 
-            int concept = JourneyEndpoints.IdOf(conceptId);
-            var journey = await writer.FindAsync(id, me.Id);
-            return journey?.Concepts.Find(c => c.Id == concept) switch
+            var documents = request.Documents?.Distinct().ToList();
+            if (documents is { Count: > 0 })
             {
-                null => Results.NotFound(),
-                { Status: ExplorationStatus.Reading } when kind != Ask.Explore => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
-                _ when kind != Ask.Explore => SignIn.Problem(StatusCodes.Status409Conflict, "notReading", "Explore this topic first."),
-                { } topic when AlreadyThere(journey, topic) is { } existing => SignIn.Problem(
-                    StatusCodes.Status409Conflict, BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
-                { Status: not ExplorationStatus.Unexplored } => SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.AlreadyExplored,
-                    "This has its text already, or it is being written now."),
-                _ => await AskAsync(asks, me.Id, kind, id, [concept], words, documents, ct),
-            };
+                var (_, refused) = await JourneyEndpoints.ChosenAsync(db, texts, id, documents, ct);
+                if (refused is { } problem)
+                {
+                    return SignIn.Problem(problem.Status, problem.Code, problem.Message);
+                }
+            }
+
+            int pressed = JourneyEndpoints.IdOf(conceptId);
+            var journey = await writer.FindAsync(id, me.Id, request.Kind == Ask.Explore ? null : pressed);
+            if (journey?.Concepts.Find(c => c.Id == pressed) is not { } concept)
+            {
+                return Results.NotFound();
+            }
+
+            var section = request.Section is { } position ? concept.Sections.Find(s => s.Position == position) : null;
+            var joined = (request.Joined ?? []).Take(JourneyEndpoints.MostJoined).Select(JourneyEndpoints.IdOf)
+                .Where(c => c != pressed && journey.LinksTo(concept, [c]).Count > 0).Distinct().ToList();
+            return WhyNot(request, journey, concept, section, words, joined) is { } not
+                ? SignIn.Problem(StatusCodes.Status409Conflict, not.Code, not.Message)
+                : await AskAsync(asks, me.Id, request.Kind, id, [pressed, .. joined], new(words, documents, section?.Id, request.Start), ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
         app.MapPost("/api/journeys/{id:guid}/askDates", async (
@@ -468,7 +538,7 @@ public static class AskEndpoints
             return journey is null || concepts.Exists(c => !journey.Concepts.Exists(on => on.Id == c)) ? Results.NotFound()
                 : !ToDate(journey, concepts).Any() ? SignIn.Problem(StatusCodes.Status409Conflict, AskCodes.NothingToDate,
                     "There is no text to find dates in yet. Explore a topic first.")
-                : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, null, ct);
+                : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
@@ -480,12 +550,34 @@ public static class AskEndpoints
                 : Results.NoContent());
     }
 
+    /// <summary>Why what the Person pressed can't be asked for as the journey is now, if it can't.</summary>
+    private static (string Code, string Message)? WhyNot(
+        AgentRequest request, KnowledgeJourney journey, Concept concept, Section? section, string? words, List<int> joined) => request.Kind switch
+        {
+            Ask.Explore when AlreadyThere(journey, concept) is { } existing =>
+                (BridgeCodes.AlreadyOnMap, $"\u201c{existing.Name}\u201d is on the map already."),
+            Ask.Explore when concept.Status != ExplorationStatus.Unexplored =>
+                (AskCodes.AlreadyExplored, "This has its text already, or it is being written now."),
+            Ask.Explore => null,
+            _ when concept.Status != ExplorationStatus.Reading => ("notReading", "Explore this topic first."),
+            Ask.OwnTopic or Ask.Highlight when section is null => (AskCodes.TextChanged, "The text has changed. Choose the part again."),
+            Ask.OwnTopic or Ask.Highlight when TopicOf(concept, section, words) is { } topic =>
+                (AskCodes.AlreadyTopic, $"This leads to \u201c{topic.Name}\u201d already."),
+            Ask.Tie when joined.Count == 0 => (AskCodes.NothingToTie, "It is joined to none of those topics, so there is nothing to tie together."),
+            Ask.Tie when concept.Sections.Count >= JourneyWriter.MostSections => (AskCodes.NothingToTie, "This topic has as many Sections as it may."),
+            _ => null,
+        };
+
+    /// <summary>What a Section, or words highlighted in it, lead to already.</summary>
+    public static Concept? TopicOf(Concept concept, Section section, string? words) =>
+        words is null ? section.Topic : KnowledgeJourney.FindHighlighted(concept, words);
+
     private static async Task<IResult> AskAsync(AgentAsks asks, Guid personId, string kind, Guid journeyId,
-        IReadOnlyCollection<int> concepts, string? words, IReadOnlyList<Guid>? documents, CancellationToken ct)
+        IReadOnlyCollection<int> concepts, AskDetails? details, CancellationToken ct)
     {
         try
         {
-            return await asks.AddAsync(personId, kind, journeyId, concepts, ct, words, documents) is { } ask
+            return await asks.AddAsync(personId, kind, journeyId, concepts, ct, details) is { } ask
                 ? Results.Json(AskView.Of(ask), SignIn.Json)
                 : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
                     $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one.");

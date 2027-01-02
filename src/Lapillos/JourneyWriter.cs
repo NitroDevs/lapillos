@@ -190,10 +190,11 @@ public partial class JourneyWriter(
     }
 
     /// <summary>The map of a journey the Person may read, or nothing.</summary>
-    public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, Guid personId)
+    /// <param name="withTextOf">The Concept whose text is wanted too.</param>
+    public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, Guid personId, int? withTextOf = null)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await LoadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, personId, null, JourneyAccess.Read);
+        return await LoadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, personId, withTextOf, JourneyAccess.Read);
     }
 
     /// <summary>

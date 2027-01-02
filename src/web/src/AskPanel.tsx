@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { AskView } from "./ai";
-import { askLine, askName, isOpenAsk } from "./agentAsks";
+import { askedAt, askLine, askName, isOpenAsk } from "./agentAsks";
 
 interface AskPanelProps {
   asks: AskView[];
@@ -57,8 +57,8 @@ export function AskPanel({
           ) : (
             withAgent && (
               <p>
-                Your agent handles Explore, Tell me more, More topics and
-                Questions.
+                Your agent handles Explore, Questions and what else you ask of a
+                topic.
               </p>
             )
           )}
@@ -66,8 +66,8 @@ export function AskPanel({
           {asks.length > 0 && (
             <ul>
               {asks.toReversed().map((ask) => {
-                const conceptId =
-                  ask.kind === "dates" ? undefined : ask.conceptIds[0];
+                const conceptId = askedAt(ask);
+                const madeId = ask.topicId ?? conceptId;
                 const name = askName(
                   ask,
                   (conceptId && nameOf(conceptId)) ?? "A topic",
@@ -97,11 +97,11 @@ export function AskPanel({
                       </button>
                     ) : (
                       ask.state === "done" &&
-                      conceptId &&
-                      nameOf(conceptId) && (
+                      madeId &&
+                      nameOf(madeId) && (
                         <button
                           aria-label={`Open ${name}`}
-                          onClick={() => onOpen(conceptId)}
+                          onClick={() => onOpen(madeId)}
                         >
                           Open
                         </button>

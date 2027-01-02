@@ -5,6 +5,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { chooseInTopic } from "./card";
 
 // Explore left to the reader's own agent (docs/explore-with-your-own-agent.md). The test stands in for
 // the agent, with its token and its tools.
@@ -387,5 +388,171 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   await expect(find).toBeEnabled();
   // With My agent unchecked the finished Ask still has a live presence indicator.
   await page.waitForResponse("**/api/me/asks", { timeout: 13000 });
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
+
+test("the reader's agent makes topics of the text, writes it afresh, and ties merged topics together", async ({
+  page,
+  request,
+}, info) => {
+  test.slow();
+  const { token, id: tokenId } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: { name: "Claude Code", access: "write", days: 1 },
+    })
+  ).json();
+  const tool = (name: string, args: Record<string, unknown>) =>
+    callTool(request, token, name, args);
+  const { id: journeyId, rootId } = await tool("start_journey", {
+    name: `Basalt ${Date.now().toString(36)}`,
+  });
+  const part = (text: string) => ({ text, model: "test", passages: [] });
+  const write = (conceptId: string, text: string, askId?: string) =>
+    tool("add_section", { journeyId, conceptId, askId, section: part(text) });
+  const add = async (
+    parentId: string,
+    name: string,
+    askId?: string,
+  ): Promise<string> =>
+    (await tool("add_concept", { journeyId, parentId, name, why: "", askId }))
+      .conceptId;
+  const finish = (askId: string) =>
+    tool("finish_ask", { askId, outcome: "done" });
+  await write(rootId, "Basalt cools into tall columns.");
+  await write(rootId, "### Colour\n\nIron makes it dark.");
+  const columns = await add(rootId, "Columnar jointing");
+  await write(columns, "Cooling rock shrinks and cracks.");
+  const same = await add(rootId, "Basalt columns");
+  await write(same, "They stand in rows.");
+  const beyond = await add(same, "Giant’s Causeway");
+  await write(beyond, "A coast of columns.");
+
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  // Nothing here may ask the in-app model.
+  const paid: string[] = [];
+  page.on("request", (req) => {
+    if (
+      /\/(explore|highlight|ownTopic|refresh|tieTogether)(\?|$)/.test(req.url())
+    )
+      paid.push(req.url());
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/journeys/${journeyId}?concept=${rootId}`);
+  const card = page.locator(".card");
+  const status = card.locator(".agent-follow-up");
+  const text = card.locator(".text > section");
+  await expect(text).toHaveCount(2);
+
+  // Words highlighted in the text: the agent names the topic and writes it.
+  await text
+    .first()
+    .getByText("Basalt cools into tall columns.")
+    .evaluate((p) => getSelection()!.selectAllChildren(p));
+  await card.getByRole("button", { name: /^Explore “Basalt cools/ }).click();
+  await expect(status).toContainText("Waiting for your agent");
+  await expect(
+    card.getByRole("button", { name: "Explore this as its own topic" }),
+  ).toBeDisabled();
+  let ask = await tool("take_ask", {});
+  expect(ask.kind).toBe("highlight");
+  expect(ask.material.highlight).toBe("Basalt cools into tall columns.");
+  const cooling = await add(rootId, "Cooling lava", ask.askId);
+  await expect(
+    page.getByRole("button", {
+      name: "Cooling lava Claude Code is writing…",
+    }),
+  ).toBeVisible();
+  await write(cooling, "Lava loses heat from its edges.", ask.askId);
+  await finish(ask.askId);
+  await expect(status).toContainText("Claude Code wrote it.");
+  await expect(card.getByRole("link", { name: /^Basalt cools/ })).toBeVisible();
+  await picture(page, info, "highlight");
+  await status.getByRole("button", { name: "Open" }).click();
+  await expect(
+    page.getByRole("article", { name: "Cooling lava" }),
+  ).toContainText("Lava loses heat from its edges.");
+  await page.goto(`/journeys/${journeyId}?concept=${rootId}`);
+  await expect(text).toHaveCount(2);
+
+  // A whole Section.
+  await card
+    .getByRole("button", { name: "Explore this as its own topic" })
+    .click();
+  await expect(status).toContainText("Waiting for your agent");
+  ask = await tool("take_ask", {});
+  expect(ask.kind).toBe("ownTopic");
+  await write(
+    await add(rootId, "Iron oxides", ask.askId),
+    "They colour rock.",
+    ask.askId,
+  );
+  await finish(ask.askId);
+  await expect(
+    card.getByRole("button", { name: "Go to Iron oxides" }),
+  ).toBeVisible();
+
+  // The whole text, with what it was kept.
+  await chooseInTopic(card, "Write afresh");
+  await expect(status).toContainText("Write afresh · Waiting for your agent");
+  ask = await tool("take_ask", {});
+  expect(ask.kind).toBe("refresh");
+  const { version } = await tool("read_concept", {
+    journeyId,
+    conceptId: rootId,
+  });
+  await tool("rewrite_concept", {
+    journeyId,
+    conceptId: rootId,
+    askId: ask.askId,
+    version,
+    sections: [part("Basalt is a dark lava rock."), part("Its iron darkens.")],
+  });
+  await finish(ask.askId);
+  await expect(card).toContainText("Basalt is a dark lava rock.");
+  await expect(card.getByRole("heading", { name: "Colour" })).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "An earlier version" }),
+  ).toBeVisible();
+  await picture(page, info, "afresh");
+
+  // Merged, with a Section on the new links, while the server hasn't said yet whether it takes asks: that isn't taken for
+  // a no. What the agent declines can be asked for again.
+  await page.route("**/api/me", (route) => route.abort());
+  await page.goto(`/journeys/${journeyId}?concept=${columns}`);
+  await expect(card).toContainText("Cooling rock shrinks and cracks.");
+  await chooseInTopic(card, "Merge with another Concept…");
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("The other one")
+    .selectOption({ label: "Basalt columns" });
+  await dialog.getByRole("radio", { name: /^Add a Section/ }).check();
+  await dialog.getByRole("button", { name: "Merge" }).click();
+  const again = card.getByRole("button", { name: "Add the Section again" });
+  await expect(again).toBeDisabled();
+  await page.unroute("**/api/me");
+  await expect(again).toBeEnabled({ timeout: 15_000 });
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await expect(status).toContainText("Its new links · Waiting for your agent");
+  ask = await tool("take_ask", {});
+  await tool("finish_ask", { askId: ask.askId, outcome: "declined" });
+  await status.getByRole("button", { name: "Ask again" }).click();
+  await expect(status).toContainText("Waiting for your agent");
+  ask = await tool("take_ask", {});
+  expect(ask.kind).toBe("tieTogether");
+  expect(
+    ask.material.links.map((l: { conceptId: string }) => l.conceptId),
+  ).toEqual([beyond]);
+  await write(
+    ask.conceptIds[0],
+    "### On the coast\n\nThe Causeway shows it.",
+    ask.askId,
+  );
+  await finish(ask.askId);
+  await expect(card).toContainText("The Causeway shows it.");
+
+  expect(paid).toEqual([]);
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });

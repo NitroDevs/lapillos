@@ -708,8 +708,24 @@ public partial class ConceptGenerator(
         section?.TrimStart().Split('\n', 2)[0].TrimEnd() is { } line && line.StartsWith("### ") && line.Length > 4 ? line : null;
 
     /// <summary>What a Section says without the heading it starts with.</summary>
-    private static string Body(string section) =>
+    internal static string Body(string section) =>
         HeadingOf(section) is null ? section.Trim() : section.TrimStart().Split('\n', 2) is [_, var rest] ? rest.Trim() : "";
+
+    /// <summary>
+    /// A part an agent wrote afresh, under the heading the part had before, word for word, or under none if it had none. One
+    /// headed only by the name of a Concept merged into this one takes the heading it was given instead.
+    /// </summary>
+    /// <param name="names">The names of Concepts merged into this one.</param>
+    public static string WithHeadingOf(string earlier, string text, IEnumerable<string> names)
+    {
+        string? heading = HeadingOf(earlier);
+        if (heading is not null && names.Any(n => heading == MergedHeading(n)))
+        {
+            heading = HeadingOf(text) ?? heading;
+        }
+
+        return heading is null ? Body(text) : $"{heading}\n\n{Body(text)}";
+    }
 
     /// <summary>A heading's words, as the reader reads them.</summary>
     private static string Unheaded(string heading) => Regex.Replace(heading[4..].Trim(), @"\\(.)", "$1");
