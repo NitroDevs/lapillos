@@ -7434,8 +7434,6 @@ i.key-line.tree-cross {
   text-underline-offset: 3px;
 }
 .preview ul {
-  max-height: 32dvh;
-  overflow: auto;
   padding: 0 1.4em;
   margin: 0.5em 0;
 }

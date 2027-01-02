@@ -38,6 +38,10 @@ public sealed partial record PublicPreview(
     public sealed record AgentPart(string Name, int Sections, int Dates);
 
     /// <summary>What belongs to the Concepts shown and is left out, as it is personal.</summary>
+    /// <param name="Files">
+    /// The personal Assets linked with them, and the PDFs their text cites that are linked with none of them. Those have no Concepts
+    /// here, and the link leaves them out even when they are public.
+    /// </param>
     /// <param name="HopChecks">How many checks of a Bridge's Hops. The one of a Hop that closes a Bridge never shows.</param>
     /// <param name="StartedFrom">The Concepts that don't say which item of a personal Source they were started from.</param>
     public sealed record HiddenPart(
@@ -77,6 +81,9 @@ public sealed partial record PublicPreview(
             var written = concepts.Where(c => c.ExploredAt is not null).SelectMany(c => c.Sections.Select(s => (Concept: c, Section: s))).ToList();
             var shown = written.Where(w => ShowsSection(w.Section)).ToList();
             var assets = await AssetEndpoints.BesideAsync(db, journeyId, map, ct);
+            var cited = written.SelectMany(w => w.Section.Passages).Select(SuppliedDocuments.AssetOf).OfType<Guid>()
+                .Except(assets.Select(a => a.Asset.Id)).ToHashSet();
+            var onlyCited = cited.Count == 0 ? [] : (await AssetEndpoints.ListAsync(db, journeyId, null, ct)).Where(a => cited.Contains(a.Id));
             var timeline = Timelines.PublicOf(dated, map, ct);
             var events = timeline.Events.Select(e => e.Id).ToHashSet();
 
@@ -98,7 +105,7 @@ public sealed partial record PublicPreview(
                 new(
                     [.. written.Where(w => !ShowsSection(w.Section)).Select(w => new SectionPart(
                         w.Section.Id, Of(w.Concept), w.Section.DrawsOnDocuments, w.Section.Passages.Count, w.Section.Agent?.Name))],
-                    [.. assets.Where(a => !AssetEndpoints.ShownPublicly(a.Asset)).Select(FileOf)],
+                    [.. assets.Where(a => !AssetEndpoints.ShownPublicly(a.Asset)).Concat(onlyCited.Select(a => (a, (IReadOnlyList<AssetUseView>)[]))).Select(FileOf)],
                     [.. Timelines.Of(dated, Timelines.Reader.OfAll, ct).Events.Where(e => names.ContainsKey(e.ConceptId) && !events.Contains(e.Id))
                         .Select(e => new EventPart(e.Id, new(e.ConceptId, names[e.ConceptId]), e.Name, e.Date,
                             e is { Visibility: Visibility.Public, Citation: null }))],

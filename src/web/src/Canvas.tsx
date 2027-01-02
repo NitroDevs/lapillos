@@ -2324,8 +2324,14 @@ function JourneyMap({
             archived={archived}
             hasGoal={!!goal}
             onTopic={(id) => {
+              // The preview can be newer than the page, or a topic in it deleted since.
+              if (!(id in concepts)) {
+                void reload();
+                return false;
+              }
               setShowingShare(false);
               visit(id);
+              return true;
             }}
             onFile={(selectedId) => {
               setShowingShare(false);
