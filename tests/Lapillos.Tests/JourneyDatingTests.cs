@@ -60,6 +60,11 @@ public sealed partial class JourneyDatingTests
         string root = (await GetAsync(app, url)).GetProperty("rootId").GetString()!;
         await WithJourneyAsync(app, j => j.Concepts.Find(c => $"c{c.Id}" == root)!.Events.Clear());
         await (await app.Client.PostAsync($"{url}/concepts/{root}/tellMeMore", null)).EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+        // Nor does a change to the plan that has nothing to do with dates open it again.
+        string proposal = done.GetProperty("proposals")[0].GetProperty("name").GetString()!;
+        (await app.Client.PostAsJsonAsync($"{url}/plan/proposals", new ProposalAnswer(proposal, false))).EnsureSuccessStatusCode();
+        await PutAsync(app, url, new { detailed = false, stopAt = (decimal?)null });
+        Assert.Empty((await GetAsync(app, "/api/journeys/plans")).EnumerateArray());
         var still = Dates(await GetAsync(app, $"{url}/plan"));
         Assert.Equal((false, true), (still.GetProperty("more").GetBoolean(), still.GetProperty("finished").GetBoolean()));
         await NextAsync(app, url);
@@ -170,6 +175,88 @@ public sealed partial class JourneyDatingTests
         model.Fails = null;
         Assert.Equal((18, 18, false), Progress(await NextAsync(app, url)));
         Assert.Equal([8, 8, 2], model.Groups.Select(g => g.Length));
+    }
+
+    [Fact]
+    public async Task Trying_again_stops_while_the_provider_does_not_answer_and_goes_on_from_there()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, "Alpha", "Beta", "Gamma");
+        await UntilAsync(app, url, p => p.GetProperty("linked").GetBoolean());
+        model.Answer = "{}";
+        Assert.Equal(4, Dates(await NextAsync(app, url)).GetProperty("failed").GetArrayLength());
+        model.Answer = null;
+
+        model.Fails = _ => new("Down.", problem: ModelProblem.Unavailable);
+        Assert.Equal(JsonValueKind.Null, (await NextAsync(app, url, retryDates: true)).GetProperty("stopped").ValueKind);
+        var stopped = await NextAsync(app, url);
+        Assert.Equal("Down.", stopped.GetProperty("stopped").GetString());
+        Assert.Equal((2, true), (Dates(stopped).GetProperty("failed").GetArrayLength(), Dates(stopped).GetProperty("more").GetBoolean()));
+        model.Fails = null;
+        await UntilAsync(app, url, p => !Dates(p).GetProperty("more").GetBoolean());
+        Assert.Equal([["Start"], ["Alpha"], ["Beta"], ["Gamma"]], model.Groups.Skip(1));
+    }
+
+    [Fact]
+    public async Task While_a_plan_is_open_only_text_that_is_new_is_read_again()
+    {
+        var model = new Dater { Fails = group => group.Contains("Unreadable") ? new("It can't be read.") : null };
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, "Undated one", "Undated two", "Unreadable");
+        await UntilAsync(app, url, p => p.GetProperty("linked").GetBoolean());
+        await NextAsync(app, url);
+        await NextAsync(app, url, retryDates: true);
+        Assert.Equal((4, 4, false), Progress(await UntilAsync(app, url, p => !Dates(p).GetProperty("more").GetBoolean())));
+        int calls = model.Groups.Count;
+
+        // Carried unchanged into a new Version, it is the Section that was read.
+        await WithJourneyAsync(app, j =>
+        {
+            var concept = j.Concepts.Single(c => c.Name == "Undated one");
+            j.Refresh(concept, [RewrittenSection.Kept(concept.Sections[0])], DateTime.UtcNow);
+        });
+        await NextAsync(app, url);
+        Assert.Equal(calls, model.Groups.Count);
+
+        var two = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Undated two");
+        await (await app.Client.PostAsync($"{url}/concepts/{two.GetProperty("id").GetString()}/tellMeMore", null)).EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+        await NextAsync(app, url);
+        Assert.Equal([["Undated two"]], model.Groups.Skip(calls));
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("dropped")]
+    [InlineData("deleted")]
+    public async Task A_call_ends_well_when_its_plan_or_a_Concept_goes_meanwhile(string what)
+    {
+        var model = new Dater { Hold = new() };
+        await using var app = await StartAsync(model);
+        string url = await CreateAsync(app, "Alpha", "Beta");
+        await UntilAsync(app, url, p => p.GetProperty("linked").GetBoolean());
+        var next = app.Client.PostAsJsonAsync($"{url}/plan/next", new PlanStep());
+        await model.Looking.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        if (what == "off")
+        {
+            await PutAsync(app, url, new { detailed = false, stopAt = (decimal?)null, dates = false });
+        }
+        else if (what == "dropped")
+        {
+            (await app.Client.DeleteAsync($"{url}/plan")).EnsureSuccessStatusCode();
+        }
+        else
+        {
+            var beta = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Beta");
+            (await app.Client.DeleteAsync($"{url}/concepts/{beta.GetProperty("id").GetString()}")).EnsureSuccessStatusCode();
+        }
+
+        model.Hold.SetResult();
+        Assert.Equal(what == "dropped" ? HttpStatusCode.NotFound : HttpStatusCode.OK, (await next).StatusCode);
+        int events = (await GetAsync(app, $"{url}/timeline")).GetProperty("events").GetArrayLength();
+        // Only forgetting the plan loses an answer that was paid for.
+        Assert.Equal(what switch { "off" => 3, "dropped" => 0, _ => 2 }, events);
+        Assert.False(app.Services.GetRequiredService<JourneyWriter>().IsLooking(Guid.Parse(url.Split('/')[^1])));
     }
 
     [Fact]

@@ -70,11 +70,12 @@ public partial class JourneyWriter
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
+            bool wanted = plan.State.Dating is { On: true }, finished = plan.FinishedAt is not null;
             await change(db, journey, plan);
             journey.JoinWaiting(plan, clock.GetUtcNow().UtcDateTime);
-            // Read after the change, which may be the first to want dates.
-            var texts = await TextsForDatesAsync(db, journey, plan);
-            plan.FinishedAt = journey.IsFinished(plan.State) && journey.IsDated(plan.State, texts) ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
+            // Read after the change, which may be the first to want dates. What was dated before stays so whatever text it gained.
+            bool isDated = (finished && wanted) || journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan));
+            plan.FinishedAt = journey.IsFinished(plan.State) && isDated ? plan.FinishedAt ?? clock.GetUtcNow().UtcDateTime : null;
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;
