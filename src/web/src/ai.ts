@@ -57,9 +57,6 @@ export type ConceptOrigin =
   /** A topic an agent, such as Claude Code, added over MCP. */
   | "Agent";
 
-/** Personal text stays off a public link, and out of what an agent reads without personal text. */
-export type Visibility = "public" | "personal";
-
 /** The agent that wrote a Section, by its token's name, and whose agent it is. */
 export interface AgentWriter {
   name: string;
@@ -171,14 +168,12 @@ export interface PassageView {
   reference?: string | null;
   /** The reference's citation key, such as smith2024concrete, as Better BibTeX and Zotero 8 give it. */
   citationKey?: string | null;
-  /** Through a public link, a Passage from the owner's own Sources has its title and reference, but no text. */
+  /** It came without its text, in a file of an earlier release that left it out. */
   textKeptBack?: boolean;
   /** Who it is by, or where: a Zotero reference's authors, a trusted website, or an MCP server's name. */
   byline?: string | null;
   /** How to draw it: text to read, code, or a Record of `Label: value` lines, as a Plex item is. Prose when missing. */
   presentation?: "Prose" | "Code" | "Record" | (string & {});
-  /** Personal keeps its text off a public link. Public when missing. */
-  visibility?: Visibility;
   /** For one from a PDF kept with the journey, its Asset, which may be deleted since. Missing where its text is kept back. */
   assetId?: string;
   /** The page of that PDF it is on, from 1. */
@@ -229,12 +224,10 @@ export interface SectionView {
   model?: string | null;
   /** The provider that wrote it, where that was recorded. */
   provider?: string | null;
-  /** Its own id, for changing its visibility. Missing from older journeys and while it is being written. */
+  /** Its own id. Missing from older journeys and while it is being written. */
   id?: number;
   /** The agent that wrote it, for one an agent added. */
   agent?: AgentWriter | null;
-  /** Personal leaves it out of a public link. Public when missing. */
-  visibility?: Visibility;
 }
 
 /** A saved Knowledge Journey, without its text. */
@@ -261,6 +254,8 @@ export interface JourneyView {
   sharing?: Sharing;
   /** The owner's public link, while it is on. Null for anyone else. */
   publicLink?: PublicLink | null;
+  /** It has a public link, so what is added to it can be read by anyone. Told to everyone who may read the journey. */
+  public?: boolean;
   /** It is on the Public list, where anyone who visits can read it. Told to everyone who may read the journey. */
   listed?: boolean;
   /** Set when the journey is shown through a public link: its Sections come from the public routes. */
@@ -300,10 +295,9 @@ export interface PublicPreview {
     sourceId: string;
     title: string;
     byline: string | null;
-    named: boolean;
+    /** From a Source of the owner's own, such as a Zotero library. */
     personal: boolean;
     quotes: number;
-    keptBack: number;
     topics: number;
     characters: number;
     unattributed: boolean;
@@ -311,25 +305,6 @@ export interface PublicPreview {
   files: JourneyAsset[];
   pictures: AssetView[];
   agents: { name: string; sections: number; dates: number }[];
-  hidden: {
-    sections: {
-      id: number;
-      concept: AssetUse;
-      fromDocuments: boolean;
-      quotes: number;
-      agent: string | null;
-    }[];
-    files: JourneyAsset[];
-    events: {
-      id: number;
-      concept: AssetUse;
-      name: string;
-      date: string;
-      uncited: boolean;
-    }[];
-    hopChecks: number;
-    startedFrom: AssetUse[];
-  };
 }
 
 export const fetchPublicPreview = async (id: string): Promise<PublicPreview> =>
@@ -342,8 +317,6 @@ export interface PublicLink {
   /** The whole address, or, with no sign-in, the path to put after the app's own. */
   link: string;
   since: string;
-  /** The journey cites the owner's own Sources, whose text the link leaves out. */
-  personalText: boolean;
   /** When it was put on the Public list. Null while it isn't on it. */
   listedAt?: string | null;
 }
@@ -504,8 +477,6 @@ export type ConceptEvent =
       model?: string | null;
       provider?: string | null;
       sources?: SectionView["sources"];
-      /** Personal for an answer from a PDF. */
-      visibility?: Visibility;
     }
   | {
       type: "connected";
@@ -878,34 +849,6 @@ export const removePasskey = async (id: string) => {
   });
 };
 
-/** Marks a Section personal, so that a public link leaves it out, or public again. The journey's owner only. */
-export const setSectionVisibility = async (
-  journeyId: string,
-  sectionId: number,
-  visibility: Visibility,
-) => {
-  await answer(
-    `/api/journeys/${encodeURIComponent(journeyId)}/sections/${sectionId}/visibility`,
-    { method: "PUT", json: { visibility } },
-  );
-};
-
-/**
- * Marks one Passage personal, so that a public link keeps its title but not its text, or public again. Refused, with
- * code personalSource, for a Passage from the owner's own Sources, which is always personal.
- */
-export const setPassageVisibility = async (
-  journeyId: string,
-  sectionId: number,
-  number: number,
-  visibility: Visibility,
-) => {
-  await answer(
-    `/api/journeys/${encodeURIComponent(journeyId)}/sections/${sectionId}/passages/${number}/visibility`,
-    { method: "PUT", json: { visibility } },
-  );
-};
-
 /** Whether agents can use this server's MCP server, and whether they may write. */
 export interface McpStatus {
   enabled: boolean;
@@ -988,8 +931,8 @@ export interface AgentTokenView {
   /** Marks what the agent writes, such as "Claude Code". */
   name: string;
   access: "read" | "write";
-  /** The agent reads personal text, as its Person does; without it, as a public link shows the journey. */
-  includesPersonal: boolean;
+  /** The agent may search its Person's own Sources, such as Zotero, as they may use them here. */
+  ownSources: boolean;
   createdAt: string;
   expiresAt: string;
   lastUsedAt: string | null;
@@ -1003,7 +946,7 @@ export const makeAgentToken = async (asked: {
   name: string;
   access: "read" | "write";
   days: number;
-  includesPersonal: boolean;
+  ownSources: boolean;
 }): Promise<AgentTokenView & { token: string }> =>
   (
     await answer("/api/me/agent-tokens", {
@@ -1411,7 +1354,7 @@ export const sameName = (a: string, b: string) => keyOf(a) === keyOf(b);
 
 /**
  * Finds the Concept a name leads to, as the server does: the explored one that has it, or else the one that others were
- * merged into, by its own name or theirs. That one may be Unexplored, after an import without its personal text.
+ * merged into, by its own name or theirs. That one may be Unexplored, after an import without its text.
  */
 export function nameOwners<T extends ConceptView>(concepts: T[]) {
   const owners = new Map<string, T>();
@@ -2000,7 +1943,6 @@ export interface DatedEventView {
     title: string;
     sourceId: string;
   } | null;
-  visibility: Visibility;
   /** Null once a Person has corrected it by hand. */
   agent: AgentWriter | null;
   model: string | null;
@@ -2046,10 +1988,7 @@ export const correctEvent = async (
   journeyId: string,
   eventId: number,
   /** With `writtenAt` as the Event had it, which is refused if somebody corrected it since. */
-  to: Pick<
-    DatedEventView,
-    "name" | "date" | "quote" | "visibility" | "writtenAt"
-  >,
+  to: Pick<DatedEventView, "name" | "date" | "quote" | "writtenAt">,
 ) => {
   await answer(eventPath(journeyId, eventId), { method: "PUT", json: to });
 };
@@ -2108,6 +2047,8 @@ export async function importJourney(file: File): Promise<
   JourneyView & {
     /** Titles of the images and PDFs whose files were already missing where the journey was exported. */
     assetsLeftOut?: string[];
+    /** How many parts an earlier release had marked personal. Nothing marks them here. */
+    partsOncePersonal?: number | null;
   }
 > {
   // The server would refuse it too, but the browser would only hear that the connection closed.
@@ -3047,7 +2988,6 @@ export interface JourneyAsset {
     model: string;
     provider: string | null;
     writtenAt: string;
-    personal: boolean;
   };
   id: string;
   title: string;
@@ -3059,7 +2999,6 @@ export interface JourneyAsset {
 
   /** Its image or PDF is gone from the server. The rest of it still works. */
   fileMissing?: boolean;
-  visibility: Visibility;
   reader?: string | null;
   agent?: string | null;
   concepts: AssetUse[];
@@ -3132,12 +3071,6 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     associate: (id: string, concept: string, link: boolean) =>
       request<JourneyAsset>(`/${id}/concepts/${concept}`, {
         method: link ? "PUT" : "DELETE",
-      }),
-    visibility: (id: string, visibility: Visibility) =>
-      request<JourneyAsset>(`/${id}/visibility`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ visibility }),
       }),
     remove: (id: string, uses?: number) =>
       request<unknown>(`/${id}${uses === undefined ? "" : `?uses=${uses}`}`, {

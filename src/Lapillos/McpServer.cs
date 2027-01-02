@@ -11,8 +11,8 @@ namespace Lapillos;
 /// what it may do.
 /// </summary>
 /// <param name="Name">The token's name, which marks the agent's Sections.</param>
-/// <param name="IncludesPersonal">Whether what it reads includes personal text, where the Person may read it.</param>
-public sealed record AgentCaller(Guid TokenId, string Name, AgentAccess Access, bool IncludesPersonal, CurrentPerson Person)
+/// <param name="OwnSources">Whether it may search the Person's own Sources, such as their Zotero library, where they may use them.</param>
+public sealed record AgentCaller(Guid TokenId, string Name, AgentAccess Access, bool OwnSources, CurrentPerson Person)
 {
     private static readonly object Key = new();
 
@@ -75,7 +75,8 @@ public static class McpServer
                 options.ServerInstructions =
                     "Lapillos keeps Knowledge Journeys: maps of Concepts, each with text in Sections that cite Passages. " +
                     "Journeys are the signed-in Person's own and those shared with everyone. Ask get_schema for the shapes. " +
-                    "Ids of Concepts look like c12. The app checks a journey's shape, not whether what it says is true.";
+                    "Ids of Concepts look like c12. Everyone who can open a journey sees all of it, and anyone with its link when " +
+                    "get_journey says public, so add what comes from the Person's own sources or files there only if they want it seen. The app checks a journey's shape, not whether what it says is true.";
             })
             .WithHttpTransport(options => options.Stateless = true)
             .WithTools([typeof(AgentTools), typeof(AgentAssetTools), typeof(AgentSourceTools), typeof(AgentTimelineTools), typeof(AgentAskTools)], Json)
@@ -252,7 +253,7 @@ public static class McpServer
 
             var person = CurrentPerson.Of(found.Person);
             CurrentPerson.Set(http, person);
-            AgentCaller.Set(http, new(found.Token.Id, found.Token.Name, found.Token.Access, found.Token.IncludesPersonal, person));
+            AgentCaller.Set(http, new(found.Token.Id, found.Token.Name, found.Token.Access, found.Token.OwnSources, person));
             AnswerFile.Use(http);
             await next(http);
         });

@@ -217,7 +217,7 @@ public sealed class BridgeWritingTests : IDisposable
     }
 
     [Fact]
-    public async Task A_stone_is_not_given_text_beside_it_that_cites_a_personal_Source_whatever_its_Passages_say()
+    public async Task A_stone_is_given_the_text_beside_it_whichever_Source_that_cites()
     {
         var model = new Model();
         var writer = Writer(model);
@@ -226,9 +226,8 @@ public sealed class BridgeWritingTests : IDisposable
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             var journey = (await db.FindJourneyAsync(id, People.Owner, RootIdOf(db, id), JourneyAccess.Edit))!;
-            // As a Zotero Passage imported from a file before version 27 is: marked public, from a personal Source.
             journey.AddSection(journey.Root, "From my own notes on lava.[1]", "scripted", Now,
-                cited: [new Passage(1, "My notes", null, "Lava notes.", null, Now) { SourceId = ZoteroSource.Id, Visibility = Visibility.Public }]);
+                cited: [new Passage(1, "My notes", null, "Lava notes.", null, Now) { SourceId = ZoteroSource.Id }]);
             journey.AddSection(journey.Root, "Lava cools into basalt.[1]", "scripted", Now,
                 cited: [new Passage(1, "Lava", null, "Lava cools.", null, Now) { SourceId = WikipediaSource.Id }]);
             await db.SaveChangesAsync();
@@ -238,7 +237,7 @@ public sealed class BridgeWritingTests : IDisposable
 
         string input = model.Inputs.Single(i => i.Contains("Concept: Tephra\n", StringComparison.Ordinal));
         Assert.Contains("Lava cools into basalt.", input);
-        Assert.DoesNotContain("my own notes", input);
+        Assert.Contains("my own notes", input);
     }
 
     private static int RootIdOf(LapillosDb db, Guid id) =>
@@ -258,7 +257,7 @@ public sealed class BridgeWritingTests : IDisposable
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             var journey = (await db.FindJourneyAsync(started.Id, People.Owner, need: JourneyAccess.Edit))!;
             var to = journey.Concepts.Single(c => c.Id == obsidian);
-            journey.AddSection(to, "My notes on my obsidian knife.", "scripted", Now, visibility: Visibility.Personal);
+            journey.AddSection(to, "My notes on my obsidian knife.", "scripted", Now);
             journey.AddBridgeBetween(new Bridge(BridgeReach.Close, Now) { From = journey.Root, To = to, PersonId = People.Owner },
                 [new("Tephra", "throws out", "w"), new("Obsidian", "cools into", "w")], Now);
             await db.SaveChangesAsync();
@@ -273,10 +272,10 @@ public sealed class BridgeWritingTests : IDisposable
         Assert.Equal(JourneyWriter.ConceptDeleted.Busy, (await writer.DeleteConceptAsync(started.Id, People.Owner, obsidian)).Result);
         gate.SetResult();
         await Finish(writing);
-        // Its last stone was given Obsidian's text from the database, without what is personal.
+        // Its last stone was given Obsidian's text from the database, all of it.
         string last = model.Inputs.Single(i => i.Contains("Concept: Tephra\n", StringComparison.Ordinal));
         Assert.Contains("Written about Obsidian.", last);
-        Assert.DoesNotContain("obsidian knife", last);
+        Assert.Contains("obsidian knife", last);
 
         // While another Bridge to Obsidian is being planned, Obsidian stays too.
         var plan = new TaskCompletionSource();

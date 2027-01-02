@@ -23,8 +23,8 @@ public class AgentToken
     public string Name { get; set; } = "";
     public string TokenHash { get; set; } = "";
     public AgentAccess Access { get; set; }
-    /// <summary>Whether what the agent reads includes the text of personal Sources and of parts marked personal.</summary>
-    public bool IncludesPersonal { get; set; }
+    /// <summary>Whether the agent may search the Person's own Sources, such as their Zotero library, where they may use them.</summary>
+    public bool OwnSources { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public DateTime? LastUsedAt { get; set; }
@@ -154,7 +154,7 @@ public sealed class McpSettings
 }
 
 /// <summary>Whether agents can use the MCP server here, for the web app to show the token screen.</summary>
-/// <param name="Sources">Agents can search the Sources the app holds, and a token made with personal text its personal ones.</param>
+/// <param name="Sources">Agents can search the Sources the app holds, and a token that may, the Person's own.</param>
 /// <param name="Asks">Explore can be left to the Person's own agent.</param>
 public record McpStatus(bool Enabled, bool Write, bool Sources = false, bool Asks = false)
 {
@@ -162,22 +162,22 @@ public record McpStatus(bool Enabled, bool Write, bool Sources = false, bool Ask
 }
 
 /// <param name="Access"><c>read</c> or <c>write</c>.</param>
-/// <param name="IncludesPersonal">Whether what the agent reads includes personal text, where the Person may read it.</param>
+/// <param name="OwnSources">Whether the agent may search the Person's own Sources, such as their Zotero library.</param>
 public record AgentTokenView(
-    Guid Id, string Name, AgentAccess Access, bool IncludesPersonal, DateTime CreatedAt, DateTime ExpiresAt, DateTime? LastUsedAt)
+    Guid Id, string Name, AgentAccess Access, bool OwnSources, DateTime CreatedAt, DateTime ExpiresAt, DateTime? LastUsedAt)
 {
     public static AgentTokenView Of(AgentToken t) =>
-        new(t.Id, t.Name, t.Access, t.IncludesPersonal, t.CreatedAt, t.ExpiresAt, t.LastUsedAt);
+        new(t.Id, t.Name, t.Access, t.OwnSources, t.CreatedAt, t.ExpiresAt, t.LastUsedAt);
 }
 
 /// <param name="Token">The token, shown this once: only its hash is kept. The agent sends it as <c>Authorization: Bearer</c>.</param>
 public record MadeAgentToken(
-    Guid Id, string Name, AgentAccess Access, bool IncludesPersonal, DateTime CreatedAt, DateTime ExpiresAt, DateTime? LastUsedAt,
+    Guid Id, string Name, AgentAccess Access, bool OwnSources, DateTime CreatedAt, DateTime ExpiresAt, DateTime? LastUsedAt,
     string Token);
 
 /// <param name="Access"><c>read</c> or <c>write</c>.</param>
 /// <param name="Days">How many days it works, from 1 to 365; 90 when left out.</param>
-public record AgentTokenRequest(string? Name, string? Access, int? Days, bool IncludesPersonal = false);
+public record AgentTokenRequest(string? Name, string? Access, int? Days, bool OwnSources = false);
 
 /// <param name="Deleted">How many tokens were revoked.</param>
 public record AgentTokensDeleted(int Deleted);
@@ -283,7 +283,7 @@ public static class AgentTokens
             Name = name,
             TokenHash = hash,
             Access = access.Value,
-            IncludesPersonal = request.IncludesPersonal,
+            OwnSources = request.OwnSources,
             CreatedAt = now,
             ExpiresAt = now.AddDays(days),
         };
@@ -291,7 +291,7 @@ public static class AgentTokens
         await db.SaveChangesAsync(ct);
         var view = AgentTokenView.Of(made);
         return Results.Json(
-            new MadeAgentToken(view.Id, view.Name, view.Access, view.IncludesPersonal, view.CreatedAt, view.ExpiresAt, view.LastUsedAt, token),
+            new MadeAgentToken(view.Id, view.Name, view.Access, view.OwnSources, view.CreatedAt, view.ExpiresAt, view.LastUsedAt, token),
             SignIn.Json, statusCode: StatusCodes.Status201Created);
     }
 

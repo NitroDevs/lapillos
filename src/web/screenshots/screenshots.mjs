@@ -684,7 +684,6 @@ async function shoot() {
       name: "Claude Code",
       access: "write",
       days: 90,
-      includesPersonal: false,
     });
     page = await open(owner, "/you");
     await page
@@ -747,7 +746,6 @@ async function shoot() {
       if (!concept) throw new Error(`No Concept ${name} to date`);
       concept.events = events.map((e) => ({
         ...dated(e),
-        visibility: "public",
       }));
     }
     file.eras = dates.eras.map(dated);

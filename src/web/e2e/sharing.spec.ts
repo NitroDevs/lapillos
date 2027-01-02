@@ -250,6 +250,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   const review = page.getByRole("dialog", {
     name: /What the public link shows/,
   });
+  await expect(review).toContainText("The whole journey");
   await expect(review).toContainText("They won’t see");
   await expect(
     review.getByRole("button", { name: "Make it public" }),
@@ -424,7 +425,7 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   ).toBeDisabled();
 });
 
-test("journey Assets on a phone survive unlinking, respect visibility and confirm deletion", async ({
+test("journey Assets on a phone survive unlinking, show on a public link and confirm deletion", async ({
   page,
   browser,
 }) => {
@@ -458,7 +459,8 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     buffer: Buffer.from("bad"),
   });
   await expect(dialog.getByLabel("Title")).toHaveValue("bad");
-  await expect(dialog).toContainText("It starts personal");
+  await expect(dialog).toContainText("without the photo’s metadata");
+  await expect(dialog).not.toContainText("This journey is public");
   await button("Save").click();
   await expect(dialog.getByRole("alert")).toContainText("read");
   await file.setInputFiles({
@@ -488,7 +490,6 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await expect(
     dialog.getByRole("heading", { name: "Lava layers" }),
   ).toBeFocused();
-  await expect(dialog.getByText("Personal", { exact: false })).toBeVisible();
   const select = dialog.getByLabel("Link to another Concept");
   const other = await select.locator("option").nth(1).innerText();
   await select.selectOption({ label: other });
@@ -506,7 +507,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button("Show the whole journey").click();
   await dialog.screenshot({ path: test.info().outputPath("gallery.png") });
   const tile = dialog.getByRole("button", { name: /^Lava layers/ });
-  await expect(tile).toContainText("Image · Personal");
+  await expect(tile).toContainText("Image");
   await tile.click();
   await select.selectOption({ label: name });
   await button("Link").click();
@@ -525,29 +526,14 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
-  await page.getByText("1 private asset", { exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lava layers" })
-    .click();
-  await expect(
-    dialog.getByRole("heading", { name: "Lava layers" }),
-  ).toBeFocused();
-  await expect(dialog).not.toContainText("Saved as an Asset.");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Journey", exact: true }).click();
-  await menu(page).getByText("Share…").click();
-  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const preview = page.getByRole("dialog", { name: /^Make “.*” public\?$/ });
+  await preview.getByText("1 image", { exact: true }).click();
+  await expect(preview).toContainText("Lava layers (Image)");
   await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   await page.keyboard.press("Escape");
   const visitor = await browser.newPage();
   await visitor.goto(address);
-  // Nothing there is public, so there is no tab for it.
-  const openPublic = visitor.getByRole("tab", { name: /^Assets/ });
-  await expect(visitor.getByRole("tab", { name: "Read" })).toBeVisible();
-  await expect(openPublic).toHaveCount(0);
   // The journey's menu shows them all, whichever Concept has them.
   await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Assets (1)").click();
@@ -555,11 +541,16 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     "aria-pressed",
     "true",
   );
+  // Adding to a public journey says who will see it.
+  await file.setInputFiles({
+    name: "more.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  await expect(dialog).toContainText("This journey is public");
+  await button("Cancel").click();
   await tile.click();
-  await button("Make public").click();
-  await expect(button("Make personal")).toBeVisible();
-  await visitor.reload();
-  await openPublic.click();
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
   await visitor.getByRole("button", { name: /^Lava layers/ }).click();
   await expect
     .poll(() =>
@@ -570,8 +561,6 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     .toBeGreaterThan(0);
   await expect(visitor.getByRole("button", { name: "Delete…" })).toHaveCount(0);
   await visitor.close();
-  await button("Make personal").click();
-  await expect(button("Make public")).toBeVisible();
   await button("Delete…").click();
   await expect(dialog.getByRole("alert")).toContainText(name);
   await expect(button("Keep it")).toBeFocused();
@@ -583,7 +572,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await expect(dialog).toContainText("No Assets here yet.");
 });
 
-test("a place is read before it is kept, opens in Google Maps, and shows on the public link once public", async ({
+test("a place is read before it is kept, opens in Google Maps, and shows on the public link", async ({
   page,
   browser,
 }) => {
@@ -658,14 +647,10 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
     panel.getByRole("heading", { name: "The volcano" }),
   ).toBeFocused();
   await expect(panel).toContainText("Mount Etna, Sicily");
-  await expect(panel).toContainText("shows exactly where it is");
   const open = panel.getByRole("link", { name: "Open in Google Maps" });
   await expect(open).toHaveAttribute("target", "_blank");
   await expect(open).toHaveAttribute("rel", "noreferrer");
   await panel.screenshot({ path: test.info().outputPath("place.png") });
-  await button("Make public").click();
-  await expect(button("Make personal")).toBeVisible();
-  await expect(panel).not.toContainText("shows exactly where it is");
   await button("All Assets").click();
   const tile = panel.getByRole("button", { name: /^The volcano/ });
   await expect(tile).toBeFocused();
@@ -696,6 +681,9 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "1 place with exact coordinates",
+  );
   await page.getByRole("button", { name: "Make it public" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   const visitor = await browser.newPage();
@@ -897,23 +885,11 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   const { link: address } = await (await api.put(`${base}/public`)).json();
   const visitor = await browser.newPage();
   await visitor.goto(address);
-  const show = visitor.getByRole("tab", { name: /^Assets/ });
-  await expect(visitor.getByRole("tab", { name: "Read" })).toBeVisible();
-  await expect(show).toHaveCount(0);
-  const redacted = await (
-    await api.get(`${base}/export?personalText=false`)
-  ).json();
-  expect(redacted.assets).toEqual([]);
   const exported = await (await api.get(`${base}/export`)).json();
   expect(exported.assets).toHaveLength(1);
   expect(exported.assets[0].data).toBe(buffer.toString("base64"));
 
-  await dialog.getByRole("button", { name: "Make public" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Make personal" }),
-  ).toBeVisible();
-  await visitor.reload();
-  await show.click();
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
   await visitor.getByRole("button", { name: /^Study PDF/ }).click();
   const publicUrl = await visitor
     .getByRole("link", { name: "Open the PDF" })
@@ -921,17 +897,13 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   const response = await visitor.request.get(publicUrl!);
   expect(response.headers()["content-type"]).toContain("application/pdf");
   expect((await response.body()).equals(buffer)).toBe(true);
-  await dialog.getByRole("button", { name: "Make personal" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Make public" }),
-  ).toBeVisible();
-  expect((await visitor.request.get(publicUrl!)).status()).toBe(404);
-  await visitor.close();
 
   await dialog.getByRole("button", { name: "Delete…" }).click();
   await expect(dialog.getByRole("alert")).toContainText(other);
   await dialog.getByRole("button", { name: "Delete PDF" }).click();
   await expect(dialog).toContainText("No Assets here yet.");
+  expect((await visitor.request.get(publicUrl!)).status()).toBe(404);
+  await visitor.close();
 
   // A portable export must restore both links and the file after the original is gone.
   const imported = await api.post("/api/journeys/import", { data: exported });
@@ -941,7 +913,6 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   expect(restored).toHaveLength(1);
   expect(restored[0]).toMatchObject({
     kind: "Document",
-    visibility: "personal",
     title: "Study",
   });
   expect(
@@ -1020,11 +991,11 @@ test("an Asset whose file is missing says so, as do an export and an import with
   );
   await turnTo(card(page), "Read");
 
-  // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
+  // Both exports say so before the download.
   await page.getByRole("button", { name: "Journey", exact: true }).click();
   const menu = page.getByRole("list", { name: "Journey" });
   await expect(menu.getByText(/^Without /)).toHaveText(
-    "Without 1 file: Field notes, missing from the server",
+    Array(2).fill("Without 1 file: Field notes, missing from the server"),
   );
   const downloading = page.waitForEvent("download");
   await menu.getByRole("link", { name: "Export journey" }).click();
@@ -1042,7 +1013,7 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 });
 
-test("a question is answered from a PDF kept with the journey, cited by its page and personal at first", async ({
+test("a question is answered from a PDF kept with the journey, cited by its page, and both are on its public link", async ({
   page,
   browser,
 }) => {
@@ -1094,7 +1065,7 @@ test("a question is answered from a PDF kept with the journey, cited by its page
     .fill("How long did the lahar take to cool?");
   await card(page).getByRole("button", { name: "Ask", exact: true }).click();
   const answer = card(page).locator(".text > section").nth(1);
-  await expect(answer.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(answer).toBeVisible();
   // The choice was for that question only, and is out of the way of the answer.
   await expect(choice).toHaveCount(0);
   await expect(
@@ -1119,20 +1090,19 @@ test("a question is answered from a PDF kept with the journey, cited by its page
   const visitor = await browser.newPage();
   await visitor.goto(link);
   await expect(card(visitor).getByRole("status")).toHaveText("Reading");
-  await expect(card(visitor).locator(".text > section")).toHaveCount(1);
-
-  // Shown there by its owner, it says that a PDF was drawn on, and not which.
-  await page.keyboard.press("Escape");
-  await answer.getByRole("button", { name: "Make public" }).click();
-  await expect(
-    answer.getByRole("button", { name: "Make personal" }),
-  ).toBeVisible();
-  await visitor.reload();
   await expect(card(visitor).locator(".text > section")).toHaveCount(2);
-  await expect(card(visitor)).toContainText("A PDF kept with this journey");
-  await expect(card(visitor)).not.toContainText("Field notes");
-  await expect(
-    card(visitor).getByRole("link", { name: "Open the PDF at this page" }),
-  ).toHaveCount(0);
+  await card(visitor)
+    .getByRole("button", { name: /^PDFs kept with this journey passage/ })
+    .first()
+    .click();
+  await expect(card(visitor).getByRole("complementary")).toContainText(
+    "Field notes, Page 1",
+  );
+  const pdf = card(visitor).getByRole("link", {
+    name: "Open the PDF at this page",
+  });
+  await expect(pdf).toHaveAttribute("href", /^\/api\/public\//);
+  const file = await visitor.request.get((await pdf.getAttribute("href"))!);
+  expect(file.headers()["content-type"]).toContain("application/pdf");
   await visitor.close();
 });

@@ -105,7 +105,7 @@ a quiet button's own padding is pulled outside it.
 
 | Token           | Value                                       | Used for                                 |
 | --------------- | ------------------------------------------- | ---------------------------------------- |
-| `--round-mark`  | `8px 9px 7px 8px`                           | Counts, Personal                         |
+| `--round-mark`  | `8px 9px 7px 8px`                           | Counts                                   |
 | `--round-s`     | `11px 13px 10px 12px`                       | Tooltips, small fields, menu items       |
 | `--round-m`     | `14px 16px 13px 15px`                       | Fields, menus, notices, tiles            |
 | `--round-l`     | `20px 24px 18px 22px`                       | Quotes, the citation note, boxes in text |
@@ -326,7 +326,6 @@ A **card in the library** and a **tile** of an Asset are for looking, not managi
 
 - A **mark** is an icon and a word or number, 13px, `--ink-soft`: Yours, Agent, Assets. `.mark`. Blue only for
   Cross-links and journeys joined here, as they are places to go.
-- A mark that changes who can read something, such as Personal, has a quiet fill.
 - A **count** is a number in a small quiet box, `.count`, after a word it counts. Leave out 0.
 - Marks on a stone go in this order, and stop when the row is full: Ready to read, Yours or Agent, the dots of
   unexplored topics (5 at most), Cross-links, Assets, journeys.
@@ -359,7 +358,8 @@ One exception floats over everything: "Your sign-in has run out."
 - Capitals for the words of CONTEXT.md: Concept, Section, Asset, Cross-link.
 - **Concept** for one that is explored. **Topic** for one that isn't yet: a Related Topic or a Loose topic. Avoid the
   word where "here" will do: "Start a journey from here…".
-- **Personal** and **public** for who can read something, everywhere: "Make personal", "Make public".
+- **Public** for a journey with a public link, and only for a whole journey: "This journey is public". Nothing in one has a
+  reach of its own.
 - Say what happens, not how. No "successfully", "please" or "oops".
 
 ## Where each action lives
@@ -367,10 +367,10 @@ One exception floats over everything: "Your sign-in has run out."
 | For                     | Where                               | What                                                                                       |
 | ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
 | A word or a sentence    | At the selection, or the number     | Explore it, Save place; the citation's note                                                |
-| A Section               | The tray under it                   | Explore this as its own topic, Make personal                                               |
+| A Section               | The tray under it                   | Explore this as its own topic                                                              |
 | A Concept, to read on   | The foot of the card, on Read       | Ask a question, Tell me more, More topics, Chat                                            |
 | A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Merge…, Delete…                 |
-| An Asset                | Its own view, in the Assets tab     | Link, Make public, Delete…                                                                 |
+| An Asset                | Its own view, in the Assets tab     | Link, Delete…                                                                              |
 | The map                 | The toolbar                         | Back, Whole map, Replay, Chat, Build a bridge, Cross-links, Age, Compact                   |
 | A journey               | **Journey**, beside Menu            | Overview, Assets, Share…, goal, lock, exports, Costs, Archive, Delete…                     |
 | A row on a page         | The row                             | See [Rows](#rows)                                                                          |
@@ -468,12 +468,8 @@ A citation's "Read the whole passage" opens Sources at that Passage. There, "Sho
 | Button                        | When                                  | Then                                                                                            |
 | ----------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Explore this as its own topic | As today: any Section after the first | "Finding its name…", then the Concept opens. After that it is a link, "Go to Obsidian", in blue |
-| Make personal                 | The Owner, once it is written         | The Personal mark shows above the Section, and the button says "Make public"                    |
 
-The tooltip of Make personal: "Leaves this Section out of public links, repository exports and agents." Its problem
-shows as a notice under the tray. Say "Make personal" and "Make public" in the citation's note too.
-
-If neither applies, there is no tray.
+If it doesn't apply, there is no tray.
 
 #### The Concept's menu
 
@@ -503,8 +499,7 @@ Nothing here opens a dialog. The tab shows one of three things.
 
 - Segments: "This Concept (2)" and "Whole journey (5)". Then two small secondary buttons, "Add an image or PDF" and "Add a
   place".
-- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram, or Place under a pin; the title; then "Image ·
-  Personal".
+- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram, or Place under a pin; the title; then "Image".
 - None here, some elsewhere: "Nothing is linked here yet. This journey keeps 5." with a button, "Show the whole
   journey".
 - None at all: "No Assets here yet. Keep an image, a PDF, a place, or a Diagram from the text or the Chat." and the add buttons.
@@ -512,14 +507,14 @@ Nothing here opens a dialog. The tab shows one of three things.
 **One Asset.**
 
 - "All Assets", a plain button with a back arrow. Then the title as a heading.
-- The picture, Diagram, "Open the PDF" or "Open in Google Maps", then who saved it and whether it is Personal.
+- The picture, Diagram, "Open the PDF" or "Open in Google Maps", then who saved it.
 - Linked Concepts, as rows: the name, a link to it, then Unlink. Below, the choice of another, and Link.
-- At the foot: Make public or Make personal, secondary. Delete…, in red, asks in place and names every Concept that uses
+- At the foot: Delete…, in red, asks in place and names every Concept that uses
   it.
 - After saving from elsewhere, a notice above it: "Saved as an Asset."
 
 **Adding.** The button opens the file picker at once. Choosing a file shows it with a Title, filled with the file's
-name, as every quote from a PDF shows it, and one line: "It starts personal. A PDF isn’t sent to the AI." Then Save, and
+name, as every quote from a PDF shows it, and one line: "It isn’t sent to the AI unless you ask a question of it." In a public journey it also says that anyone with the link can download it. Then Save, and
 Cancel. Closing the picker changes nothing. This is one step fewer than now.
 
 **Adding a place** takes two steps, as what a link says has to be read first. One field for a place, coordinates or a link,

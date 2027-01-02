@@ -8,9 +8,9 @@ public class HopChecksTests
     [Fact]
     public void Repair_groups_adjacent_failures_and_preserves_unchecked_and_supported_neighbors()
     {
-        static Hop Failed(string name) => new(name, "leads to", "", true, new(null, null, null, false));
+        static Hop Failed(string name) => new(name, "leads to", "", true, new(null, null, null));
         Hop[] original = [Failed("A"), Failed("B"), new("C", "links", "", false), Failed("D"),
-            new("E", "ends", "", true, new("wiki", "Title", "Supporting quote", false))];
+            new("E", "ends", "", true, new("wiki", "Title", "Supporting quote"))];
         var passages = new Dictionary<int, string[]> { [0] = ["A"], [1] = ["B"], [3] = ["D"] };
         var stretches = HopRepair.Failed(original, passages);
         Assert.Equal([new HopRepair.Stretch(0, 1), new HopRepair.Stretch(3, 3)], stretches);
@@ -41,7 +41,7 @@ public class HopChecksTests
     }
 
     [Fact]
-    public async Task Repair_only_sees_public_excerpts_even_when_the_assessment_used_both()
+    public async Task Repair_sees_every_excerpt_that_the_assessment_used()
     {
         var sources = new SourceRegistry([new WikipediaSource(new ScriptedWikipedia()), new ZoteroSource(new ScriptedZotero())]);
         var checks = new HopChecks(sources, new SourceAccess(new ConfigurationBuilder().Build()), NullLogger<HopChecks>.Instance);
@@ -49,13 +49,12 @@ public class HopChecksTests
         Dictionary<int, string[]> passages = [];
         var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
             model, _ => { }, () => Task.FromResult(true), CancellationToken.None, passages);
-        Assert.True(result[0].Evidence?.Personal);
         Assert.Contains("A scripted abstract about Basalt", model.JsonInput);
         var stretches = HopRepair.Failed(result, passages);
         Assert.Single(stretches);
         string input = HopRepair.Input("Lava", result, stretches, passages, (2, 4));
         Assert.Contains("A scripted passage that introduces Basalt", input);
-        Assert.DoesNotContain("scripted abstract", input);
+        Assert.Contains("scripted abstract", input);
     }
 
     private static readonly Hop[] Hops = [new("Basalt", "becomes", ""), new("Glass", "leads to", "")];
@@ -76,16 +75,6 @@ public class HopChecksTests
         var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
             model, _ => { }, () => Task.FromResult(true), CancellationToken.None);
         Assert.Equal(accepted ? quote : null, result[0].Evidence?.Quote);
-    }
-
-    [Fact]
-    public void A_personal_quote_without_an_item_key_requires_access_to_personal_items()
-    {
-        var quote = new HopEvidence("git", "Code", "from a local folder", true);
-        Assert.Null(quote.ForAgent(null));
-        Assert.Null(quote.ForAgent(new SourceGrant(false, new HashSet<string>())));
-        Assert.Same(quote, quote.ForAgent(new SourceGrant(false, new HashSet<string> { "git" })));
-        Assert.Same(quote, quote.ForAgent(SourceGrant.Everything));
     }
 
     [Theory]
@@ -119,9 +108,7 @@ public class HopChecksTests
         };
         var result = await checks.AssessAsync(new(SourceGrant.Everything, [.. sources.All]), "Lava", Hops,
             model, _ => { }, () => Task.FromResult(true), CancellationToken.None);
-        Assert.True(result[0].Evidence?.Personal);
-        Assert.Null(result[0].Evidence?.Visible(false));
-        Assert.False(result[1].Evidence?.Personal);
-        Assert.NotNull(result[1].Evidence?.Visible(false));
+        Assert.Equal(new HopEvidence("zotero", result[0].Evidence!.Title, "A scripted abstract about Basalt"), result[0].Evidence);
+        Assert.Equal(("wikipedia", "A scripted passage that introduces Glass"), (result[1].Evidence?.SourceId, result[1].Evidence?.Quote));
     }
 }

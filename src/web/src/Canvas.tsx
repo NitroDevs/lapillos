@@ -34,8 +34,6 @@ import {
   ownerName,
   removeBridge,
   nameOwners,
-  setPassageVisibility,
-  setSectionVisibility,
   unlockJourney,
   type BridgeReach,
   type BridgeView,
@@ -128,28 +126,17 @@ let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
 /** Says under an export which files it can't hold, and whether it is too large to import again. */
-const exportNote = (
-  missing: JourneyAsset[] | null,
-  withPersonal: boolean,
-  tooLarge = false,
-) => {
-  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
-  const without = missing?.filter(
-    (a) => withPersonal || a.visibility === "public",
-  );
-  return (
-    [
-      !without
-        ? "Couldn't check whether any of its files are missing"
-        : without.length > 0
-          ? `Without ${filesNamed(without.map((a) => a.title))}, missing from the server`
-          : "",
-      tooLarge ? "Over 20 MB, so Lapillos can't import it again" : "",
-    ]
-      .filter(Boolean)
-      .join(". ") || undefined
-  );
-};
+const exportNote = (missing: JourneyAsset[] | null, tooLarge = false) =>
+  [
+    !missing
+      ? "Couldn't check whether any of its files are missing"
+      : missing.length > 0
+        ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
+        : "",
+    tooLarge ? "Over 20 MB, so Lapillos can't import it again" : "",
+  ]
+    .filter(Boolean)
+    .join(". ") || undefined;
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -309,9 +296,12 @@ function JourneyMap({
   const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
   /** On the Public list, where any visitor can read it: said to everyone who may open it. */
   const [listed, setListed] = useState(!!saved.listed);
+  /** Has a public link, as far as somebody who isn't its owner is told. */
+  const [linked, setLinked] = useState(!!saved.public);
   /** Takes in who else may see it now, as its owner may have changed that in another tab. */
   const takeInPublic = useCallback((view: JourneyView) => {
     setListed(!!view.listed);
+    setLinked(!!view.public);
     setPublicLink(view.publicLink ?? null);
     setArchived(!!view.archivedAt);
   }, []);
@@ -345,6 +335,7 @@ function JourneyMap({
   const [startingFromId, setStartingFromId] = useState<string | null>(null);
   const access = saved.access ?? "owner";
   const isOwner = access === "owner";
+  const hasPublicLink = isOwner ? !!publicLink : linked;
   /** Who locked the journey for editing, while it holds. */
   const [lock, setLock] = useState<JourneyLock | null>(saved.lock ?? null);
   const [journeyLinks, setJourneyLinks] = useState<JourneyLinkView[]>(
@@ -1668,6 +1659,7 @@ function JourneyMap({
       },
       canEdit,
       isPublic,
+      hasPublicLink,
       fromList,
       isOwner: isOwner && !isPublic && !lockedByOther,
       lockedBy: lockedByOther ? lock.by.name || "Someone else" : null,
@@ -1760,19 +1752,6 @@ function JourneyMap({
       toggleBranch: (id) => handlers.current.toggleBranch(id),
       litBridgeId,
       openBridges: openBridgeIds,
-      setVisibility: async (conceptId, sectionId, visibility, passage) => {
-        try {
-          await (passage === undefined
-            ? setSectionVisibility(saved.id, sectionId, visibility)
-            : setPassageVisibility(saved.id, sectionId, passage, visibility));
-          await loadText(conceptId);
-          return null;
-        } catch (e) {
-          return e instanceof ConceptError
-            ? e.message
-            : "Something went wrong.";
-        }
-      },
     }),
     [
       ask,
@@ -1796,6 +1775,7 @@ function JourneyMap({
       chatting,
       chatWhole,
       isPublic,
+      hasPublicLink,
       fromList,
       isOwner,
       lockedByOther,
@@ -2137,7 +2117,9 @@ function JourneyMap({
             note={
               [
                 // First, as a phone may have room for no more.
-                listed && "On the Public list",
+                listed
+                  ? "On the Public list"
+                  : hasPublicLink && "Anyone with its link can read it",
                 isOwner
                   ? sharing !== "private" &&
                     `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
@@ -2230,22 +2212,26 @@ function JourneyMap({
                       },
                     ]
                   : []),
-                {
-                  label: "Export journey",
-                  apart: true,
-                  download: exportUrl(journey.id),
-                  note: exportNote(missingFiles, isOwner, tooLarge?.journey),
-                  title: isOwner
-                    ? "Download it all, text and sources included, as one JSON file"
-                    : "Download it as one JSON file, without the owner's own Sources' text",
-                },
-                {
-                  label: "Export for a repository",
-                  download: `${exportUrl(journey.id)}?for=repository`,
-                  note: exportNote(missingFiles, false, tooLarge?.repository),
-                  title:
-                    "A file to commit beside the code: no personal text, and nothing about who read it",
-                },
+                // Only its owner takes a journey whole.
+                ...(isOwner
+                  ? [
+                      {
+                        label: "Export journey",
+                        apart: true,
+                        download: exportUrl(journey.id),
+                        note: exportNote(missingFiles, tooLarge?.journey),
+                        title:
+                          "Download it all, text, sources and files included, as one JSON file",
+                      },
+                      {
+                        label: "Export for a repository",
+                        download: `${exportUrl(journey.id)}?for=repository`,
+                        note: exportNote(missingFiles, tooLarge?.repository),
+                        title:
+                          "A file to commit beside the code: all of it too, but nothing about who read it",
+                      },
+                    ]
+                  : []),
                 ...(isOwner
                   ? [
                       archived
@@ -2323,21 +2309,6 @@ function JourneyMap({
             }}
             archived={archived}
             hasGoal={!!goal}
-            onTopic={(id) => {
-              setShowingShare(false);
-              visit(id);
-            }}
-            onFile={(selectedId) => {
-              setShowingShare(false);
-              visit(journey.rootId);
-              setPanel({
-                conceptId: journey.rootId,
-                tab: "assets",
-                whole: true,
-                selectedId,
-                opened: opening(),
-              });
-            }}
             onClose={() => setShowingShare(false)}
           />
         )}

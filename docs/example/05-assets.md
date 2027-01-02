@@ -3,7 +3,7 @@ name: Assets
 parent: Lapillos
 why: The pictures, PDFs, diagrams and places you keep with a journey
 summary: Images, PDFs, Diagrams and places kept with a journey, each linked with any of its topics.
-written: 2026-12-27
+written: 2027-01-01
 model: claude-opus-5-6
 also: Attachments
 picture: assets.webp | The Assets tab of a card
@@ -19,4 +19,4 @@ An Asset is something you keep with a journey beside its text: an image, a PDF, 
 
 **One Asset, many topics.** Link an Asset with any topic it helps explain, and unlink it when it doesn't. The Asset itself stays with the journey until someone deletes it, even if the topic goes.
 
-**Personal at first.** A file you add is left out of public links until the journey's owner chooses **Make public**. Adding a file never sends it to the AI.
+**Who sees it.** Everyone who can open the journey, which is anyone with its link once it is public. Lapillos says so before you save a file to a public journey. Adding a file never sends it to the AI.

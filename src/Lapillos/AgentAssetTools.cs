@@ -9,9 +9,7 @@ namespace Lapillos;
 
 /// <summary>
 /// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image, a PDF or a map and linking it
-/// with Concepts.
-/// An Asset is personal until the journey's owner makes it public in the app, and an agent reads a personal one only through
-/// a token that includes personal text. Deleting one, and making it public, are the app's.
+/// with Concepts. Deleting one is the app's.
 /// </summary>
 [McpServerToolType]
 public static partial class AgentAssetTools
@@ -27,7 +25,7 @@ public static partial class AgentAssetTools
     [Description(
         "The journey's Assets, such as images, PDFs and maps a reader or agent supplied, each with the Concepts it supports, oldest " +
         "first. A map has its place or coordinates as map, and mapUrl, which opens it in Google Maps. " +
-        "Personal ones only through a token that includes personal text. fileMissing says that an image's or PDF's file isn't " +
+        "fileMissing says that an image's or PDF's file isn't " +
         "on the server any more.")]
     public static async Task<CallToolResult> ListAssets(
         IHttpContextAccessor accessor, AssetStore store,
@@ -43,7 +41,7 @@ public static partial class AgentAssetTools
 
         var found = await AssetEndpoints.ListAsync(AgentTools.Db(http), journeyId, conceptId is null ? null : JourneyEndpoints.IdOf(conceptId), ct);
         return AgentTools.Answer(
-            found.Where(a => Shows(me, a)).Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(journeyId, a.Id), store)).ToList(),
+            found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(journeyId, a.Id), store)).ToList(),
             JourneyEndpoints.Json);
     }
 
@@ -64,7 +62,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { } asset || !Shows(me, asset))
+        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { } asset)
         {
             return AgentTools.NotFound();
         }
@@ -97,8 +95,7 @@ public static partial class AgentAssetTools
     [Description(
         "Searches the text of a PDF kept with the journey, by the Asset's id, and gives Passages from it: its start, and the " +
         "parts closest to the query, in the PDF's order, each with its page and a ref. Cite one in add_section or " +
-        "revise_section as { ref, number }, within the hour. Their text is personal, and so is a Section that cites one, " +
-        "until the journey's owner makes it public. A scan has no text to search. Calls no model and spends nothing.")]
+        "revise_section as { ref, number }, within the hour. A scan has no text to search. Calls no model and spends nothing.")]
     public static async Task<CallToolResult> SearchDocument(
         IHttpContextAccessor accessor, DocumentTexts texts, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
@@ -118,7 +115,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { Kind: AssetKind.Document } asset || !Shows(me, asset))
+        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { Kind: AssetKind.Document } asset)
         {
             return AgentTools.NotFound();
         }
@@ -159,8 +156,7 @@ public static partial class AgentAssetTools
     [McpServerTool(Name = "add_image", Destructive = false)]
     [Description(
         "Keeps an image with the journey as an Asset, supplied by this agent, linked with the Concepts given. JPEG, PNG, GIF " +
-        "or WebP, at most 5 MB, checked by its bytes. It starts personal: only the journey's owner can make it public, in " +
-        "the app.")]
+        "or WebP, at most 5 MB, checked by its bytes. A public link shows it, and anyone can download it there.")]
     public static async Task<CallToolResult> AddImage(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -209,7 +205,7 @@ public static partial class AgentAssetTools
         }
 
         var result = await writer.AddAssetAsync(
-            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Of(image), line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
+            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Of(image), line, concepts, me.Person.ReaderName, me.Name), ct);
         return Answered(journeyId, result);
     }
 
@@ -217,7 +213,7 @@ public static partial class AgentAssetTools
     [Description(
         "Keeps a PDF with the journey as a Document Asset, supplied by this agent, linked with the Concepts given. At most " +
         "5 MB, checked by its bytes: one that is damaged or encrypted isn't kept. Lapillos keeps the file as it is and " +
-        "reads nothing from it. It starts personal: only the journey's owner can make it public, in the app.")]
+        "reads nothing from it. A public link shows it, and anyone can download it there.")]
     public static async Task<CallToolResult> AddDocument(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -275,7 +271,7 @@ public static partial class AgentAssetTools
         }
 
         var result = await writer.AddAssetAsync(
-            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Pdf, line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
+            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Pdf, line, concepts, me.Person.ReaderName, me.Name), ct);
         return Answered(journeyId, result);
     }
 
@@ -285,8 +281,8 @@ public static partial class AgentAssetTools
         "it in Google Maps by a link the server builds. Give either link, a Google Maps link to a place, a search, a point or " +
         "an area, or a place, coordinates or both. A shortened link, such as maps.app.goo.gl, is refused, as it doesn't say " +
         "where it leads, and so are directions, Street View, My Maps and saved lists. Nothing is asked of Google, so check " +
-        "that the place is the one meant: name its town or country when others share its name. It starts personal: only the " +
-        "journey's owner can make it public, in the app.")]
+        "that the place is the one meant: name its town or country when others share its name. A public " +
+        "link shows it with its exact place.")]
     public static async Task<CallToolResult> AddMap(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -345,7 +341,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        if (!await MayReadAsync(http, me, journeyId, assetId))
+        if (!await ExistsAsync(http, journeyId, assetId))
         {
             return AgentTools.NotFound();
         }
@@ -371,7 +367,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        if (!await MayReadAsync(http, me, journeyId, assetId))
+        if (!await ExistsAsync(http, journeyId, assetId))
         {
             return AgentTools.NotFound();
         }
@@ -396,7 +392,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        return await MayReadAsync(http, me, journeyId, assetId)
+        return await ExistsAsync(http, journeyId, assetId)
             ? Answered(journeyId, await writer.UnlinkAssetAsync(journeyId, assetId, JourneyEndpoints.IdOf(conceptId)))
             : AgentTools.NotFound();
     }
@@ -407,11 +403,8 @@ public static partial class AgentAssetTools
     /// </summary>
     internal static string AssetUri(Guid journeyId, Guid assetId) => $"lapillos://journeys/{journeyId}/assets/{assetId}";
 
-    /// <summary>A personal Asset is read, and changed, only through a token that includes personal text.</summary>
-    private static bool Shows(AgentCaller me, JourneyAsset asset) => me.IncludesPersonal || asset.Visibility == Visibility.Public;
-
-    private static async Task<bool> MayReadAsync(HttpContext http, AgentCaller me, Guid journeyId, Guid assetId) =>
-        await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is { } asset && Shows(me, asset);
+    private static async Task<bool> ExistsAsync(HttpContext http, Guid journeyId, Guid assetId) =>
+        await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not null;
 
     private static CallToolResult ConceptNotFound() =>
         AgentTools.Refused(StatusCodes.Status404NotFound, AssetCodes.ConceptNotFound, "There is no such Concept in this journey.");

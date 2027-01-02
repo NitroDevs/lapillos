@@ -39,11 +39,6 @@ public class JourneyAsset
     public long Size { get; init; }
     /// <summary>The SHA-256 of its bytes, in lower-case hex, to tell copies apart and tag answers.</summary>
     public string Sha256 { get; init; } = "";
-    /// <summary>
-    /// Personal keeps it off a public link, out of an export without personal text and from an agent whose token doesn't
-    /// include it. Supplied material starts personal: supplying it is no permission to publish it (ADR 0024).
-    /// </summary>
-    public Visibility Visibility { get; set; } = Visibility.Personal;
     /// <summary>The Person who supplied it, or for whom an agent did, or who imported the journey it came in.</summary>
     public Guid PersonId { get; init; }
     /// <summary>That Person's name then, when they had one.</summary>
@@ -124,12 +119,8 @@ public class JourneyAsset
 /// <param name="Provider">That model's provider, when known.</param>
 /// <param name="Agent">The agent's token that wrote the Section, when an agent did.</param>
 /// <param name="WrittenAt">When the Section was written.</param>
-/// <param name="Personal">
-/// Whether the Section was personal when it was copied. A Diagram from a personal Section can be made public only once that
-/// Section is public, or, when the Section has gone, never.
-/// </param>
 public sealed record AssetDerivation(
-    string ConceptName, int At, int Version, string Model, string? Provider, string? Agent, DateTime WrittenAt, bool Personal);
+    string ConceptName, int At, int Version, string Model, string? Provider, string? Agent, DateTime WrittenAt);
 
 /// <summary>A link between an Asset and a Concept it supports, in the same journey. It grants no access of its own.</summary>
 public class Association
@@ -940,9 +931,6 @@ public static class AssetCodes
     /// <summary>404: the Person's own Chat at the Concept has no such reply.</summary>
     public const string ReplyNotFound = "chatReplyNotFound";
 
-    /// <summary>409: a Diagram copied from a personal Section stays personal until that Section is public.</summary>
-    public const string PersonalSource = "assetPersonalSource";
-
     /// <summary>400: the setting to keep Diagrams as they are written doesn't say <c>enabled</c>, true or false.</summary>
     public const string ExtractionSettingInvalid = "extractionSettingInvalid";
 }
@@ -965,7 +953,7 @@ public record AssetUseView(string Id, string Name);
 /// <param name="MapUrl">The link that opens a Map in Google Maps, built from <paramref name="Map"/> for each answer.</param>
 public record JourneyAssetView(
     Guid Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, long Size,
-    [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts,
+    DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Url,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null,
@@ -978,7 +966,7 @@ public record JourneyAssetView(
         Of(asset, url, concepts) with { FileMissing = asset.Kind.HasFile() && !store.Has(asset.JourneyId, asset.Id, asset.Size) };
 
     public static JourneyAssetView Of(JourneyAsset asset, string url, IEnumerable<AssetUseView>? concepts = null) => new(
-        asset.Id, asset.Kind, asset.Origin, asset.Title, asset.MediaType, asset.Width, asset.Height, asset.Size, asset.Visibility,
+        asset.Id, asset.Kind, asset.Origin, asset.Title, asset.MediaType, asset.Width, asset.Height, asset.Size,
         asset.AddedAt, asset.Reader, asset.AgentName,
         [.. concepts ?? asset.Associations.OrderBy(a => a.Id).Select(a => new AssetUseView(View.Id(a.Concept), a.Concept.Name))],
         asset.Map is null ? url : null, asset.Text, DerivationView.Of(asset), Map: asset.Map,
@@ -997,14 +985,13 @@ public record JourneyAssetView(
 /// <param name="Version">Which Version of the Concept's text that Section belonged to.</param>
 /// <param name="Model">The AI model that wrote the Section, or that the agent said it was.</param>
 /// <param name="Agent">The agent's token that wrote the Section, when one did.</param>
-/// <param name="Personal">Whether the Section was personal when it was copied.</param>
 public record DerivationView(
     string? ConceptId, string ConceptName, int? SectionId, int At, int Version, string Model, string? Provider, string? Agent,
-    DateTime WrittenAt, bool Personal)
+    DateTime WrittenAt)
 {
     public static DerivationView? Of(JourneyAsset asset) => asset.Derivation is not { } from ? null : new(
         asset.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName, asset.FromSectionId, from.At,
-        from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal);
+        from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt);
 }
 
 /// <summary>The title an Asset is given from what was typed, or from its file's name when nothing was.</summary>

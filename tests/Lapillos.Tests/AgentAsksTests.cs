@@ -370,11 +370,11 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_question_with_a_personal_pdf_requires_access_and_keeps_the_answer_personal()
+    public async Task A_question_about_a_PDF_names_it_and_its_answer_says_so()
     {
         var app = await StartAsync(On);
         var (id, root) = await JourneyAsync(app.Client);
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client));
         string explore = await AskedAsync(app.Client, id, root);
         await mcp.CallToolAsync("take_ask");
         await WriteAsync(mcp, id, root, explore);
@@ -391,14 +391,10 @@ public sealed class AgentAsksTests : IAsyncDisposable
             new { kind = "question", question = "How did it form?", documents = new[] { pdf } })).EnsureSuccessStatusCode();
 
         await AskAboutPdfAsync();
-        var plain = await ConnectAsync(app, await TokenAsync(app.Client));
-        Assert.True(Json(await plain.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
-        await AskAboutPdfAsync();
         var taken = Json(await mcp.CallToolAsync("take_ask"));
         Assert.Equal(pdf, taken.GetProperty("documents")[0].GetString());
         await WriteAsync(mcp, id, root, taken.GetProperty("askId").GetString()!);
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"{path}/sections");
-        Assert.Equal("personal", sections[1].GetProperty("visibility").GetString());
         Assert.Contains(sections[1].GetProperty("sources").EnumerateArray(),
             s => (s.GetProperty("sourceId").GetString(), s.GetProperty("use").GetString()) == ("documents", "NothingSuitable"));
     }
@@ -899,37 +895,6 @@ public sealed class AgentAsksTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task What_the_token_cant_read_is_not_given_as_without_dates()
-    {
-        var app = await StartAsync(On);
-        var (id, root) = await JourneyAsync(app.Client);
-        string bearer = await TokenAsync(app.Client);
-        var mcp = await ConnectAsync(app, bearer);
-        string perlite = await AddConceptAsync(mcp, id, root, "Perlite");
-        Json(await AddSectionAsync(mcp, id, root, null, "personal"));
-
-        // All there is to date is personal: this token's agent isn't given it, and one that may read it is.
-        await DatesAskedAsync(app.Client, id);
-        Assert.True(Json(await mcp.CallToolAsync("take_ask")).GetProperty("nothing").GetBoolean());
-        var failed = Assert.Single((await AsksAsync(app.Client)).GetProperty("asks").EnumerateArray());
-        Assert.Equal("failed", failed.GetProperty("state").GetString());
-        Assert.Contains("doesn't include personal text", failed.GetProperty("note").GetString(), StringComparison.Ordinal);
-        await DatesAskedAsync(app.Client, id);
-        var reader = await ConnectAsync(app, await TokenAsync(app.Client, includesPersonal: true));
-        var all = Json(await reader.CallToolAsync("take_ask"));
-        Assert.Equal(root, Assert.Single(all.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
-        Assert.DoesNotContain("are left out", all.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
-        Json(await FinishAsync(reader, all.GetProperty("askId").GetString()!, "done"));
-
-        // With some of it public, that is given, and the agent told that there is more.
-        Json(await AddSectionAsync(mcp, id, perlite, null));
-        await DatesAskedAsync(app.Client, id);
-        var some = Json(await mcp.CallToolAsync("take_ask"));
-        Assert.Equal(perlite, Assert.Single(some.GetProperty("material").GetProperty("concepts").EnumerateArray()).GetProperty("conceptId").GetString());
-        Assert.Contains("Some Concepts are left out", some.GetProperty("whatToDo").GetString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Dates_are_asked_for_only_by_who_may_edit_and_while_it_is_on()
     {
         var app = await StartSignedInAsync();
@@ -1119,8 +1084,8 @@ public sealed class AgentAsksTests : IAsyncDisposable
     private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
         (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).EnsureSuccessStatusCode();
 
-    private static async Task<string> TokenAsync(HttpClient client, string access = "write", bool includesPersonal = false) =>
-        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal }))
+    private static async Task<string> TokenAsync(HttpClient client, string access = "write") =>
+        (await (await client.PostAsJsonAsync("/api/me/agent-tokens", new { name = "Claude Code", access }))
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
 
     /// <summary>A journey whose start isn't explored yet.</summary>
@@ -1162,7 +1127,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
             ["askId"] = askId,
             ["journeyId"] = journeyId,
             ["model"] = "claude",
-            ["concepts"] = new[] { new { conceptId, events = new[] { new { name = "A collection opens", date, visibility = "public" } } } },
+            ["concepts"] = new[] { new { conceptId, events = new[] { new { name = "A collection opens", date } } } },
         }).AsTask();
 
     private static async Task<int> EventsAsync(HttpClient client, string id) =>
@@ -1213,13 +1178,13 @@ public sealed class AgentAsksTests : IAsyncDisposable
     private static Task<CallToolResult> ReportAsync(McpClient mcp, Dictionary<string, object?> args) => mcp.CallToolAsync("report_ask", args).AsTask();
 
     private static Task<CallToolResult> AddSectionAsync(
-        McpClient mcp, string journeyId, string conceptId, string? askId, string visibility = "public") =>
+        McpClient mcp, string journeyId, string conceptId, string? askId) =>
         mcp.CallToolAsync("add_section", new Dictionary<string, object?>
         {
             ["askId"] = askId,
             ["journeyId"] = journeyId,
             ["conceptId"] = conceptId,
-            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", visibility, passages = Array.Empty<object>() },
+            ["section"] = new { text = "Obsidian is volcanic glass.", model = "claude", passages = Array.Empty<object>() },
             ["summary"] = "Glass from a volcano.",
         }).AsTask();
 

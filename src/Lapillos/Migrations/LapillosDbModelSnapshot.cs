@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101060031_Version47";
+    public override string LastMigrationId => "20270102010818_Version48";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -40,9 +40,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("ExpiresAt")
                     .HasColumnType("TEXT");
 
-                b.Property<bool>("IncludesPersonal")
-                    .HasColumnType("INTEGER");
-
                 b.Property<DateTime?>("LastUsedAt")
                     .HasColumnType("TEXT");
 
@@ -50,6 +47,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("OwnSources")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("PersonId")
                     .HasColumnType("TEXT");
@@ -482,11 +482,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("TEXT");
 
-                b.Property<string>("Visibility")
-                    .IsRequired()
-                    .HasMaxLength(10)
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime>("WrittenAt")
                     .HasColumnType("TEXT");
 
@@ -714,11 +709,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasMaxLength(120)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Visibility")
-                    .IsRequired()
-                    .HasMaxLength(10)
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Width")
@@ -1109,11 +1099,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<string>("Visibility")
-                    .IsRequired()
-                    .HasMaxLength(10)
-                    .HasColumnType("TEXT");
-
                 b.HasKey("Id");
 
                 b.HasIndex("SectionId", "Number")
@@ -1315,11 +1300,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Version")
                     .HasColumnType("INTEGER");
-
-                b.Property<string>("Visibility")
-                    .IsRequired()
-                    .HasMaxLength(10)
-                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("WrittenAt")
                     .HasColumnType("TEXT");
@@ -1722,10 +1702,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                             .IsRequired()
                             .HasColumnType("TEXT")
                             .HasColumnName("FromModel");
-
-                        b1.Property<bool>("Personal")
-                            .HasColumnType("INTEGER")
-                            .HasColumnName("FromPersonal");
 
                         b1.Property<string>("Provider")
                             .HasColumnType("TEXT")

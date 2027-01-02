@@ -106,7 +106,7 @@ async function callTool(
   return JSON.parse(said.result.content[0].text);
 }
 
-test("what an agent writes is marked as its own, and the owner marks it personal or public", async ({
+test("what an agent writes is marked as its own, and nothing in it is marked personal", async ({
   page,
   request,
 }) => {
@@ -115,7 +115,6 @@ test("what an agent writes is marked as its own, and the owner marks it personal
       name: "Claude Code",
       access: "write",
       days: 1,
-      includesPersonal: true,
     },
   });
   const { token, id: tokenId } = (await made.json()) as {
@@ -127,28 +126,23 @@ test("what an agent writes is marked as its own, and the owner marks it personal
     name,
     sources: ["wikipedia"],
   });
-  const part = (text: string, visibility: string) => ({
+  const part = (text: string) => ({
     text: `${text} [1].`,
     model: "claude-opus-5-5",
-    visibility,
     passages: [
       {
         number: 1,
         source: "wikipedia",
         title: "Tide pool",
         text: "A tide pool is a rocky pool on a seashore.",
-        visibility,
       },
     ],
   });
-  for (const [text, visibility] of [
-    ["The sea fills them twice a day", "public"],
-    ["Our beach has three", "personal"],
-  ])
+  for (const text of ["The sea fills them twice a day", "Our beach has three"])
     await callTool(request, token, "add_section", {
       journeyId: journey.id,
       conceptId: journey.rootId,
-      section: part(text, visibility),
+      section: part(text),
     });
   await callTool(request, token, "add_concept", {
     journeyId: journey.id,
@@ -165,26 +159,11 @@ test("what an agent writes is marked as its own, and the owner marks it personal
     .filter({ has: page.locator(".section-marks") });
   await expect(parts).toHaveCount(2);
   await expect(parts.nth(0)).toContainText("Written by Claude Code");
-  await expect(parts.nth(0).locator(".personal-mark")).toHaveCount(0);
-  await expect(parts.nth(1).locator(".personal-mark")).toHaveText("Personal");
   await expect(card).toContainText("by Claude Code (claude-opus-5-5)");
 
-  // The owner makes the personal part public.
-  await parts.nth(1).getByRole("button", { name: "Make public" }).click();
-  await expect(parts.nth(1).locator(".personal-mark")).toHaveCount(0);
   await expect(
-    parts.nth(1).getByRole("button", { name: "Make personal" }),
-  ).toBeVisible();
-
-  // And keeps one Passage of the other part personal, from its note.
-  await parts
-    .nth(0)
-    .getByRole("button", { name: "Wikipedia passage 1" })
-    .click();
-  const note = page.getByRole("complementary", { name: "Wikipedia passage 1" });
-  await note.getByRole("button", { name: "Make personal" }).click();
-  await expect(note).toContainText("Personal: a public link shows its title");
-  await expect(note.getByRole("button", { name: "Make public" })).toBeVisible();
+    card.getByRole("button", { name: /^Make (public|personal)$/ }),
+  ).toHaveCount(0);
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
@@ -207,7 +186,6 @@ test("an open journey shows what an agent adds without a reload, and exports for
   const part = (text: string) => ({
     text,
     model: "claude-opus-5-5",
-    visibility: "public",
   });
   await callTool(request, token, "add_section", {
     journeyId: journey.id,
@@ -297,7 +275,6 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
       name: "Diagram writer",
       access: "write",
       days: 1,
-      includesPersonal: true,
     },
   });
   const { token, id } = await made.json();
@@ -338,14 +315,12 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
     section: {
       text,
       model: "agent",
-      visibility: "public",
       passages: [
         {
           number: 1,
           source: "wikipedia",
           title: "Client",
           text: "A client sends a request.",
-          visibility: "public",
         },
       ],
     },
@@ -474,7 +449,6 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
         name: "Diagram author",
         access: "write",
         days: 1,
-        includesPersonal: true,
       },
     })
   ).json();
@@ -496,7 +470,6 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
     section: {
       text,
       model: "Diagram model",
-      visibility: "personal",
       passages: [],
     },
   });
@@ -562,18 +535,6 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: "All Assets" }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
-  await assets.getByRole("button", { name: "Make public" }).click();
-  await expect(assets.getByRole("alert")).toContainText("personal Section");
-  await close.click();
-  await page.getByRole("button", { name: "Make public" }).click();
-  await expect(
-    page.getByRole("button", { name: "Make personal" }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: /^Assets/ }).click();
-  await assets.getByRole("button", { name: "Make public" }).click();
-  await expect(
-    assets.getByRole("button", { name: "Make personal" }),
-  ).toBeVisible();
   const { link } = await (await request.put(`${base}/public`)).json();
   const visitor = await page.context().newPage();
   await visitor.goto(link);
@@ -588,15 +549,6 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
     publicAssets.getByRole("button", { name: "Delete…" }),
   ).toHaveCount(0);
   await visitor.close();
-  // Hiding the Section leaves the public Diagram kept from it, and says so.
-  await close.click();
-  await page.getByRole("button", { name: "Make personal" }).click();
-  const hidden = page.getByText("keeps its own setting");
-  await expect(hidden).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("hidden.png") });
-  await page.getByRole("button", { name: "Make public" }).click();
-  await expect(hidden).toHaveCount(0);
-  await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: `Unlink ${name}` }).click();
   await expect(assets).toContainText("No links yet");
   await close.click();
@@ -668,13 +620,12 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
   const preference = "/api/me/automatic-diagram-extraction";
   const { enabled } = await (await request.get(preference)).json();
   const tokens: string[] = [];
-  async function issue(includesPersonal: boolean) {
+  async function issue() {
     const response = await request.post("/api/me/agent-tokens", {
       data: {
         name: `Writer ${unique()}`,
         access: "write",
         days: 1,
-        includesPersonal,
       },
     });
     expect(response.ok()).toBe(true);
@@ -683,8 +634,8 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
     return token;
   }
   try {
-    const writer = await issue(true);
-    const limited = await issue(false);
+    const writer = await issue();
+    const other = await issue();
     const journey = await callTool(request, writer, "start_journey", {
       name: `Granite ${unique()}`,
       sources: ["wikipedia"],
@@ -705,7 +656,6 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
         section: {
           text,
           model: "Diagram model",
-          visibility: "personal",
           passages: [],
         },
       });
@@ -733,11 +683,10 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
       kind: "Diagram",
-      visibility: "personal",
       text: expect.stringContaining("B[During]"),
       concepts: [{ id: journey.rootId }],
     });
-    expect(await list(limited)).toEqual([]);
+    expect(await list(other)).toEqual(saved);
     await toggle.click();
     await expect(toggle).not.toBeChecked();
     await write("After");
@@ -756,7 +705,6 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
     expect(restored).toHaveLength(1);
     expect(restored[0]).toMatchObject({
       kind: "Diagram",
-      visibility: "personal",
       text: saved[0].text,
       concepts: [{ id: copy.rootId }],
       derivation: { model: "Diagram model" },

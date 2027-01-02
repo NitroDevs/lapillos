@@ -15,10 +15,6 @@ public enum AgentChange
     AlreadyThere,
     /// <summary>The Concept has as many Sections as one may.</summary>
     Full,
-    /// <summary>It would make public what is personal, and the token doesn't include personal text.</summary>
-    PersonalText,
-    /// <summary>It would make public what is personal, and only the journey's owner may.</summary>
-    OwnerOnly,
     /// <summary>It cites a PDF that the journey doesn't keep.</summary>
     DocumentNotFound,
     /// <summary>It would replace Eras another Person's agent gave, and only the journey's owner may.</summary>
@@ -85,16 +81,11 @@ public partial class JourneyWriter
     }
 
     /// <summary>Adds a Section to the end of a Concept's text: its first makes the Concept an explored one.</summary>
-    /// <remarks>
-    /// What is written from the journey's PDFs is personal, so the agent may add it as public only where
-    /// <see cref="SetSectionVisibilityAsync"/> would let it make it so.
-    /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     /// <param name="ask">Explore must be first to write. A follow-up appends to existing text.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null, Ask? ask = null)
+        Guid journeyId, Guid personId, int conceptId, Section section, AgentWriter agent, string? summary = null, Ask? ask = null)
     {
-        var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
         await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
@@ -124,12 +115,6 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (section is { Visibility: Visibility.Public, DrawsOnDocuments: true } && rights.MayNotPublish(journey) is { } refused)
-            {
-                result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
-                return;
-            }
-
             // The first Section makes the Concept explored, and the map can't hold two explored Concepts of one name.
             if (concept.Status == ExplorationStatus.Unexplored && journey.FindOnMap(concept.Name) is { } existing
                 && existing != concept)
@@ -146,8 +131,8 @@ public partial class JourneyWriter
 
             journey.AddSection(
                 concept, section.Text, section.Model, DateTime.UtcNow, section.Sources, section.Passages, null, section.Provider,
-                null, agent, section.Visibility);
-            if (summary is not null && concept.Sections.Count == 1 && concept.Summary.Length == 0 && section.Visibility == Visibility.Public)
+                null, agent);
+            if (summary is not null && concept.Sections.Count == 1 && concept.Summary.Length == 0)
             {
                 concept.Revise(null, null, summary);
             }
@@ -194,14 +179,12 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Writes one of the agent's own Sections of a Concept's text now again, as a new Version of that text, which keeps
-    /// the text it had as an earlier one. Only a Section it wrote for this Person can be. A personal one becomes public
-    /// this way only where <see cref="SetSectionVisibilityAsync"/> would let the agent make it so.
+    /// the text it had as an earlier one. Only a Section it wrote for this Person can be.
     /// </summary>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     public async Task<AgentResult> ReviseSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int sectionId, Section section, AgentWriter agent)
+        Guid journeyId, Guid personId, int sectionId, Section section, AgentWriter agent)
     {
-        var personId = rights.PersonId;
         if (await ConceptOfSectionAsync(journeyId, sectionId) is not { } conceptId)
         {
             return new(AgentChange.NotFound);
@@ -229,15 +212,6 @@ public partial class JourneyWriter
                 return;
             }
 
-            bool publishes = (section.Visibility == Visibility.Public && (old.Visibility == Visibility.Personal || old.DrawsOnDocuments || section.DrawsOnDocuments))
-                || section.Passages.Exists(p => p.Visibility == Visibility.Public
-                    && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));
-            if (publishes && rights.MayNotPublish(journey) is { } refused)
-            {
-                result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
-                return;
-            }
-
             // Its earlier text was from a PDF, whether or not the agent still cites one.
             if (old.DrawsOnDocuments && !section.DrawsOnDocuments)
             {
@@ -248,8 +222,7 @@ public partial class JourneyWriter
             var rewritten = concept.Sections.OrderBy(s => s.Position)
                 .Select(s => s == old
                     ? new RewrittenSection(
-                        section.Text, section.Model, section.Provider, now, section.Sources, section.Passages, null, [], agent,
-                        section.Visibility)
+                        section.Text, section.Model, section.Provider, now, section.Sources, section.Passages, null, [], agent)
                     : RewrittenSection.Kept(s))
                 .ToList();
             int position = old.Position;
@@ -345,7 +318,7 @@ public partial class JourneyWriter
             .FirstOrDefaultAsync();
     }
 
-    /// <summary>Loads the Passages of Sections already loaded, for a change that keeps their marks.</summary>
+    /// <summary>Loads the Passages of Sections already loaded, for a change that carries them over.</summary>
     private static Task LoadPassagesAsync(LapillosDb db, IEnumerable<Section> sections)
     {
         var ids = sections.Select(s => s.Id).ToList();

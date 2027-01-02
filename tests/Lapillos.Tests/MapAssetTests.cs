@@ -11,7 +11,7 @@ namespace Lapillos.Tests;
 /// <summary>
 /// Keeping a place, a point or an area as a Map Asset (ADR 0033, issue 203): read from a pasted Google Maps link or typed,
 /// kept as what it is rather than as a link, opened by a link the server builds, held to the journey's access and
-/// visibility, and carried whole by every export that may hold it, to another server too.
+/// public link, and carried whole by every export that may hold it, to another server too.
 /// </summary>
 public sealed class MapAssetTests : IAsyncDisposable
 {
@@ -222,9 +222,9 @@ public sealed class MapAssetTests : IAsyncDisposable
             concepts = new[] { root },
         });
         string assetId = kept.GetProperty("id").GetString()!;
-        Assert.Equal(("Map", "Upload", "Mount Etna, Sicily", "personal", "Ada"), (
+        Assert.Equal(("Map", "Upload", "Mount Etna, Sicily", "Ada"), (
             kept.GetProperty("kind").GetString(), kept.GetProperty("origin").GetString(), kept.GetProperty("title").GetString(),
-            kept.GetProperty("visibility").GetString(), kept.GetProperty("reader").GetString()));
+            kept.GetProperty("reader").GetString()));
         await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/concepts/{obsidian}", method: HttpMethod.Put);
 
         var listed = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets?concept={obsidian}")).EnumerateArray());
@@ -253,7 +253,7 @@ public sealed class MapAssetTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Only_those_who_may_change_the_journey_add_a_map_and_a_public_link_shows_only_a_public_one()
+    public async Task Only_those_who_may_change_the_journey_add_a_map_and_a_public_link_shows_it()
     {
         var app = await StartWithAdminAsync();
         var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
@@ -264,34 +264,29 @@ public sealed class MapAssetTests : IAsyncDisposable
         await ShareAsync(app.Client, id, "read");
         Assert.Equal(HttpStatusCode.Forbidden, (await bea.PostAsJsonAsync($"/api/journeys/{id}/assets/maps", etna)).StatusCode);
         string assetId = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/maps", etna)).GetProperty("id").GetString()!;
-        // Someone it is shared with sees it, and leaves with only what is public.
+        // Someone it is shared with sees it.
         Assert.Single((await GetJsonAsync(bea, $"/api/journeys/{id}/assets")).EnumerateArray());
-        Assert.Empty((await GetJsonAsync(bea, $"/api/journeys/{id}/export")).GetProperty("assets").EnumerateArray());
 
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
-        Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/visibility", new { visibility = "public" }, HttpMethod.Put);
 
         var shown = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
         Assert.Equal(("Mount Etna", "https://www.google.com/maps/search/?api=1&query=Mount%20Etna"), (shown.GetProperty("map").GetProperty("place").GetString(), shown.GetProperty("mapUrl").GetString()));
         Assert.Equal(JsonValueKind.Null, shown.GetProperty("reader").ValueKind);
         Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{assetId}/file")).StatusCode);
-        Assert.Single((await GetJsonAsync(bea, $"/api/journeys/{id}/export")).GetProperty("assets").EnumerateArray());
         // Reading a map is the app's, not a public link's.
         Assert.NotEqual(HttpStatusCode.OK, (await anyone.PostAsJsonAsync("/api/maps", new { map = new { place = "Etna" } })).StatusCode);
     }
 
     [Fact]
-    public async Task Every_export_that_may_hold_a_map_holds_it_whole_and_another_server_takes_it()
+    public async Task Every_export_holds_a_map_whole_and_another_server_takes_it()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
         object everything = new { place = "Mount Etna", latitude = 37.7510042, longitude = 14.9934349, zoom = 12, googlePlaceId = EtnaId };
         await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/maps", new { map = everything, title = "The volcano", concepts = new[] { root } });
-        string shared = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/maps", new { map = new { latitude = -0.5, longitude = 14.99 } })).GetProperty("id").GetString()!;
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{shared}/visibility", new { visibility = "public" }, HttpMethod.Put);
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/maps", new { map = new { latitude = -0.5, longitude = 14.99 } });
 
         string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
         var exported = JsonDocument.Parse(file).RootElement.GetProperty("assets").EnumerateArray().ToList();
@@ -301,11 +296,8 @@ public sealed class MapAssetTests : IAsyncDisposable
         Assert.All(exported, a => Assert.False(a.TryGetProperty("reference", out _)));
         // A link is built where it is shown, so no file carries one.
         Assert.DoesNotContain("google.com", file, StringComparison.Ordinal);
-        foreach (string publicOnly in new[] { "personalText=false", "for=repository" })
-        {
-            var only = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?{publicOnly}")).GetProperty("assets").EnumerateArray());
-            Assert.Equal("""{"latitude":-0.5,"longitude":14.99}""", JsonSerializer.Serialize(only.GetProperty("map")));
-        }
+        Assert.Equal(exported.Select(a => a.GetProperty("map").GetRawText()),
+            (await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=repository")).GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("map").GetRawText()));
 
         var elsewhere = await StartWithAdminAsync();
         var imported = await elsewhere.Client.PostAsync("/api/journeys/import", new StringContent(file));
@@ -314,7 +306,6 @@ public sealed class MapAssetTests : IAsyncDisposable
         Assert.False(copy.TryGetProperty("assetsLeftOut", out var left) && left.ValueKind != JsonValueKind.Null);
         var copied = (await GetJsonAsync(elsewhere.Client, $"/api/journeys/{copy.GetProperty("id").GetString()}/assets")).EnumerateArray().ToList();
         Assert.Equal(["The volcano", "-0.5, 14.99"], copied.Select(a => a.GetProperty("title").GetString()));
-        Assert.Equal(["personal", "public"], copied.Select(a => a.GetProperty("visibility").GetString()));
         Assert.Equal(["Lava"], copied[0].GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
         Assert.Equal(JsonSerializer.Serialize(everything), copied[0].GetProperty("map").GetRawText());
         Assert.Equal($"https://www.google.com/maps/search/?api=1&query=Mount%20Etna&query_place_id={EtnaId}", copied[0].GetProperty("mapUrl").GetString());

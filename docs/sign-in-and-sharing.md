@@ -132,8 +132,7 @@ What the routes do, for the web app:
 - `GET /api/search` searches the Person's own journeys and those others shared, and each result gains `whose` (`mine`
   or `shared`) and `owner`.
 - `PUT /api/journeys/{id}/last-read` and the Replay are each Person's own, for anyone who can read the journey: each
-  Person sees only their own Visits. An export carries the place and Visits of the Person exporting, and leaves out
-  personal text for anyone but the owner, whatever `personalText` says.
+  Person sees only their own Visits. Only the owner exports a journey, with their own place and Visits.
 - Anyone who can edit writes as themselves: their own writing limit and costs, their own name on topics they make, and
   personal Sources only if they could use them on their own journeys. As for one Person, a Concept being written is 409
   to anyone else asking at it, and otherwise the last write wins.
@@ -150,11 +149,10 @@ The web app's side of slice 5, built:
   shares with every Person, including those invited later, and that it can be widened but never narrowed or undone, so
   it asks before each step.
 - On another Person's journey, the owner's name, and no Share, Delete or Costs. Shared to read, no Explore, Tell me more,
-  more topics, Question, own topic, highlight, write afresh or restore: reading, Versions, the Replay and export only.
+  more topics, Question, own topic, highlight, write afresh or restore: reading, Versions and the Replay only.
   Costs stays in the Menu, showing the Person's own costs without the journey's, which are the owner's to see.
 - Yours on the map from `readerId`, as above, and other People's topics with their name.
-- In export, the choice to include personal text only for the owner. The web app offers no such choice to anyone yet:
-  its export always asks for everything, and the server leaves personal text out for anyone but the owner.
+- Export journey and Export for a repository, in the Journey menu, for the owner only.
 - `readOnly` and `ownerOnly` shown in the server's words, should the page and the journey disagree, such as after
   sharing changed elsewhere.
 - In People, for a removed Person with `privateJourneys`, "Delete their private journeys", which asks first and says how
@@ -173,22 +171,20 @@ The sixth, public links, data version 15:
 
 What the routes do, for the web app:
 
-- `PUT /api/journeys/{id}/public` turns the link on and answers `{ link, since, personalText }`: the whole address
-  (`{PublicUrl}/p/{token}`, or `/p/{token}` with no sign-in, where there is no `PublicUrl`), when it was turned on, and
-  whether any of the journey's Passages or anchors come from a personal Source, so that the switch can say the model's
-  text may still paraphrase them. It is 200 with the same link when the link is already on. `DELETE` is 204, also when
+- `PUT /api/journeys/{id}/public` turns the link on and answers `{ link, since }`: the whole address
+  (`{PublicUrl}/p/{token}`, or `/p/{token}` with no sign-in, where there is no `PublicUrl`) and when it was turned on.
+  It is 200 with the same link when the link is already on. `DELETE` is 204, also when
   it is already off. Turning it on again after that makes a new link, and the old one is 404 for good. Both are 403
   `ownerOnly` for anyone else who can read the journey, and 404 for anyone who can't, as for sharing.
-- The owner's view of a journey, from `GET /api/journeys/{id}`, has `publicLink`, the same `{ link, since,
-  personalText }`, or null when it is off. It is always null for anyone but the owner.
+- The owner's view of a journey, from `GET /api/journeys/{id}`, has `publicLink`, the same `{ link, since }`,
+  or null when it is off. It is always null for anyone but the owner. Everyone who may read the journey is told in
+  `public` whether it has one, as what they add then shows on it, but not its address.
 - `GET /api/public/{token}` answers `{ name, rootId, subject, sources, updatedAt, concepts, crossLinks }`. `concepts`
   holds only explored Concepts that can be reached from the root, with the same fields as in a journey's view, but
-  `status` is always `reading`, `opened` and `writing` are false, `reader` and `readerId` are null, and an anchor on a
-  personal item is left out. There is no owner, access, sharing, Visits, place to pick up again, costs or Versions.
+  `status` is always `reading`, `opened` and `writing` are false, `reader` and `readerId` are null. There is no owner, access, sharing, Visits, place to pick up again, costs or Versions.
 - `GET /api/public/{token}/concepts/{conceptId}/sections` answers a Concept's current Sections as
   `GET /api/journeys/{id}/concepts/{conceptId}/sections` does, for an explored Concept, and an empty list for any other.
-  A Passage from a personal Source keeps its title, reference and links, with `text` empty and `textKeptBack` true. A
-  Section's picture from a personal Source is left out. Every Passage gains `textKeptBack`, false elsewhere.
+  Every Passage has `textKeptBack`, which is true only for one that came without its words, in a file of an earlier release.
   A Section's topic, or a highlight, that leads to an unexplored Concept is left out, as that Concept isn't on the
   public map.
 - A token no link has, a link turned off, a deleted journey and a journey whose owner was removed are all 404
@@ -206,7 +202,7 @@ The web app's side of slice 6, built:
 
 - The public page at `/p/{token}`: the map and each Concept's text, read-only, from the two public routes, with no
   sign-in, no menu, and no Explore, Tell me more, Question, highlight, Versions, Replay, export or library. A Passage with
-  `textKeptBack` shows its title and reference and says its text is kept back. A 404 says the link isn't one Lapillos
+  `textKeptBack` shows its title and reference and says that its words are missing. A 404 says the link isn't one Lapillos
   made, or its owner turned it off, and a 429 says to wait, in the server's words.
 - On a journey the owner owns, in the Share panel: a public link switch, the link to copy while it is on, and Turn off,
   which asks first and says the old address stops working for good.
@@ -373,8 +369,8 @@ From Sean's answers on 13 December 2026:
 - **Shared to edit: the last write wins**, unless someone locks the journey. No editing together live. Concept Versions
   keep the old text. Locking is in [ADR 0012](adr/0012-locking-a-journey-for-editing.md): anyone who may edit locks it,
   and then only they change it, the owner too, until they or the owner unlock it, or 12 hours pass.
-- **Public links**: read-only, for anyone, at a public address. Public Sources' text only, not Zotero's or a folder's,
-  as an export without personal text. Public readers never cause a call to the AI. Never publicly editable.
+- **Public links**: read-only, for anyone, at a public address. The whole journey, quotes from Zotero or a folder and its PDFs
+  included, since [ADR 0045](adr/0045-a-journey-is-private-or-public.md). Public readers never cause a call to the AI. Never publicly editable.
 - **One set of AI keys** for the app. Someone with keys of their own can run their own copy.
 - **Writing limits** per Person, under the existing app-wide limit.
 
@@ -634,11 +630,11 @@ The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read
 
 | Request | Owner | Edit | Read | Admin, not owner | Public link |
 | --- | --- | --- | --- | --- | --- |
-| Open the map, read text, Versions, Replay | Yes | Yes | Yes | No | Public text only |
+| Open the map, read text, Versions, Replay | Yes | Yes | Yes | No | The map, its text and the files it uses |
 | Where reading stopped, Visits (their own) | Yes | Yes | Yes | No | No |
 | Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version, tie together after a merge | Yes | Yes | No | No | No |
 | Correct or remove an Event of the Timeline | Yes | Those given for them | No | No | No |
-| Export | Yes, with or without personal text | Without personal text | Without personal text | No | No |
+| Export | Yes | No | No | No | No |
 | Lock it for editing, or unlock their own lock | Yes | Yes | No | No | No |
 | Unlock anyone's lock | Yes | No | No | No | No |
 | Costs of the journey | Yes | No | No | No | No |
@@ -683,10 +679,11 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 
 - **Turning one on** makes a token and returns the link. The owner can copy it again at any time. Turning it off
   deletes the token, and the address answers 404 from then on; turning it on again makes a new one.
-- **What it shows**: the map of explored Concepts, their current text, Connections and Cross-links, and Wikimedia
-  images. A Passage from a personal Source shows its title with no text, as in an export without personal text, and an
-  anchor on a personal item is left out. One from a PDF the journey keeps doesn't show its title either. Concepts show no Reader names, which are People's names or emails. No Versions,
-  Replay, costs or export.
+- **What it shows**: the map of explored Concepts, their current text with every quote, Connections and Cross-links, its
+  dates, pictures, and the [Assets that what it shows uses](asset-rules.md#who-sees-it), whose files can be downloaded.
+  Nothing in a journey can be left out of it. Concepts show no Reader names, which are People's names or emails. No
+  Versions, Replay, costs or export.
+- **What is added later** shows at once, whoever adds it. The app says so to everyone who may change the journey.
 - **No AI.** The public api has only `GET` routes, and none of them reaches the language model.
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
@@ -722,30 +719,22 @@ something else than they do.
 | --- | --- |
 | `name`, `goal` | The starting Concept's name, and the journey's goal, or null |
 | `topics`, `events`, `eras` | How many Concepts, Events and Eras the link shows |
-| `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, named, personal, quotes, keptBack, topics, characters, unattributed }` |
+| `works` | What it quotes, the most quoted first: `{ sourceId, title, byline, personal, quotes, topics, characters, unattributed }` |
 | `files` | The Assets it shows, as [Assets](using-the-app.md#assets) has them, with the title the link gives them |
 | `pictures` | The pictures, sound and film its text came with from Wikimedia, each once, as a Section's `asset` and `media` have them |
 | `agents` | The agents it names, as they wrote parts of its text or dated things: `{ name, sections, dates }` |
-| `hidden` | What belongs to the Concepts it shows and is left out: `{ sections, files, events, hopChecks, startedFrom }` |
 
 - **A work** is an article, a paper, a page or a PDF that the text quotes, or a check of a Bridge's Hop on the map. Such
-  a check keeps only a title, so its quote counts under the work cited by that title, or as a work of its own when more
-  than one is, or the only one is personal. `quotes` counts the same words once, however many Sections quote them,
+  a check keeps only a title, so its quote counts under the work cited by that title, or as a work of its own when none
+  or more than one is. `quotes` counts the same words once, however many Sections quote them,
   `topics` says how many Concepts do, and `characters` how long the words shown are together. `personal` says that it
-  comes from a Source of the owner's own, and `keptBack` how many of its quotes show without their words.
-- **`named`** is false where the link doesn't say the title, which is there for the owner alone: a PDF kept with the
-  journey whose words are left out shows as "A PDF kept with this journey", unless the link shows the PDF itself.
+  comes from a Source of the owner's own, such as a Zotero library or a PDF.
 - **`unattributed`** marks a paper from Zotero whose byline has no name or no year, so that the owner can put that right
   in Zotero.
 - **An agent** may have written from things the journey doesn't name, which no list can show. Who the agent wrote for
   isn't in the answer.
-- **`hidden.sections`** has `{ id, concept, fromDocuments, quotes, agent }` for each personal Section, and
-  **`hidden.events`** `{ id, concept, name, date, uncited }` for each Event, where `uncited` is a public one whose quoted
-  words are no longer in the text. `hidden.hopChecks` counts the checks of a Bridge's Hops that stay out, as
-  that of the Hop that closes one always does, and `hidden.startedFrom` names the Concepts that were started from a
-  personal item and don't say which.
 - **What is never public** isn't in the list, as no public link shows it: the owner's name, who read what, Chats, costs,
-  Versions, the web pages readers added to a Concept, the tray of Loose topics, and topics nobody explored. A Bridge's
+  Versions, the web pages readers added to a Concept, the tray of Loose topics, topics nobody explored, and Assets that nothing shown uses. A Bridge's
   stones are the exception, and count among `topics`.
 
 ### The Public list
@@ -839,7 +828,8 @@ routes below.
   everyone who may read the journey whether it is there.
 - `GET /api/journeys/{id}/public/preview`, owner only, tells what the public link shows, whether or not it is on, as in
   [The Public preview](#the-public-preview).
-- `GET /api/journeys/{id}/export` ignores `personalText=true` for anyone but the owner.
+- `GET /api/journeys/{id}/export` is the owner's only. `personalText=false`, which a page of an earlier release may ask
+  for, is refused with `exportInvalid`, as there is no such export any more.
 
 ### Public
 
@@ -847,8 +837,8 @@ routes below.
 | --- | --- |
 | `GET /api/public/journeys?skip=&take=` | The Public list, a page at a time |
 | `GET /api/public/{token}` | The map, as a journey's view without owner, sharing, Readers or where reading stopped |
-| `GET /api/public/{token}/concepts/{conceptId}/sections` | A Concept's current text, personal Passages without their text |
-| `GET /api/public/{token}/timeline` | The public Events of the Concepts the map shows, and the Eras, as in [Dating a journey](mcp-server.md#dating-a-journey) |
+| `GET /api/public/{token}/concepts/{conceptId}/sections` | A Concept's current text, with all it quotes |
+| `GET /api/public/{token}/timeline` | The Events of the Concepts the map shows, and the Eras, as in [Dating a journey](mcp-server.md#dating-a-journey) |
 
 ### While the database is held
 
@@ -961,9 +951,8 @@ Sean agreed to each of these on 13 December 2026:
 6. **Access mode still needs an invite.** No Person is made just because Access let an email in, so roles and the People
    list have one source, and Access's policy can stay broad.
 7. **Personal Sources are admins' only** by default, with `Sources:{id}:Everyone` to open one to everyone.
-8. **Personal text and public links.** The model's text can still paraphrase a personal Passage, even with the Passage's
-   own text left out, as in an export now. The public link switch says so, rather than refusing public links for
-   journeys that used personal Sources.
+8. **Personal text and public links.** At first a public link left out the text of personal Passages. Since
+   [ADR 0045](adr/0045-a-journey-is-private-or-public.md) it shows the whole journey, and the preview says what that is.
 9. **Plain HTTP with links is refused** unless `SignIn:AllowHttp` is set.
 10. **This design has its own page**, linked from [Ideas](ideas.md#inviting-others), though the repo keeps plans in
     `docs/ideas.md`, as it is long. It becomes how things work as slices land.

@@ -130,7 +130,7 @@ for (const keep of [true, false]) {
 }
 
 for (const planning of [true, false]) {
-  test(`keep a personal starting picture when ${planning ? "planning" : "exploring"}`, async ({
+  test(`keep a starting picture when ${planning ? "planning" : "exploring"}`, async ({
     page,
   }) => {
     await page.goto("/");
@@ -159,7 +159,6 @@ for (const planning of [true, false]) {
       await page.getByRole("button", { name: "Explore", exact: true }).click();
     }
     expect(await (await added).json()).toMatchObject({
-      visibility: "personal",
       kind: "Image",
       concepts: [{ name: "Pumice" }],
     });
@@ -745,7 +744,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 47,
+    version: 48,
     journey: {
       id: journeyId,
       name: root,
@@ -1483,18 +1482,23 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   await page.keyboard.press("Tab");
   await expect(afresh).toBeHidden();
 
-  // A Section's buttons are reached by the keyboard, and come forward with it.
-  const tray = panel.getByRole("button", { name: "Make personal" }).first();
+  // A Section's button is reached by the keyboard, and comes forward with it.
+  await panel.getByRole("button", { name: "Tell me more" }).click();
+  const tray = panel.getByRole("button", {
+    name: "Explore this as its own topic",
+  });
+  await expect(tray).toBeVisible();
   const fill = () => tray.evaluate((e) => getComputedStyle(e).backgroundColor);
   await panel.getByRole("tab", { name: "Read" }).hover();
   expect(await fill()).toBe("rgba(0, 0, 0, 0)");
   await tray.focus();
   await expect.poll(fill).toBe("rgb(230, 233, 226)");
 
-  // A tooltip shows on hover, over the page, and goes with the pointer.
+  // A tooltip shows on hover, over the page, and goes with the pointer. Here on something in the text, which scrolls.
+  await tray.evaluate((e) => e.setAttribute("data-tip", "Said of a button"));
   await tray.hover();
   const tip = page.getByRole("tooltip");
-  await expect(tip).toContainText("Leaves this Section out of public links");
+  await expect(tip).toContainText("Said of a button");
   await page.screenshot({ path: test.info().outputPath("tip.png") });
   await tip.hover();
   await page.waitForTimeout(300);

@@ -37,16 +37,20 @@ export const pageLink = (url: string | null | undefined) =>
     : null;
 
 /** The page of a PDF kept with a journey that a Passage is on. Null where the server doesn’t say which PDF. */
-export const pdfLink = (journeyId: string, p: PassageView) =>
+const pdfLink = (p: PassageView, journeyId: string, publicToken?: string) =>
   p.assetId
-    ? `/api/journeys/${encodeURIComponent(journeyId)}/assets/${encodeURIComponent(p.assetId)}/file${p.page ? `#page=${p.page}` : ""}`
+    ? `/api/${publicToken ? `public/${encodeURIComponent(publicToken)}` : `journeys/${encodeURIComponent(journeyId)}`}/assets/${encodeURIComponent(p.assetId)}/file${p.page ? `#page=${p.page}` : ""}`
     : null;
 
-/** Where a Passage leads, if anywhere. One from a PDF needs the journey that keeps it. */
-export const linkOf = (p: PassageView, journeyId?: string) =>
+/** Where a Passage leads, if anywhere. One from a PDF needs the journey that keeps it, and the public link it is read at. */
+export const linkOf = (
+  p: PassageView,
+  journeyId?: string,
+  publicToken?: string,
+) =>
   isFromPdf(p)
     ? journeyId
-      ? pdfLink(journeyId, p)
+      ? pdfLink(p, journeyId, publicToken)
       : null
     : sourceIdOf(p) === "pages"
       ? pageLink(p.articleUrl)
@@ -57,15 +61,6 @@ export const isFromZotero = (passage: PassageView) =>
 /** From a PDF kept with the journey. */
 export const isFromPdf = (passage: PassageView) =>
   passage.sourceId === "documents";
-
-/**
- * Personal text written from the journey’s PDFs, which only its owner may make topics from: a topic’s name, taken from
- * the text, shows on the map to everyone.
- */
-export const isPersonalFromPdf = (s: SectionView) =>
-  s.visibility === "personal" &&
-  (s.passages.some(isFromPdf) ||
-    !!s.sources?.some((x) => x.sourceId === "documents"));
 
 /**
  * What to add to each Section's numbers, so that they run on through a Concept. The server numbers each Section's

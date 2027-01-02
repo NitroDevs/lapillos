@@ -14,8 +14,8 @@ import {
 } from "./ai";
 import { PUBLIC_LIST } from "./PublicList";
 
-import { Preview, type PreviewNavigation } from "./Preview";
-interface Props extends PreviewNavigation {
+import { Preview } from "./Preview";
+interface Props {
   journeyId: string;
   name: string;
   sharing: Sharing;
@@ -44,7 +44,7 @@ const SAYS: Record<Sharing, string> = {
 
 /** What each wider choice lets others do, said before they're asked to confirm it. */
 const LETS: Record<"read" | "edit", string> = {
-  read: "Everyone with a sign-in can open it, read every Concept, play its Replay and export it. They can't add to it.",
+  read: "Everyone with a sign-in can open it, read every Concept and play its Replay. They can't add to it.",
   edit: "Everyone with a sign-in can open it and add to it as you can: explore, ask, highlight and write afresh, at their own cost. Only you can delete it.",
 };
 
@@ -69,8 +69,6 @@ export function ShareJourney({
   onListed,
   archived,
   hasGoal = false,
-  onTopic,
-  onFile,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -171,12 +169,7 @@ export function ShareJourney({
               : `Make “${preview.name}” public?`}
           </h2>
           <p>Anyone with the link can read it without signing in.</p>
-          <Preview
-            data={preview}
-            onTopic={onTopic}
-            onFile={onFile}
-            saving={saving}
-          />
+          <Preview data={preview} />
           {error && <p role="alert">{error}</p>}
           <div>
             {!publicLink && (
@@ -287,7 +280,7 @@ export function ShareJourney({
               <>
                 <p>
                   Anyone with this address can read it, without signing in. They
-                  see the map and the text, and nothing of who read it.
+                  see all of it, files included, and nothing of who read it.
                 </p>
                 <input
                   readOnly
@@ -347,12 +340,6 @@ export function ShareJourney({
                   See the list
                 </a>
               </p>
-              {publicLink.personalText && (
-                <p className="hint">
-                  What the AI wrote from your own Sources is then open to any
-                  visitor, not only to those you send the link to.
-                </p>
-              )}
               {listed ? (
                 <p className="hint">
                   Taken off, its address on the list stops working. The public

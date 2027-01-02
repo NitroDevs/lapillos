@@ -8,7 +8,6 @@ import type {
   JourneyAsset,
   JourneyLinkView,
   VersionView,
-  Visibility,
 } from "./ai";
 import type { MergeWriting } from "./journey";
 
@@ -53,6 +52,8 @@ export interface StoneActions {
   canEdit: boolean;
   /** Read through a public link: no Versions, nothing of the People who read it. */
   isPublic: boolean;
+  /** The journey has a public link, so that anyone can read what is added to it. */
+  hasPublicLink: boolean;
   fromList: boolean;
   /** The journey is the reader's own: only they can delete a Concept from it. */
   isOwner: boolean;
@@ -130,15 +131,5 @@ export interface StoneActions {
   litBridgeId: string | null;
   /** The Bridges none of whose stones is explored yet, drawn as a way across the map. */
   openBridges: ReadonlySet<string>;
-  /**
-   * Marks a Section of a Concept's text, or one of its Passages, personal or public, then reads the text again. The
-   * owner's only. Answers what went wrong, or null.
-   */
-  setVisibility: (
-    conceptId: string,
-    sectionId: number,
-    visibility: Visibility,
-    passage?: number,
-  ) => Promise<string | null>;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

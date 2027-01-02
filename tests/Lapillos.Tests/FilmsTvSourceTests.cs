@@ -541,7 +541,7 @@ public class FilmsTvSourceTests
         var links = await LinksAsync(app, id, root);
         Assert.Equal("https://www.wikidata.org/w/index.php?title=Q900000000001&oldid=1", links[0]);
 
-        var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export?personalText=false");
+        var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export");
         Assert.DoesNotMatch("\"textKeptBack\":\\s*true", export.GetRawText());
         Assert.Matches("\"licence\":\\s*\"CC0 1.0\"", export.GetRawText());
         var imported = await (await ImportAsync(app, export.GetRawText())).Content.ReadFromJsonAsync<JsonElement>();

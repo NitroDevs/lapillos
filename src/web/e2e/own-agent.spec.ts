@@ -55,7 +55,6 @@ for (const phone of [false, true]) {
     const section = (text: string) => ({
       text,
       model: "claude",
-      visibility: "public",
       passages: [],
     });
     await callTool(request, token, "add_section", {
@@ -247,7 +246,7 @@ test("the reader's agent answers on the open Concept and adds Related Topics", a
       journeyId,
       conceptId,
       askId,
-      section: { text, model: "test", visibility: "public", passages: [] },
+      section: { text, model: "test", passages: [] },
     });
   await write("Obsidian is volcanic glass.");
   await page.addInitScript(() =>
@@ -343,7 +342,6 @@ test("Find dates follows Events between reports and keeps them on cancellation",
     section: {
       text: "The first assembly met in 1619.",
       model: "test",
-      visibility: "public",
       passages: [],
     },
     summary: "An assembly",
@@ -358,7 +356,7 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   expect(kind).toBe("dates");
   await tool("report_ask", { askId, done: 1, of: 2 });
   await expect(panel).toContainText("Calendar is finding dates… 1 of 2");
-  const first = { name: "First meeting", date: "1619", visibility: "public" };
+  const first = { name: "First meeting", date: "1619" };
   const date = (events: (typeof first)[]) =>
     tool("set_timeline", {
       journeyId,

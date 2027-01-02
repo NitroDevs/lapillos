@@ -42,7 +42,8 @@ public sealed record JourneyExport(
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
     /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
     /// image or PDF be named by a reference to where its file is, as an agent's export does. Version 39 adds Map Assets.
-    /// Version 42 adds the Events that Concepts date, and Eras.
+    /// Version 42 adds the Events that Concepts date, and Eras. Version 48 drops the visibility of Sections, Passages,
+    /// Events and Assets, and whether what was kept from a Section, or a Hop's check, was personal.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -110,7 +111,7 @@ public sealed record JourneyExport(
     /// <param name="BridgeId">The Bridge it is a stone of, if it is one. Not before version 26.</param>
     /// <param name="HopLabel">How the Concept above it leads to it, on a Bridge. Not before version 26.</param>
     /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
-    /// <param name="Pages">Web pages readers added to it. Left out without personal text. Not before version 36.</param>
+    /// <param name="Pages">Web pages readers added to it. Not before version 36.</param>
     /// <param name="MergedNames">The names of the Concepts merged into it, the latest first. Not before version 37.</param>
     /// <param name="Events">What its text dates, for the journey's Timeline. Not before version 42.</param>
     /// <param name="WikipediaLinked">Wikipedia link check for the incoming Hop, from version 44.</param>
@@ -126,7 +127,7 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MergedNames = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EventPart>? Events = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WikipediaLinked = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidence? HopEvidence = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidencePart? HopEvidence = null);
 
     /// <summary>Something in time that a Concept's text describes. Not before version 42.</summary>
     /// <param name="Name">One line of at most 60 characters.</param>
@@ -136,15 +137,15 @@ public sealed record JourneyExport(
     /// with 0000 for 1 BCE.
     /// </param>
     /// <param name="Quote">Words of a Passage the Concept cites that say so, at most 300 characters. Without it, the Event is its writer's claim.</param>
-    /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
+    /// <param name="Visibility">Files before version 48 only: <c>personal</c> kept it off a public link. An import takes it as any other.</param>
     /// <param name="Agent">The agent that gave it, when one did.</param>
     /// <param name="Model">The model that agent said it was.</param>
     public record EventPart(
         string Name, string Date, DateTime WrittenAt,
-        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quote = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentWriter? Agent = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)][property: JsonConverter(typeof(CamelCaseEnum<FormerMark>))] FormerMark? Visibility = null);
 
     /// <summary>A named stretch of the journey's time. Not before version 42.</summary>
     /// <param name="Name">One line of at most 60 characters.</param>
@@ -183,7 +184,16 @@ public sealed record JourneyExport(
     public record BridgePart(
         string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt, string? ToId = null, string? Why = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ClosingWikipediaLinked = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidence? ClosingEvidence = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HopEvidencePart? ClosingEvidence = null);
+
+    /// <summary>What a check of a Hop found. No quote means the Passages examined didn't support it. Not before version 45.</summary>
+    /// <param name="Personal">Files before version 48 only: whether it drew on a Source of the exporting Person's own.</param>
+    public record HopEvidencePart(
+        string? SourceId, string? Title, string? Quote,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Personal = null)
+    {
+        internal static HopEvidencePart? From(HopEvidence? found) => found is null ? null : new(found.SourceId, found.Title, found.Quote);
+    }
 
     /// <summary>
     /// An Asset kept with the journey, with its file, and the Concepts it supports (ADR 0024). Not before version 30.
@@ -194,7 +204,7 @@ public sealed record JourneyExport(
     /// <paramref name="Reference"/> either, when its file was missing from the server that exported it, such as after the
     /// database alone was put back: an import then leaves the Asset out, and names it in its answer.
     /// </param>
-    /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
+    /// <param name="Visibility">Files before version 48 only: <c>personal</c> kept it off a public link. An import takes it as any other.</param>
     /// <param name="Reader">Who supplied it, when one was named.</param>
     /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
     /// <param name="Text">A Diagram's Mermaid text, which is the Diagram: it has no <paramref name="Data"/>. Not before version 31.</param>
@@ -203,13 +213,13 @@ public sealed record JourneyExport(
     public record AssetPart(
         string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
         IReadOnlyList<string> ConceptIds, string? Data,
-        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reader = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapDefinition? Map = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapDefinition? Map = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)][property: JsonConverter(typeof(CamelCaseEnum<FormerMark>))] FormerMark? Visibility = null)
     {
         /// <summary>In an export, its file, open to read, which goes in the journey's file as <see cref="Data"/>.</summary>
         internal FileStream? File { get; init; }
@@ -247,10 +257,10 @@ public sealed record JourneyExport(
     /// <param name="Version">Which Version of the Concept's text that Section belonged to.</param>
     /// <param name="Model">The AI model that wrote that Section.</param>
     /// <param name="Agent">The agent's token that wrote that Section, when one did.</param>
-    /// <param name="Personal">Whether that Section was personal when the Asset was copied.</param>
+    /// <param name="Personal">Files before version 48 only: whether that Section was personal when the Asset was copied.</param>
     public record DerivationPart(
         string? ConceptId, string ConceptName, int? SectionId, int At, int Version, string Model, string? Provider, string? Agent,
-        DateTime WrittenAt, bool Personal);
+        DateTime WrittenAt, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Personal = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -264,16 +274,14 @@ public sealed record JourneyExport(
     /// The agent that wrote it through the MCP server, when one did; <paramref name="Model"/> is then what the agent said
     /// it was. Not before version 27.
     /// </param>
-    /// <param name="Visibility">
-    /// <c>personal</c> keeps it off a public link. Not before version 27: a file without it reads as <c>public</c>.
-    /// </param>
+    /// <param name="Visibility">Files before version 48 only: <c>personal</c> kept it off a public link. An import takes it as any other.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
         IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero,
         string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Id = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentWriter? Agent = null,
-        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)][property: JsonConverter(typeof(CamelCaseEnum<FormerMark>))] FormerMark? Visibility = null);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -287,16 +295,14 @@ public sealed record JourneyExport(
     /// <param name="ItemKey">What the Source knows the item by, such as a Zotero item's key or a page's path.</param>
     /// <param name="Link">Where it leads, built as the browser is given it. Not before version 9.</param>
     /// <param name="TextKeptBack">
-    /// Whoever exported it chose to leave the text of the reader's own Sources out of the file. Not before version 9.
+    /// The journey doesn't have its words: an export before version 48 could leave out the text of the reader's own Sources.
+    /// Not before version 9.
     /// </param>
     /// <param name="RevisionId">Files before version 9 only: the Wikipedia revision, or the Zotero item's version.</param>
     /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/>.</param>
     /// <param name="CitationKey">Files before version 9 only, where <paramref name="Handle"/> is now.</param>
     /// <param name="Reference">Files before version 9 only, where <paramref name="Byline"/> is now.</param>
-    /// <param name="Visibility">
-    /// <c>personal</c> keeps its text off a public link. Not before version 27: a file without it reads as <c>public</c>.
-    /// A Passage from a personal Source is kept back whatever this says.
-    /// </param>
+    /// <param name="Visibility">Files before version 48 only: <c>personal</c> kept it off a public link. An import takes it as any other.</param>
     /// <param name="Paraphrased">
     /// True when its text is an agent's own words for what the item says, not an excerpt. Not before version 41.
     /// </param>
@@ -310,31 +316,19 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Licence = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CitationKey = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
-        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)][property: JsonConverter(typeof(CamelCaseEnum<FormerMark>))] FormerMark? Visibility = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Paraphrased = false)
     {
         /// <summary>With the same links the browser is given.</summary>
-        /// <param name="keepText">
-        /// False to leave out its text, if its Source is one of the reader's own or it is marked personal.
-        /// </param>
-        public static PassagePart From(Passage p, bool keepText = true)
+        public static PassagePart From(Passage p)
         {
             var shown = View.Of(p);
-            bool keptBack = !keepText && p.KeptBack();
-            if (keptBack && p.SourceId == SuppliedDocuments.Id)
-            {
-                // Not even which PDF, whose title is the Asset's own.
-                return new(
-                    p.Number, p.SourceId, SuppliedDocuments.KeptBackTitle, null, "", p.RetrievedAt, Presentation: p.Presentation,
-                    TextKeptBack: true, Visibility: p.Visibility);
-            }
-
             bool wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
-                p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
-                p.Handle, p.Presentation, shown.Link, keptBack,
+                p.Number, p.SourceId, p.Title, p.Heading, p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
+                p.Handle, p.Presentation, shown.Link, p.Text.Length == 0,
                 ArticleUrl: wikipedia ? shown.ArticleUrl : null, RevisionUrl: shown.RevisionUrl, Licence: shown.Licence,
-                Visibility: p.Visibility, Paraphrased: p.Paraphrased);
+                Paraphrased: p.Paraphrased);
         }
     }
 
@@ -348,13 +342,8 @@ public sealed record JourneyExport(
     /// Everything in a Knowledge Journey the Person may read, with their own Visits and place, or nothing if there is no such
     /// journey for them.
     /// </summary>
-    /// <param name="personalText">
-    /// False to leave out the text of Passages from the reader's own Sources, such as their Zotero library, or marked
-    /// personal, and Sections marked personal. Whoever exports decides: what those Passages are, and where they come from,
-    /// stays.
-    /// </param>
     /// <param name="forRepository">
-    /// True for a file to commit to a repository: no personal text, no Visits, no place to pick up, no Readers' names or
+    /// True for a file to commit to a repository: no Visits, no place to pick up, no Readers' names or
     /// ids, and dated when the journey last changed, so that exporting it again unchanged gives the same file.
     /// </param>
     /// <param name="assets">
@@ -367,14 +356,14 @@ public sealed record JourneyExport(
     /// this server isn't.
     /// </param>
     public static Task<JourneyExport?> FindAsync(
-        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
+        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default,
         bool forRepository = false, AssetStore? assets = null, bool assetReferences = false) =>
         // The map and the Assets are as they were at one moment, so that no Asset names a Concept the file hasn't.
         db.ReadTogetherAsync(
-            () => ReadAsync(db, journeyId, personId, now, ct, personalText, forRepository, assets, assetReferences), ct);
+            () => ReadAsync(db, journeyId, personId, now, ct, forRepository, assets, assetReferences), ct);
 
     private static async Task<JourneyExport?> ReadAsync(
-        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct, bool personalText,
+        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct,
         bool forRepository, AssetStore? assets, bool assetReferences)
     {
         assetReferences &= !forRepository;
@@ -401,8 +390,7 @@ public sealed record JourneyExport(
         var missing = new HashSet<Guid>();
         if (assets is not null || assetReferences)
         {
-            bool personal = personalText && !forRepository;
-            journey.Assets.AddRange((await AssetEndpoints.ListAsync(db, journeyId, null, ct)).Where(a => personal || a.Visibility == Visibility.Public));
+            journey.Assets.AddRange(await AssetEndpoints.ListAsync(db, journeyId, null, ct));
             // One cut short is as good as missing: an import would refuse the whole journey for it.
             missing.UnionWith(journey.Assets.Where(a => a.Kind.HasFile() && assets?.Has(journeyId, a.Id, a.Size) == false).Select(a => a.Id));
         }
@@ -418,7 +406,7 @@ public sealed record JourneyExport(
                 files[asset.Id] = asset.Kind.HasFile() && !assetReferences && !missing.Contains(asset.Id) ? assets!.Open(journeyId, asset.Id) : null;
             }
 
-            return Of(journey, now, personalText, personId, forRepository, files, carriedTo, assetReferences, missing);
+            return Of(journey, now, personId, forRepository, files, carriedTo, assetReferences, missing);
         }
         catch
         {
@@ -474,16 +462,11 @@ public sealed record JourneyExport(
     /// <param name="assetReferences">Whether each image and PDF goes in as a reference to its file rather than its bytes.</param>
     /// <param name="missing">Those whose file is missing, which get no reference: there is nothing to refer to.</param>
     public static JourneyExport Of(
-        KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
+        KnowledgeJourney journey, DateTime now, Guid? personId = null, bool forRepository = false,
         IReadOnlyDictionary<Guid, FileStream?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null,
         bool assetReferences = false, IReadOnlySet<Guid>? missing = null)
     {
-        personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
-        // A Concept whose whole text stays out is one the reader of the file has yet to explore, and no Bridge ends on it.
-        var untold = personalText
-            ? []
-            : journey.Concepts.Where(c => c.ExploredAt is not null && c.Sections.TrueForAll(s => s.Visibility == Visibility.Personal)).ToHashSet();
         return new(
             FormatName, CurrentVersion, forRepository ? journey.UpdatedAt : now,
             new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
@@ -492,34 +475,34 @@ public sealed record JourneyExport(
             // A file has each Concept after the one it grew from.
             [.. KnowledgeJourney.ParentsFirst(journey.Concepts).Select(c => new ConceptPart(
                 View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
-                c.ExploredAt is null || untold.Contains(c) ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
-                c.SuggestedAt, untold.Contains(c) ? null : c.ExploredAt, c.OpenedAt,
-                [.. c.Sections.Where(s => personalText || s.Visibility == Visibility.Public)
-                    .OrderBy(s => s.Position)
+                c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
+                c.SuggestedAt, c.ExploredAt, c.OpenedAt,
+                [.. c.Sections.OrderBy(s => s.Position)
                     .Select((s, position) => new SectionPart(
                     position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                     [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
-                    [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.From(p, personalText))],
+                    [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.From(p))],
                     s.Asset is null ? null : View.Of(s.Asset),
                     s.Zotero,
                     s.Provider,
                     s.Sources,
                     View.Of(s.Media),
                     s.Id,
-                    Writer(s.Agent),
-                    s.Visibility))],
+                    Writer(s.Agent)))],
                 forRepository ? null : c.Reader,
-                personalText || c.Anchor is not { } item || !SourceCatalog.IsPersonal(item.SourceId, item.ItemKey) ? c.Anchor : null,
+                c.Anchor,
                 c.OtherNames.Count == 0 ? null : c.OtherNames,
                 c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
                 c.HopLabel,
                 c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null,
-                !personalText || c.Pages.Count == 0 ? null
-                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))],
+                c.Pages.Count == 0 ? null
+                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, forRepository ? null : p.Reader, p.AddedAt))],
                 c.MergedNames.Count == 0 ? null : c.MergedNames,
-                Timelines.Shown(c.Events, new(c.Sections), personalText ? Timelines.Reader.OfAll : Timelines.Reader.OfPublic) is not { Count: > 0 } events ? null
+                Timelines.Shown(c.Events, new(c.Sections)) is not { Count: > 0 } events ? null
                     : [.. events.Select(e => new EventPart(
-                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Visibility, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))], c.WikipediaLinked, c.HopEvidence?.Visible(personalText)))],
+                        e.Event.Name, e.Event.Date, e.Event.WrittenAt, e.Event.Quote, Writer(e.Event.Agent), e.Event.Model))],
+                c.WikipediaLinked,
+                HopEvidencePart.From(c.HopEvidence)))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
@@ -528,21 +511,21 @@ public sealed record JourneyExport(
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
-                    b.To is { } to && !untold.Contains(to) ? View.Id(to) : null, b.Why,
-                    b.To is not null && !untold.Contains(b.To) ? b.ClosingWikipediaLinked : null,
-                    b.To is not null && !untold.Contains(b.To) ? b.ClosingEvidence?.Visible(personalText) : null))],
+                    b.To is { } to ? View.Id(to) : null, b.Why,
+                    b.To is null ? null : b.ClosingWikipediaLinked,
+                    b.To is null ? null : HopEvidencePart.From(b.ClosingEvidence)))],
             [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
-                .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
+                .Where(a => assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(
                     $"a{a.Id:N}", a.Kind, a.Origin, a.Title, a.MediaType, a.Width, a.Height, a.AddedAt,
                     [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))],
                     null,
-                    a.Visibility, forRepository ? null : a.Reader, a.AgentName, a.Text,
+                    forRepository ? null : a.Reader, a.AgentName, a.Text,
                     a.Derivation is { } from
                         ? new DerivationPart(
                             a.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName,
                             carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
-                            from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
+                            from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt)
                         : null,
                     assetReferences && a.Kind.HasFile() && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null,
                     a.Map)

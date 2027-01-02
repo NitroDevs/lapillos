@@ -60,7 +60,7 @@ public static partial class AgentAssetTools
     [Description(
         "The Inline Diagrams in a Concept's current text: each completed Mermaid fence, with its Section, where it starts, " +
         "its text, whether the app draws it and, once kept, its Asset. At most 100, from skip: ask again with skip to read on. " +
-        "Pass these to extract_diagrams to keep some of them. Personal Sections only through a token that includes personal text.")]
+        "Pass these to extract_diagrams to keep some of them.")]
     public static async Task<CallToolResult> ListDiagrams(
         IHttpContextAccessor accessor,
         [Description(Journey)] Guid journeyId,
@@ -75,14 +75,14 @@ public static partial class AgentAssetTools
         }
 
         var db = AgentTools.Db(http);
-        if (await InlineDiagramsAsync(db, journeyId, JourneyEndpoints.IdOf(conceptId), me.IncludesPersonal, ct) is not { } found)
+        if (await InlineDiagramsAsync(db, journeyId, JourneyEndpoints.IdOf(conceptId), ct) is not { } found)
         {
             return ConceptNotFound();
         }
 
         var page = found.Skip(Math.Max(0, skip)).Take(MaxListed).ToList();
         int concept = JourneyEndpoints.IdOf(conceptId);
-        var kept = await KeptDiagramsAsync(db, journeyId, concept, page, me, ct);
+        var kept = await KeptDiagramsAsync(db, journeyId, concept, page, ct);
         var copies = await SectionCopies.OfConceptAsync(db, concept, ct);
         return AgentTools.Answer(
             page.Select(d => View(conceptId, d, kept, copies)).ToList(),
@@ -93,8 +93,7 @@ public static partial class AgentAssetTools
     [Description(
         "Keeps Inline Diagrams as Assets of the journey, each linked with its Concept, without changing the text or asking a " +
         "model: the Diagrams named in diagrams, as list_diagrams gives them, or the first 50 in a Concept's current text. " +
-        "Asking again for one already kept answers alreadySaved with its Asset. Only Diagrams the app draws are kept. Each " +
-        "Asset starts personal, so this needs a token that includes personal text.")]
+        "Asking again for one already kept answers alreadySaved with its Asset. Only Diagrams the app draws are kept.")]
     public static async Task<CallToolResult> ExtractDiagrams(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -110,19 +109,11 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        // Every kept Diagram starts personal, and one from a personal Section stays so: a token that can't read personal
-        // Assets would keep what it can't then read, link or name, from text it may not read either.
-        if (!me.IncludesPersonal)
-        {
-            return AgentTools.Refused(StatusCodes.Status403Forbidden, PersonalTextNeeded,
-                "Keeping Diagrams needs a token that includes personal text, as each one starts personal.");
-        }
-
         List<DiagramOccurrence> wanted;
         bool more = false;
         if (conceptId is not null && diagrams is null)
         {
-            if (await InlineDiagramsAsync(AgentTools.Db(http), journeyId, JourneyEndpoints.IdOf(conceptId), personal: true, ct) is not { } found)
+            if (await InlineDiagramsAsync(AgentTools.Db(http), journeyId, JourneyEndpoints.IdOf(conceptId), ct) is not { } found)
             {
                 return ConceptNotFound();
             }
@@ -158,16 +149,12 @@ public static partial class AgentAssetTools
             JourneyEndpoints.Json);
     }
 
-    /// <summary>403: the tool keeps what starts personal, and the token doesn't include personal text.</summary>
-    public const string PersonalTextNeeded = "personalTextNeeded";
-
     private sealed record FoundDiagram(int SectionId, MermaidFence Fence);
 
     /// <summary>
-    /// The completed Mermaid fences in the Concept's current Sections, in order, leaving out personal Sections unless
-    /// <paramref name="personal"/>; nothing when the journey has no such Concept.
+    /// The completed Mermaid fences in the Concept's current Sections, in order; nothing when the journey has no such Concept.
     /// </summary>
-    private static async Task<List<FoundDiagram>?> InlineDiagramsAsync(LapillosDb db, Guid journeyId, int conceptId, bool personal, CancellationToken ct)
+    private static async Task<List<FoundDiagram>?> InlineDiagramsAsync(LapillosDb db, Guid journeyId, int conceptId, CancellationToken ct)
     {
         var concepts = db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).Where(c => c.Id == conceptId);
         if (conceptId <= 0 || !await concepts.AnyAsync(ct))
@@ -176,17 +163,16 @@ public static partial class AgentAssetTools
         }
 
         var sections = await concepts.SelectMany(c => c.Sections)
-            .Where(s => personal || s.Visibility == Visibility.Public)
             .OrderBy(s => s.Position).Select(s => new { s.Id, s.Text }).ToListAsync(ct);
         return [.. sections.SelectMany(s => MermaidFences.Find(s.Text, ct).Select(f => new FoundDiagram(s.Id, f)))];
     }
 
     /// <summary>
-    /// The Diagram Assets these occurrences of one Concept became, that this token may read, by the Section (as
+    /// The Diagram Assets these occurrences of one Concept became, by the Section (as
     /// <see cref="SectionCopies"/> groups its copies), where the fence starts and its text's hash.
     /// </summary>
     private static async Task<Dictionary<(int, int, string), Guid>> KeptDiagramsAsync(
-        LapillosDb db, Guid journeyId, int conceptId, List<FoundDiagram> found, AgentCaller me, CancellationToken ct)
+        LapillosDb db, Guid journeyId, int conceptId, List<FoundDiagram> found, CancellationToken ct)
     {
         if (found.Count == 0)
         {
@@ -197,7 +183,6 @@ public static partial class AgentAssetTools
         var sections = found.SelectMany(d => copies.With(d.SectionId)).Distinct().ToList();
         var kept = await db.Assets.AsNoTracking()
             .Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram && a.FromSectionId != null && sections.Contains(a.FromSectionId.Value))
-            .Where(a => me.IncludesPersonal || a.Visibility == Visibility.Public)
             // The oldest, as the writer finds it, should an import have brought two of the same occurrence.
             .OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
             .Select(a => new { Section = a.FromSectionId!.Value, a.Derivation!.At, a.Sha256, a.Id })

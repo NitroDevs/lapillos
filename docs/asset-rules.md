@@ -1,67 +1,46 @@
-# Who sees, copies, exports and imports an Asset
+# Who sees, copies, exports and imports a journey and its Assets
 
-Each [Asset](using-the-app.md#assets) belongs to one Knowledge Journey and is either personal or public. That, and who
-is asking, settles who sees it, which exports hold it and who can copy it. The app and the
-[MCP server](mcp-server.md) are two ways into the same journeys, so the same rules hold in both.
-
-An Asset starts personal. Only the journey's owner can make it public, in the app.
+A Knowledge Journey is private or public, and everything in it goes as far as it does: its text, its quotes, its dates and
+its [Assets](using-the-app.md#assets). Nothing inside one is hidden from somebody who may open it
+([ADR 0045](adr/0045-a-journey-is-private-or-public.md)). The app and the [MCP server](mcp-server.md) are two ways into
+the same journeys, so the same rules hold in both.
 
 ## Who sees it
 
-| Who | Personal Asset | Public Asset |
-| --- | --- | --- |
-| Anyone who may open the journey in the app: its owner, and People it is shared with | Yes | Yes |
-| An agent whose token includes personal text, for the same journeys as its Person | Yes | Yes |
-| An agent whose token doesn't | No | Yes |
-| A public link | No | Beside the Concepts the link shows |
+| Who | What they see |
+| --- | --- |
+| Its owner, and People it is shared with | All of it |
+| An agent, through a token of one of those People | The same as that Person |
+| Anyone with its public link | All of its text, quotes and dates, and the Assets that what is shown there uses |
+| Anyone else | Nothing. It is answered as one that doesn't exist |
 
-A map can give away an exact address, such as someone's home: making it public shows that to everyone with the link.
+On a public link an Asset is there when it is linked with a Concept the link shows, or is a PDF that the text shown
+quotes. Its file can be downloaded, a PDF in full, with whatever the file says about itself. A map can give away an exact
+address, such as someone's home. Topics nobody has explored aren't shown, and nor is an Asset that only they have.
 
-Seeing a personal Asset isn't permission to take it along. A Person whom a journey is shared with sees its personal
-Assets in the app, but no export of theirs holds them.
+What a public link never says, whoever's journey it is: its owner, who supplied or read what, Chats, costs and earlier
+Versions. [The Public preview](sign-in-and-sharing.md#the-public-preview) lists what it does show.
 
-### Text written from a PDF
-
-A question can be answered [from a PDF](using-the-app.md#citing-a-pdf). The answer is a Section, not an Asset, with rules of
-its own:
-
-| | Until the owner makes the answer public | Once it is public |
-| --- | --- | --- |
-| Anyone who may open the journey in the app | The answer, and what it cites with its page | The same |
-| An agent whose token includes personal text | The same | The same |
-| A public link, an agent whose token doesn't, and an export that isn't the owner's, is for a repository or leaves out personal text | Nothing | The answer. Its citations say "A PDF kept with this journey", not which PDF, page or words |
-
-Making the PDF itself public changes none of this.
+What is added to a journey with a public link shows on it at once, whoever adds it. The app says so beside the choice of a
+file, a place or a PDF to answer from.
 
 ## Which export holds it
 
 | Export | In the app | Through MCP | Assets it holds | Images and PDFs |
 | --- | --- | --- | --- | --- |
-| Whole journey | **Export journey** | `export_journey` with `withFiles` | The owner's: all. Anyone else's: public ones | Their bytes, in `data` |
-| For a repository | **Export for a repository** | `export_journey` with `forRepository` | Public ones, whoever exports | Their bytes, in `data` |
-| For an agent at work here | | `export_journey` | The owner's: all. Anyone else's: public ones | A `reference` to where each is kept |
+| Whole journey | **Export journey** | `export_journey` with `withFiles` | All | Their bytes, in `data` |
+| For a repository | **Export for a repository** | `export_journey` with `forRepository` | All | Their bytes, in `data` |
+| For an agent at work here | | `export_journey` | All | A `reference` to where each is kept |
 
-- An agent's export counts as its owner's only through a token that includes personal text.
-- A Diagram is its Mermaid text, and a map its place or coordinates, so every export that may hold one holds it whole.
-- The first two are the same file from the app and from an agent, for the same Person: only `exportedAt` differs, and in
-  a repository's file nothing does.
+- **Only the journey's owner exports it,** in the app or through an agent of theirs. Anyone else is refused with `ownerOnly`.
+- A file for a repository holds all the text and files too. It leaves out who read the journey and where they were.
+- A Diagram is its Mermaid text, and a map its place or coordinates, so every export holds one whole.
+- The first two are the same file from the app and from an agent: only `exportedAt` differs, and in a repository's file
+  nothing does.
 - A `reference` works only on the server it came from, and only while the original is there and unchanged. It keeps the
   answer small, for an agent that reads and edits on this server.
 - A journey holds at most 12 MB of Assets, about 16 MB in base64, so a file with them inside fits the 20 MB an import takes
   unless the journey's text is several megabytes too. `export_journey` refuses a larger one with `exportTooLarge`.
-
-```mermaid
-flowchart TD
-    Export[An export of a journey] --> Repository{For a repository?}
-    Repository -- Yes --> Public[Public Assets only]
-    Repository -- No --> Owner{"By its owner, and through a token<br>with personal text if by an agent?"}
-    Owner -- Yes --> All[Every Asset]
-    Owner -- No --> Public
-    All --> Files{"By an agent, without<br>withFiles or forRepository?"}
-    Public --> Files
-    Files -- Yes --> References["Images and PDFs by reference"]
-    Files -- No --> Bytes["Images and PDFs with their bytes"]
-```
 
 Which to choose depends on what the file is for:
 
@@ -76,8 +55,10 @@ Which to choose depends on what the file is for:
 ## What an import does
 
 An import makes a new journey, which belongs to whoever imports it, and saves its own copy of each file. Changing or
-deleting the original later doesn't touch the copy, nor the other way round. Each Asset comes in public or personal as
-the file says, except a Diagram copied from a personal Section, which stays personal unless that Section comes in public.
+deleting the original later doesn't touch the copy, nor the other way round. It is private until its new owner shares it.
+
+A file from before version 48 may mark parts of it personal. They are imported as the rest is, and the answer says how many
+there were, in `partsOncePersonal`, as everyone the journey is shared with will see them.
 
 An image or PDF comes from the first of these that the file has:
 
@@ -93,9 +74,7 @@ flowchart TD
     Check -- No --> Refused
     Data -- No --> Read{"May the importer read<br>the journey it names?"}
     Read -- No --> Refused["Nothing is imported,<br>and the answer names each problem"]
-    Read -- Yes --> Take{"Is the Asset public, or the importer that journey's<br>owner, with personal text if through an agent?"}
-    Take -- No --> Refused
-    Take -- Yes --> Same{"Is the original there,<br>with the same size and sha256?"}
+    Read -- Yes --> Same{"Is the original there,<br>with the same size and sha256?"}
     Same -- No --> Refused
     Same -- Yes --> Copy
 ```
@@ -107,13 +86,12 @@ It is all or nothing: one file that can't be read, and nothing is imported. The 
 
 ## Scenarios
 
-Ada owns the journey Lava, which has three Assets: a public Diagram, a public PDF named Field notes, and a personal
-photo named Night flow. She has shared Lava with everyone to read, so Bea can open it. Kai runs a Lapillos of his own.
+Ada owns the journey Lava, which has three Assets: a Diagram, a PDF named Field notes, and a photo named Night flow. She
+has shared Lava with everyone to read, so Bea can open it. Kai runs a Lapillos of their own.
 
 ### Ada's agent copies Lava on the same server
 
-Her agent's token includes personal text. It exports Lava, with both files by reference, changes a few Sections and
-imports the result.
+It exports Lava, with both files by reference, changes a few Sections and imports the result.
 
 ```mermaid
 sequenceDiagram
@@ -129,17 +107,16 @@ sequenceDiagram
 
 ### Bea imports Ada's agent's file
 
-The file names both files by reference. Bea may read Lava, and Field notes is public, so its reference works for her. Night
-flow is personal. Bea can see it in the app, but it isn't hers to copy, so the import is refused and names Night flow.
-Bea's own export of Lava, from the app or her agent, leaves Night flow out and imports without trouble.
+The file names both files by reference. Bea may read Lava, so both references work for them, and the import makes a journey
+of Bea's own. Bea can't export Lava, as it is Ada's: the file has to come from Ada.
 
-### Kai imports it on his own server
+### Kai imports it on their own server
 
-His server doesn't have Lava, so neither reference leads anywhere. Nothing is imported, and the answer names both Assets.
+Their server doesn't have Lava, so neither reference leads anywhere. Nothing is imported, and the answer names both Assets.
 The same happens to someone on Ada's server who may not open Lava.
 
-What works is a file with the bytes inside: Ada's **Export journey**, or her agent's `export_journey` with `withFiles`. It
-holds Night flow too, as it is Ada's own export. For a file without it, she can use **Export for a repository**.
+What works is a file with the bytes inside: Ada's **Export journey**, or her agent's `export_journey` with `withFiles`.
+To leave Night flow out, she imports the file herself, deletes the photo from the copy, and exports that.
 
 ### The original has gone
 
@@ -156,15 +133,15 @@ it is. To add an image it puts the bytes in a new Asset's `data`. Ada imports th
 
 ### Lava goes in a repository
 
-Ada, or her agent with `forRepository`, exports Lava for a repository and commits it as `lava.lapillos.json`. It holds the
-Diagram and Field notes with its bytes, but not Night flow, no personal text and no reader's name. Exported again
-unchanged, it is the same file, so a commit shows only real changes. Kai clones the repository and imports the file, on
-his own server, with nothing to fetch from Ada's.
+Ada, or her agent with `forRepository`, exports Lava for a repository and commits it as `lava.lapillos.json`. It holds all
+three Assets, with the bytes of both files, and no reader's name. Everyone who can read the repository can read it.
+Exported again unchanged, it is the same file, so a commit shows only real changes. Kai clones the repository and imports
+the file, on their own server, with nothing to fetch from Ada's.
 
 ## Where the rules are in the code
 
-- Which Assets an export holds: `JourneyExport.FindAsync`.
+- What an export holds: `JourneyExport.FindAsync`.
 - What an import takes from `data` and from a reference: `JourneyImport.AssetFrom` and `JourneyImport.ReadReferencedAsync`.
-- What a public link shows: `AssetEndpoints.PublicAsync`.
+- What a public link shows: `AssetEndpoints.BesideAsync`.
 - Which kinds have a file, and which are whole in themselves: `AssetKinds`.
 - What an agent sees: `AgentAssetTools`.

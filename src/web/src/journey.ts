@@ -279,7 +279,6 @@ export function useJourney(
               model,
               provider,
               sources,
-              visibility,
             } = event;
             patch(id, (c) => ({
               sections: c.sections!.map((s, i) =>
@@ -295,7 +294,6 @@ export function useJourney(
                       model,
                       provider,
                       sources,
-                      visibility,
                     }
                   : s,
               ),
@@ -430,7 +428,7 @@ export function useJourney(
   /**
    * Explores a Related Topic and returns the id of the Concept to show. If that name is already on the
    * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy. The existing one
-   * is explored too if it has no text, as after an import without its personal text.
+   * is explored too if it has no text, as after an import without its text.
    */
   const explore = useCallback(
     (topicId: string): string => {

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Lapillos;
@@ -7,8 +8,6 @@ namespace Lapillos;
 public record AgentEventPart(
     [property: Description("What happened: one line of at most 60 characters.")] string Name,
     [property: Description(AgentEventPart.Dates)] string Date,
-    [property: Description("public, or personal, which keeps it off a public link. Required.")]
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
     [property: Description(
         "Words that give its date, or part of it, such as one end of a stretch, copied from one Passage the Concept's text cites now: " +
         "8 letters to 300 characters. Leave it out when no Passage there does: the Event then shows as your claim.")] string? Quote = null)
@@ -21,6 +20,10 @@ public record AgentEventPart(
         "Event as well only when it matters by itself, such as a founding or a surrender. Add no stretch for the whole life of a " +
         "person, a place or an institution. Ends may be of different kinds, as in 1865?/1877-03. A year before the common era " +
         "is negative, with 0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
+
+    /// <summary>Members it doesn't have, such as the visibility it once had (<see cref="FormerMarks"/>).</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Others { get; init; }
 }
 
 /// <summary>One Concept's Events, whole, as an agent gives them.</summary>
@@ -40,14 +43,13 @@ public static partial class JourneyImport
     /// <summary>An Event from a file or an agent, checked, with any problem's path within it.</summary>
     /// <exception cref="ImportException">Something in it can't be taken.</exception>
     internal static DatedEvent EventFrom(
-        string? name, string? date, string? quote, Visibility visibility, AgentWriter? agent, string? model, DateTime writtenAt)
+        string? name, string? date, string? quote, AgentWriter? agent, string? model, DateTime writtenAt)
     {
         Require(quote is null || (quote.Length is > 0 and <= DatedEvent.MaxQuote && !quote.Any(char.IsControl)), "$.quote",
             $"An Event's quote is 1 to {DatedEvent.MaxQuote} characters of a Passage, with no line breaks.");
         return new(TimelineName(name, "An Event"), TimelineDate(date).Text, writtenAt)
         {
             Quote = quote,
-            Visibility = visibility,
             Agent = agent,
             Model = model,
         };
@@ -95,9 +97,9 @@ public static partial class JourneyImport
     private static IEnumerable<DatedEvent> EventsOf(JourneyExport.ConceptPart part, string name) =>
         (part.Events ?? []).Select((e, i) => At($"$.events[{i}]", () =>
         {
-            Require(e is not null && Enum.IsDefined(e.Visibility), $"An Event of \"{name}\" is empty, or has a visibility Lapillos doesn't know.");
+            Require(e is not null, $"An Event of \"{name}\" is empty.");
             return EventFrom(
-                e!.Name, e.Date, e.Quote, e.Visibility, AgentOf(e.Agent, $"an Event of \"{name}\""),
+                e!.Name, e.Date, e.Quote, AgentOf(e.Agent, $"an Event of \"{name}\""),
                 Optional(e.Model, Short, "The model that gave an Event"), Utc(e.WrittenAt));
         }));
 

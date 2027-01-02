@@ -210,7 +210,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             dated.Property(e => e.Name).HasMaxLength(MapLimits.Name);
             dated.Property(e => e.Date).HasMaxLength(EventDate.MaxLength);
             dated.Property(e => e.Quote).HasMaxLength(DatedEvent.MaxQuote);
-            dated.Property(e => e.Visibility).HasConversion<string>().HasMaxLength(10);
             // The agent that gave it, if one did. Its Person isn't a key, as a Section's isn't.
             dated.Property(e => e.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
             dated.Property(e => e.AgentReader).HasMaxLength(Readers.MaxName);
@@ -269,7 +268,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 source.Property(u => u.Use).HasConversion<string>();
             });
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
-            section.Property(s => s.Visibility).HasConversion<string>().HasMaxLength(10);
             // The agent that wrote it, if one did. Its Person isn't a key, as a file's agent may be someone elsewhere.
             section.Ignore(s => s.Agent);
             section.Property(s => s.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
@@ -322,7 +320,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
             passage.Property(p => p.SourceId).HasMaxLength(40);
             passage.Property(p => p.Presentation).HasConversion<string>();
-            passage.Property(p => p.Visibility).HasConversion<string>().HasMaxLength(10);
         });
         model.Entity<ModelCall>(call =>
         {
@@ -452,7 +449,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             asset.Property(a => a.Title).HasMaxLength(AssetLimits.Title);
             asset.Property(a => a.MediaType).HasMaxLength(100);
             asset.Property(a => a.Sha256).HasMaxLength(64);
-            asset.Property(a => a.Visibility).HasConversion<string>().HasMaxLength(10);
             asset.Property(a => a.Reader).HasMaxLength(Readers.MaxName);
             asset.Property(a => a.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
             // People are never deleted, only removed, so what they supplied stays theirs.
@@ -476,7 +472,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 from.Property(d => d.Provider).HasColumnName("FromProvider");
                 from.Property(d => d.Agent).HasColumnName("FromAgent").HasMaxLength(AgentTokenLimits.MaxName);
                 from.Property(d => d.WrittenAt).HasColumnName("FromWrittenAt");
-                from.Property(d => d.Personal).HasColumnName("FromPersonal");
             });
         });
         model.Entity<Association>(association =>

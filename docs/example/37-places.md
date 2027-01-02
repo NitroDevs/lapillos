@@ -3,10 +3,10 @@ name: Places
 parent: Assets
 why: Keep where something happened, a click from Google Maps
 summary: Keep a place, a point or an area with a journey, and open it in Google Maps when you need it.
-written: 2026-12-27
+written: 2027-01-01
 model: claude-opus-5-6
 also: Maps, Google Maps, Location
-link: start out as | Personal and public text
+link: show as the rest does in | Private or public
 page: docs/using-the-app.md | Using the app
 page: docs/adr/0033-a-place-is-kept-and-its-link-is-built.md | Why a place is kept, not its link
 event: 2026-12-28 | Places on a map
@@ -23,4 +23,4 @@ A journey about an eruption, a battle or a building is easier to follow with the
 
 **What Google sees.** Nothing, until someone opens the place in Google Maps. There is no map inside the page.
 
-A place starts personal. Making it public shows exactly where it is, so think twice about a home.
+A public journey shows exactly where its places are, so think twice about a home.

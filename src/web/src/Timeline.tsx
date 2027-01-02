@@ -1034,9 +1034,6 @@ function EventMore({
         {event.agent && ` Dated by ${event.agent.name}, an agent.`}
         {by && (by.name ? ` Corrected by ${by.name}.` : " Corrected by hand.")}
       </p>
-      {event.visibility === "personal" && (
-        <p>Personal: a public link leaves it out.</p>
-      )}
       <p>
         In <strong>{concept.name}</strong>
       </p>

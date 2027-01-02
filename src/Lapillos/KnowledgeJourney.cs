@@ -31,31 +31,6 @@ public enum ConceptOrigin
     Agent,
 }
 
-/// <summary>
-/// Whether a Section or Passage may show on a public link. A Passage from a personal Source is always held back, whatever
-/// this says: it can hide more, never show what the Source keeps back.
-/// </summary>
-public enum Visibility
-{
-    /// <summary>Shows on a public link, unless its Source is personal.</summary>
-    Public,
-    /// <summary>
-    /// Kept off a public link: a Section is left out with its Passages, and a Passage keeps its title and reference but
-    /// not its text.
-    /// </summary>
-    Personal,
-}
-
-public static class Visibilities
-{
-    /// <summary>
-    /// Whether a Passage's text is kept back where personal text is: on a public link, in an export without personal text,
-    /// and from an agent whose token doesn't include it.
-    /// </summary>
-    public static bool KeptBack(this Passage p) =>
-        p.Visibility == Visibility.Personal || SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
-}
-
 /// <summary>The agent that wrote a Section through the MCP server, for its Person.</summary>
 /// <param name="Name">The name its <see cref="AgentToken"/> was given, such as "Claude Code".</param>
 /// <param name="ReaderId">The Person it wrote for. Empty in a file exported for a repository.</param>
@@ -497,11 +472,6 @@ public partial class KnowledgeJourney
     /// <param name="section">The one Section that matters, for <see cref="RequestKind.OwnTopic"/>.</param>
     /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
     /// <param name="documents">The PDFs kept with the journey to answer a Question from.</param>
-    /// <remarks>
-    /// Text written from the journey's PDFs is left out while it is personal, unless what is asked for stays personal too, as
-    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it. No personal text at
-    /// all is given to tie merged topics together, as drawing on the text is what that asks for.
-    /// </remarks>
     public ConceptRequest RequestFor(
         Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null,
         IReadOnlyList<DocumentText>? documents = null) => new(
@@ -510,10 +480,7 @@ public partial class KnowledgeJourney
         [.. PathTo(concept)],
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
-        section?.Text ?? string.Join("\n\n", concept.Sections
-            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 }
-                || (kind == RequestKind.TieTogether ? s.Visibility != Visibility.Personal : !s.IsPersonalFromDocuments))
-            .Select(s => s.Text)),
+        section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
         Sources,
         question,
         highlight,
@@ -577,12 +544,11 @@ public partial class KnowledgeJourney
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
         IEnumerable<SectionSource>? sources = null, IEnumerable<Passage>? cited = null, Asset? asset = null, string? provider = null,
-        IEnumerable<Asset>? media = null, AgentWriter? agent = null, Visibility visibility = Visibility.Public)
+        IEnumerable<Asset>? media = null, AgentWriter? agent = null)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
             Agent = agent,
-            Visibility = visibility,
             Sources = [.. sources ?? []],
             Passages = [.. cited ?? []],
             Asset = asset,
@@ -611,12 +577,6 @@ public partial class KnowledgeJourney
 
         int version = concept.Sections.Concat(concept.EarlierSections).Max(s => s.Version) + 1;
         var earlier = concept.Sections.OrderBy(s => s.Position).ToList();
-        // Written again by the app, a Passage it cites once more stays personal if it was. An agent says it of each itself.
-        foreach (var part in rewritten.Where(r => r.Agent is null))
-        {
-            KeepPersonal(earlier, part.Cited);
-        }
-
         SetAside(concept);
         foreach (var (part, position) in rewritten.Select((r, i) => (r, i)))
         {
@@ -624,7 +584,6 @@ public partial class KnowledgeJourney
             {
                 Version = version,
                 Agent = part.Agent,
-                Visibility = part.Visibility ?? earlier[position].Visibility,
                 Provider = part.Provider,
                 Sources = [.. part.Sources],
                 Passages = [.. part.Cited],
@@ -640,9 +599,7 @@ public partial class KnowledgeJourney
 
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
-    /// Bringing text back publishes nothing: a Section comes back personal where it counts as personal now
-    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, or was where there is none now, and so does a Passage the text it replaces keeps
-    /// personal, with every copy of that Section. Needs the Concept's earlier Sections loaded, and all the Passages.
+    /// Needs the Concept's earlier Sections loaded.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
     public bool Restore(Concept concept, int version, DateTime now)
@@ -658,27 +615,9 @@ public partial class KnowledgeJourney
             return false;
         }
 
-        var replaced = concept.Sections.ToList();
-        var personal = replaced.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
-        // A place the text has no Section in now, as after bringing back a shorter Version, says what any Version's there does.
-        personal.UnionWith(concept.EarlierSections.Where(s => s.Position >= replaced.Count && s.Visibility == Visibility.Personal).Select(s => s.Position));
-        var marks = SectionMarks.Of(concept);
         SetAside(concept);
-        var copies = SectionCopies.Of([.. concept.EarlierSections.Select(s => (s.Id, s.CarriedFromId))]);
         foreach (var section in chosen)
         {
-            bool hidden = personal.Contains(section.Position) || marks.IsPersonal(section.Id);
-            foreach (var copy in concept.EarlierSections.Concat(concept.Sections).Where(s => copies.Of(s.Id) == copies.Of(section.Id)))
-            {
-                copy.Visibility = hidden ? Visibility.Personal : copy.Visibility;
-                foreach (var passage in copy.Passages.Where(p => marks.IsPersonal(section.Id, p.Number)))
-                {
-                    passage.Visibility = Visibility.Personal;
-                }
-
-                KeepPersonal(replaced, copy.Passages);
-            }
-
             concept.EarlierSections.Remove(section);
             concept.Sections.Add(section);
         }
@@ -694,16 +633,6 @@ public partial class KnowledgeJourney
     {
         section.LoseCitations(text);
         UpdatedAt = now;
-    }
-
-    /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
-    internal static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
-    {
-        var personal = sections.SelectMany(s => s.Passages).Where(p => p.Visibility == Visibility.Personal).ToList();
-        foreach (var passage in passages.Where(p => personal.Exists(q => q.IsSame(p))))
-        {
-            passage.Visibility = Visibility.Personal;
-        }
     }
 
     private static void SetAside(Concept concept)
@@ -857,7 +786,7 @@ public partial class KnowledgeJourney
     /// mean something else here.
     /// </summary>
     /// <remarks>
-    /// One that others were merged into may be Unexplored, in a journey imported from a file without its personal text.
+    /// One that others were merged into may be Unexplored, in a journey imported from a file that left its text out.
     /// </remarks>
     public Concept? FindOnMap(string name)
     {
@@ -1127,14 +1056,9 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public List<Highlight> Highlights { get; private set; } = [];
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
     public Concept? Topic { get; set; }
-    /// <summary>Personal keeps it off a public link, with its Passages.</summary>
-    public Visibility Visibility { get; set; }
 
     /// <summary>Whether it was written from PDFs kept with the journey, whether or not its text cites them.</summary>
     public bool DrawsOnDocuments => Sources.Exists(s => s.SourceId == SuppliedDocuments.Id);
-
-    /// <summary>Whether it was written from the journey's PDFs, and its owner hasn't made it public.</summary>
-    public bool IsPersonalFromDocuments => Visibility == Visibility.Personal && DrawsOnDocuments;
 
     /// <summary>
     /// The Section of the Concept's earlier text that this one is, carried unchanged into a new Version beside one written
@@ -1187,12 +1111,12 @@ public class Section(int position, string text, string model, DateTime writtenAt
 public record RewrittenSection(
     string Text, string Model, string? Provider, DateTime WrittenAt, IReadOnlyList<SectionSource> Sources,
     IReadOnlyList<Passage> Cited, Asset? Asset, IReadOnlyList<Asset>? Media = null, AgentWriter? Agent = null,
-    Visibility? Visibility = null, int? CarriedFrom = null)
+    int? CarriedFrom = null)
 {
     /// <summary>A Section as it is, to keep beside one written afresh, with copies of what it holds.</summary>
     public static RewrittenSection Kept(Section s) => new(
         s.Text, s.Model, s.Provider, s.WrittenAt, [.. s.Sources.Select(x => x with { })], [.. s.Passages.OrderBy(p => p.Number).Select(p => p.Numbered(p.Number))],
-        s.Asset?.Copy(), [.. s.Media.Select(m => m.Copy())], s.Agent, s.Visibility, s.Id);
+        s.Asset?.Copy(), [.. s.Media.Select(m => m.Copy())], s.Agent, s.Id);
 }
 
 /// <summary>What one Source gave one Section.</summary>
@@ -1356,11 +1280,6 @@ public class Passage(int number, string title, string? heading, string text, str
     public string? Handle { get; init; }
     public Presentation Presentation { get; init; }
     /// <summary>
-    /// Personal keeps its text off a public link and out of an export without personal text. A Passage from a personal
-    /// Source is held back whatever this says.
-    /// </summary>
-    public Visibility Visibility { get; set; }
-    /// <summary>
     /// Its text is an agent's own words for what the item says, as the agent said when it cited it, rather than an excerpt.
     /// </summary>
     public bool Paraphrased { get; init; }
@@ -1380,7 +1299,6 @@ public class Passage(int number, string title, string? heading, string text, str
         Byline = Byline,
         Handle = Handle,
         Presentation = Presentation,
-        Visibility = Visibility,
         Paraphrased = Paraphrased,
     };
 
@@ -1392,19 +1310,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Byline = Byline,
         Handle = Handle,
         Presentation = Presentation,
-        Visibility = Visibility,
         Paraphrased = Paraphrased,
     };
 
-    /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
-    public Passage WithoutText() => new(Number, Title, Heading, "", Locator, RetrievedAt)
-    {
-        SourceId = SourceId,
-        ItemKey = ItemKey,
-        Byline = Byline,
-        Handle = Handle,
-        Presentation = Presentation,
-        Visibility = Visibility,
-        Paraphrased = Paraphrased,
-    };
 }

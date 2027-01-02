@@ -25,7 +25,6 @@ interface Dated {
   name: string;
   date: string;
   quote?: string;
-  visibility?: "public" | "personal";
 }
 
 /** Makes a journey of a start and some Concepts on one branch, each with its Events. Answers its id. */
@@ -58,7 +57,7 @@ async function makeJourney(
   const topic = file.concepts.find((c: any) => c.status === "Unexplored");
   const writtenAt = start.exploredAt;
   const dated = (events: Dated[] = []) =>
-    events.map((e) => ({ visibility: "public", writtenAt, ...e }));
+    events.map((e) => ({ writtenAt, ...e }));
   const names = Object.keys(concepts);
   const idOf = (name: string) => `made-${names.indexOf(name)}`;
   file.concepts = [
@@ -102,7 +101,7 @@ const CONCEPTS: Record<string, Dated[]> = {
   "Second glass": [
     { name: "A furnace opens", date: "1291-11-08" },
     { name: "A strike", date: "1295-03-01/1295-03-20" },
-    { name: "A private recipe", date: "1297", visibility: "personal" },
+    { name: "A private recipe", date: "1297" },
   ],
   "Without a date": [],
 };
@@ -201,7 +200,6 @@ test("the keyboard reaches every Event, and the map comes back as it was", async
   );
   await page.keyboard.press("End");
   await expect(event(page, "A private recipe")).toBeFocused();
-  await expect(view(page).getByText(/^Personal/)).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(event(page, "A private recipe")).toBeFocused();
   await page.keyboard.press("Home");
@@ -888,7 +886,7 @@ test("a correction isn't saved over a newer one, or over nothing", async ({
   const headers = { "X-Requested-With": "XMLHttpRequest" };
   const put = await page.request.put(address, {
     headers,
-    data: { name: ship.name, date: "1251", visibility: "public" },
+    data: { name: ship.name, date: "1251" },
   });
   expect(put.ok(), await put.text()).toBe(true);
   await form.getByRole("button", { name: "Save" }).click();

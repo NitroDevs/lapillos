@@ -133,7 +133,6 @@ public partial class JourneyWriter
     /// </summary>
     /// <param name="reader">Who named it.</param>
     /// <param name="replyId">The reply it is kept from. One that isn't in a Chat of theirs in this journey isn't recorded.</param>
-    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<LooseTopicAdded> AddLooseTopicAsync(
         Guid journeyId, Guid personId, string name, string? why, string? reader, int? replyId = null)
     {
@@ -168,11 +167,6 @@ public partial class JourneyWriter
             var from = replyId is null ? null : await db.Chats.Where(c => c.JourneyId == journeyId && c.PersonId == personId)
                 .SelectMany(c => c.Messages, (c, m) => new { c.ConceptId, Reply = m })
                 .Where(m => m.Reply.Id == replyId && m.Reply.Speaker == ChatSpeaker.Model).AsNoTracking().SingleOrDefaultAsync();
-            if (from is not null && await ConceptChat.MayRepeatPersonalAnswerAsync(db, journey, personId, from.ConceptId, from.Reply, default))
-            {
-                throw new PersonalAnswerException();
-            }
-
             var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId, from?.Reply.Id);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();

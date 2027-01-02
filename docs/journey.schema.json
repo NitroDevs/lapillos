@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 47",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 47 are read.",
+  "title": "Lapillos journey, version 48",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 48 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -756,12 +756,6 @@
                   "type": "string",
                   "format": "date-time"
                 },
-                "visibility": {
-                  "enum": [
-                    "public",
-                    "personal"
-                  ]
-                },
                 "quote": {
                   "type": [
                     "string",
@@ -805,13 +799,20 @@
                     "null"
                   ],
                   "default": null
+                },
+                "visibility": {
+                  "enum": [
+                    "public",
+                    "personal",
+                    null
+                  ],
+                  "default": null
                 }
               },
               "required": [
                 "name",
                 "date",
-                "writtenAt",
-                "visibility"
+                "writtenAt"
               ]
             },
             "default": null
@@ -848,14 +849,17 @@
                 ]
               },
               "personal": {
-                "type": "boolean"
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
               }
             },
             "required": [
               "sourceId",
               "title",
-              "quote",
-              "personal"
+              "quote"
             ],
             "default": null
           }
@@ -1049,14 +1053,17 @@
                 ]
               },
               "personal": {
-                "type": "boolean"
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
               }
             },
             "required": [
               "sourceId",
               "title",
-              "quote",
-              "personal"
+              "quote"
             ],
             "default": null
           }
@@ -1133,12 +1140,6 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "visibility": {
-            "enum": [
-              "public",
-              "personal"
             ]
           },
           "reader": {
@@ -1219,7 +1220,11 @@
                 "format": "date-time"
               },
               "personal": {
-                "type": "boolean"
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
               }
             },
             "required": [
@@ -1231,8 +1236,7 @@
               "model",
               "provider",
               "agent",
-              "writtenAt",
-              "personal"
+              "writtenAt"
             ],
             "default": null
           },
@@ -1322,6 +1326,14 @@
               }
             },
             "default": null
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "personal",
+              null
+            ],
+            "default": null
           }
         },
         "required": [
@@ -1334,8 +1346,7 @@
           "height",
           "addedAt",
           "conceptIds",
-          "data",
-          "visibility"
+          "data"
         ]
       },
       "default": null

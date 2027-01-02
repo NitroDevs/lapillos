@@ -873,8 +873,7 @@ function DiagramPreference() {
           </label>
           <p id="diagram-note" className="hint">
             Applies to new Sections you or your agents write, including in
-            shared journeys. Saved diagrams start personal. You can still save
-            individual diagrams by hand.
+            shared journeys. You can still save individual diagrams by hand.
           </p>
           {busy && <span role="status">Saving…</span>}
         </>

@@ -85,13 +85,7 @@ public static class JourneyAccessCodes
     /// <summary>400: an export's <c>for</c> is something other than <c>repository</c>.</summary>
     public const string ExportInvalid = "exportInvalid";
 
-    /// <summary>400: <c>visibility</c> is neither <c>public</c> nor <c>personal</c>.</summary>
-    public const string VisibilityInvalid = "visibilityInvalid";
-
-    /// <summary>409: the Passage comes from a personal Source, so it can't be made public.</summary>
-    public const string PersonalSource = "personalSource";
-
-    /// <summary>400: an Event's name, date, quote or visibility can't be taken.</summary>
+    /// <summary>400: an Event's name, date or quote can't be taken.</summary>
     public const string EventInvalid = "eventInvalid";
 
     /// <summary>409: the Concept has another Event of that name and date.</summary>

@@ -517,7 +517,7 @@ public class JourneyPlanTests
     }
 
     [Fact]
-    public async Task Personal_text_and_earlier_Versions_stay_out_of_the_look_across_the_map()
+    public async Task Earlier_Versions_stay_out_of_the_look_across_the_map()
     {
         var model = new NoSummary(new ScriptedLanguageModel());
         await using var app = await RunningApp.StartAsync(s => s.AddSingleton<ILanguageModel>(model));
@@ -532,9 +532,8 @@ public class JourneyPlanTests
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             int[] ids = [.. (await db.Set<Section>().OrderBy(s => s.Id).ToListAsync()).Select(s => s.Id)];
             Assert.Equal(3, ids.Length);
-            await db.Set<Section>().Where(s => s.Id == ids[0]).ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, "Shown to everyone."));
-            await db.Set<Section>().Where(s => s.Id == ids[1]).ExecuteUpdateAsync(u => u
-                .SetProperty(s => s.Text, "A private thought.").SetProperty(s => s.Visibility, Visibility.Personal));
+            await db.Set<Section>().Where(s => s.Id == ids[0]).ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, "Written by the model."));
+            await db.Set<Section>().Where(s => s.Id == ids[1]).ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, "A thought of the reader's own."));
             await db.Set<Section>().Where(s => s.Id == ids[2]).ExecuteUpdateAsync(u => u
                 .SetProperty(s => s.Text, "Replaced long ago.")
                 .SetProperty(s => EF.Property<int?>(s, "EarlierConceptId"), s => EF.Property<int?>(s, "ConceptId"))
@@ -543,8 +542,8 @@ public class JourneyPlanTests
 
         await NextAsync(app, url);
 
-        Assert.Contains("Shown to everyone.", model.LookedAt);
-        Assert.DoesNotContain("A private thought.", model.LookedAt);
+        Assert.Contains("Written by the model.", model.LookedAt);
+        Assert.Contains("A thought of the reader's own.", model.LookedAt);
         Assert.DoesNotContain("Replaced long ago.", model.LookedAt);
     }
 

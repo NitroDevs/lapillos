@@ -76,14 +76,13 @@ public sealed class WayBetweenTests
         journey.AddSection(journey.Root, "Tom Hanks is an actor.", "scripted", Now);
         var griffith = journey.AddByAgent(journey.Root, "The Andy Griffith Show", "w", Now, "Ada", People.Owner);
         journey.AddSection(griffith, "A sitcom set in Mayberry.", "scripted", Now);
-        journey.AddSection(griffith, "My notes on my aunt's favourite episode.", "scripted", Now, visibility: Visibility.Personal);
+        journey.AddSection(griffith, "My notes on my aunt's favourite episode.", "scripted", Now);
         var bridge = new Bridge(BridgeReach.Middling, Now) { From = journey.Root, To = griffith, PersonId = People.Owner };
         var (stones, _) = journey.AddBridgeBetween(bridge, [new("Splash", "starred in", "w"), new("The Andy Griffith Show", "led to", "w")], Now);
 
         var told = journey.RequestFor(stones[0], RequestKind.Explore).Bridge!;
 
-        // The map in memory may hold Sections without their Passages, so the text is read from the database when the
-        // stone is written, leaving out what is personal by its Section, its Passage or its Source.
+        // The map in memory may hold Sections without their text, so it is read from the database when the stone is written.
         Assert.Null(told.NextText);
         Assert.Null(told.BeforeText);
     }

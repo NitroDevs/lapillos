@@ -25,7 +25,6 @@ test("a paraphrased page says so and leads to the page", async ({ page }) => {
     retrievedAt: start.exploredAt,
     heading: null,
     paraphrased,
-    visibility: "public",
   });
   start.sections[0].text = "Tobacco paid [1]. Nobody else did [2].";
   start.sections[0].passages = [

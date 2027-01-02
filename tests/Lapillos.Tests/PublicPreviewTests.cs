@@ -4,13 +4,13 @@ using System.Text.Json;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// The public preview: what the owner reads of their public link before turning it on is what anyone then gets, and it
-/// says what is left out.
+/// The public preview: what the owner reads of their public link before turning it on is what anyone then gets, which is
+/// the whole journey but for topics nobody has explored.
 /// </summary>
 public sealed class PublicPreviewTests : IAsyncLifetime
 {
     private const string Shared = "Newspapers were the first to print it.";
-    private const string Private = "Trust in the news fell in 1998.";
+    private const string Fell = "Trust in the news fell in 1998.";
     private const string Checked = "Type could be moved, and used again.";
     private const string Pdf = "0198a0000000700080000000000000d1";
 
@@ -28,22 +28,22 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var preview = await PreviewAsync(id);
 
         Assert.Equal(("Trust in the news", "Why it fell"), (Str(preview, "name"), Str(preview, "goal")));
-        Assert.Equal((5, 1, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
+        Assert.Equal((5, 4, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
         Assert.Equal(
         [
             // The journey came without these words, so that nothing says whether two are the same.
-            new("zotero", "A lost paper", "Jones, 2021", true, true, 3, 3, 1, 0, false),
-            // Both of its quotes are kept back, as today every quote from Zotero is.
-            new("zotero", "A survey of readers", "Smith et al., 2024", true, true, 2, 2, 1, 0, false),
+            new("zotero", "A lost paper", "Jones, 2021", true, 3, 1, 0, false),
+            // Once more where the map shows what a Hop rests on, in words the text quotes too.
+            new("zotero", "A survey of readers", "Smith et al., 2024", true, 2, 2, Fell.Length + "Readers said so.".Length, false),
+            // What a Hop rests on says only the title, and the text cites one work called that.
+            new("git", "README.md", "my-notes", true, 2, 2, "My own notes.".Length + "Letters move".Length, false),
             // Cited by two topics, in the same words.
-            new("wikipedia", "Newspaper", null, true, false, 1, 0, 2, Shared.Length, false),
+            new("wikipedia", "Newspaper", null, false, 1, 2, Shared.Length, false),
             // Quoted only where the map shows what a Hop rests on.
-            new("wikipedia", "Movable type", null, true, false, 1, 0, 1, Checked.Length, false),
-            // A public repository's, and not the folder of the owner's own that has a file called the same.
-            new("git", "README.md", null, true, false, 1, 0, 1, 12, false),
-            new("pages", "On trust", "example.org", true, false, 1, 0, 1, 7, false),
-            new("zotero", "No one's paper", "Proceedings of the 2024 Trust Conference", true, true, 1, 1, 1, 0, true),
-            new("git", "README.md", "my-notes", true, true, 1, 1, 1, 0, false),
+            new("wikipedia", "Movable type", null, false, 1, 1, Checked.Length, false),
+            new("documents", "The survey", null, true, 1, 1, "We asked 400 readers.".Length, false),
+            new("zotero", "No one's paper", "Proceedings of the 2024 Trust Conference", true, 1, 1, "It fell.".Length, true),
+            new("pages", "On trust", "example.org", false, 1, 1, "It did.".Length, false),
         ], Works(preview));
         Assert.Equal([("Claude Code", 1, 0), ("Dating agent", 0, 1)],
             preview.GetProperty("agents").EnumerateArray().Select(a => (Str(a, "name"), Int(a, "sections"), Int(a, "dates"))));
@@ -52,7 +52,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             preview.GetProperty("pictures").EnumerateArray().Select(p => (Str(p, "article"), Str(p, "kind"))));
         var files = preview.GetProperty("files").EnumerateArray().ToList();
         // A Diagram isn't named for the topic it was found in, as the link doesn't show that one.
-        Assert.Equal([("Front page", "Image"), ("Timeline", "Diagram")], files.Select(f => (Str(f, "title"), Str(f, "kind"))).Order());
+        Assert.Equal([("Front page", "Image"), ("The survey", "Document"), ("Timeline", "Diagram")], files.Select(f => (Str(f, "title"), Str(f, "kind"))).Order());
         var file = files.Find(f => Str(f, "title") == "Front page");
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync(Str(file, "url"))).StatusCode);
         // Asking turns nothing on.
@@ -60,49 +60,10 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task It_says_what_is_left_out_of_the_topics_shown()
-    {
-        var hidden = (await PreviewAsync(await ImportAsync())).GetProperty("hidden");
-
-        var section = Assert.Single(hidden.GetProperty("sections").EnumerateArray());
-        Assert.Equal(("Trust in the news", true, 1, null), (Str(section.GetProperty("concept"), "name"),
-            section.GetProperty("fromDocuments").GetBoolean(), Int(section, "quotes"), Str(section, "agent")));
-        // The image that only an unexplored topic has is no more hidden than the topic is.
-        Assert.Equal(["The survey"], hidden.GetProperty("files").EnumerateArray().Select(f => Str(f, "title")));
-        Assert.Equal([("Marked personal", false), ("Only Zotero says so", false), ("Said nowhere now", true)],
-            hidden.GetProperty("events").EnumerateArray().Select(e => (Str(e, "name"), e.GetProperty("uncited").GetBoolean())).Order());
-        // The one of a Hop to Printing is personal, and the one that closes a Bridge never shows.
-        Assert.Equal(2, Int(hidden, "hopChecks"));
-        Assert.Equal(["Printing"], hidden.GetProperty("startedFrom").EnumerateArray().Select(c => Str(c, "name")));
-    }
-
-    [Fact]
     public async Task What_it_counts_is_what_anyone_with_the_link_gets()
     {
         string id = await ImportAsync();
         await MatchesAsync(id);
-
-        // And still is when everything that can be made public has been.
-        var before = await PreviewAsync(id);
-        foreach (var section in before.GetProperty("hidden").GetProperty("sections").EnumerateArray())
-        {
-            await PutAsync($"/api/journeys/{id}/sections/{Int(section, "id")}/visibility", new { visibility = "public" });
-        }
-
-        foreach (var file in before.GetProperty("hidden").GetProperty("files").EnumerateArray())
-        {
-            await PutAsync($"/api/journeys/{id}/assets/{Str(file, "id")}/visibility", new { visibility = "public" });
-        }
-
-        var after = await MatchesAsync(id);
-        Assert.Empty(after.GetProperty("hidden").GetProperty("sections").EnumerateArray());
-        Assert.Empty(after.GetProperty("hidden").GetProperty("files").EnumerateArray());
-        Assert.Equal(3, after.GetProperty("files").GetArrayLength());
-        // The answer shows now, and what it cites from the PDF still without its words. Its title is that of the file, shown too.
-        Assert.Contains(new("documents", "The survey", null, true, true, 1, 1, 1, 0, false), Works(after));
-
-        await PutAsync($"/api/journeys/{id}/assets/{Str(before.GetProperty("hidden").GetProperty("files")[0], "id")}/visibility", new { visibility = "personal" });
-        Assert.Contains(new("documents", "The survey", null, false, true, 1, 1, 1, 0, false), Works(await MatchesAsync(id)));
     }
 
     [Fact]
@@ -117,10 +78,10 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     private sealed record Work(
-        string? SourceId, string? Title, string? Byline, bool Named, bool Personal, int Quotes, int KeptBack, int Topics, int Characters, bool Unattributed);
+        string? SourceId, string? Title, string? Byline, bool Personal, int Quotes, int Topics, int Characters, bool Unattributed);
 
     private static List<Work> Works(JsonElement preview) => [.. preview.GetProperty("works").EnumerateArray().Select(w => new Work(
-        Str(w, "sourceId"), Str(w, "title"), Str(w, "byline"), w.GetProperty("named").GetBoolean(), w.GetProperty("personal").GetBoolean(), Int(w, "quotes"), Int(w, "keptBack"),
+        Str(w, "sourceId"), Str(w, "title"), Str(w, "byline"), w.GetProperty("personal").GetBoolean(), Int(w, "quotes"),
         Int(w, "topics"), Int(w, "characters"), w.GetProperty("unattributed").GetBoolean()))];
 
     /// <summary>Turns the link on, and checks the preview against each of the public routes.</summary>
@@ -152,17 +113,13 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             preview.GetProperty("pictures").EnumerateArray().Select(p => p.GetRawText()));
         var passages = sections.SelectMany(s => s.GetProperty("passages").EnumerateArray()).ToList();
         var checks = concepts.Select(c => c.GetProperty("hopEvidence")).Where(e => e.ValueKind == JsonValueKind.Object).ToList();
-        // Every title the public page gives is named, and no other.
-        Assert.Equal(passages.Concat(checks).Concat(files.Where(f => Str(f, "kind") == "Document")).Select(p => Str(p, "title")).Where(t => t != SuppliedDocuments.KeptBackTitle).Distinct().Order(),
-            Works(preview).Where(w => w.Named).Select(w => w.Title).Distinct().Order());
+        // Every title the public page gives is named, and no other. All of the text is there, but for what came without words.
+        Assert.Equal(passages.Concat(checks).Concat(files.Where(f => Str(f, "kind") == "Document")).Select(p => Str(p, "title")).Distinct().Order(),
+            Works(preview).Select(w => w.Title).Distinct().Order());
         Assert.Equal(passages.Where(p => !p.GetProperty("textKeptBack").GetBoolean()).Select(p => Str(p, "text"))
                 .Concat(checks.Select(c => Str(c, "quote"))).Distinct().Sum(t => t!.Length),
             Works(preview).Sum(w => w.Characters));
-        Assert.Equal(passages.Count(p => p.GetProperty("textKeptBack").GetBoolean()), Works(preview).Sum(w => w.KeptBack));
-        // Nothing that is left out is there after all.
-        string all = map.GetRawText() + string.Concat(sections.Concat(files).Select(s => s.GetRawText())) + timeline.GetRawText();
-        Assert.DoesNotContain(Private, all);
-        Assert.All(preview.GetProperty("hidden").GetProperty("events").EnumerateArray(), e => Assert.DoesNotContain(Str(e, "name")!, all));
+        Assert.All(passages, p => Assert.Equal(Str(p, "text") == "", p.GetProperty("textKeptBack").GetBoolean()));
         return preview;
 
         static bool Agent(JsonElement part) => part.TryGetProperty("agent", out var agent) && agent.ValueKind == JsonValueKind.Object;
@@ -171,8 +128,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A journey with something of each kind that a public link shows and leaves out. Its topics: the start, a Bridge to
-    /// Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
+    /// A journey with something of each kind that a public link shows, from a file whose parts an earlier release marked
+    /// personal. Its topics: the start, a Bridge to Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
     /// </summary>
     private async Task<string> ImportAsync()
     {
@@ -255,7 +212,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var made = await PostAsync("/api/journeys/import", new
         {
             format = JourneyExport.FormatName,
-            version = JourneyExport.CurrentVersion,
+            version = 47,
             exportedAt = at,
             journey = new { id = Guid.NewGuid(), name = "Trust in the news", startedAt = at, updatedAt = at, subject = (string?)null, lastReadConceptId = (string?)null, useWikipedia = true, useZotero = false, goal = "Why it fell" },
             concepts = new[]
@@ -264,7 +221,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                 [
                     Section(0, "It fell.[1][2][3]",
                     [
-                        Passage(1, "zotero", "A survey of readers", Private, "SMITH024", "Smith et al., 2024"),
+                        Passage(1, "zotero", "A survey of readers", Fell, "SMITH024", "Smith et al., 2024"),
                         Passage(2, "zotero", "A survey of readers", "Readers said so.", "SMITH024", "Smith et al., 2024"),
                         Passage(3, "wikipedia", "Newspaper", Shared),
                     ], asset: presses, media: [File("A press at work", "Press.ogg", "Audio", 0, "audio/ogg")]),
@@ -275,7 +232,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                         "personal", sources: [new { sourceId = "documents", use = "Cited" }]),
                 ],
                 [
-                    Event("In print", Shared), Event("Only Zotero says so", Private), Event("Marked personal", visibility: "personal"),
+                    Event("In print", Shared), Event("Only Zotero says so", Fell), Event("Marked personal", visibility: "personal"),
                     Event("Said nowhere now", "Words of a text that was written again."),
                 ]),
                 Concept("c2", "Newspapers", "c1", [Section(0, "They print.[1][2][3][4]",

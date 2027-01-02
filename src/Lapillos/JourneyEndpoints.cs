@@ -60,8 +60,6 @@ public record ArchiveRequest(bool? Archived);
 public record GoalRequest(string? Goal);
 
 public record RenameJourneyRequest(string? Name);
-/// <param name="Visibility"><c>public</c> or <c>personal</c>.</param>
-public record VisibilityRequest([property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
 public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing? Sharing);
 
@@ -87,6 +85,10 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// Whether it is on the Public list, where anyone who visits sees it. For everyone who may read it, so that those who add
 /// to it know who else will.
 /// </param>
+/// <param name="Public">
+/// Whether it has a public link, which shows all of it to anyone who has the link. For everyone who may read it, as
+/// <paramref name="Listed"/> is.
+/// </param>
 /// <param name="ArchivedAt">When its owner archived it, shown to the owner alone. Empty while it isn't archived.</param>
 /// <param name="Lock">
 /// Who locked it for editing, and until when. While another Person holds it, the reading Person can't change it, even as
@@ -103,6 +105,10 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// In the answer to an import only: the titles of the images and PDFs left out, as their files were already missing where
 /// the journey was exported. Empty when none was.
 /// </param>
+/// <param name="PartsOncePersonal">
+/// In the answer to an import only: how many parts of a file from before version 48 were marked personal, which now show
+/// wherever the journey does. Empty when none was.
+/// </param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
@@ -113,7 +119,8 @@ public record JourneyView(
     IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssetsLeftOut = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProblemAt>? LinksLeftOut = null,
-    bool Listed = false);
+    bool Listed = false, bool Public = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PartsOncePersonal = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -132,7 +139,7 @@ public record ConceptView(
     IReadOnlyList<LinkedPageView>? Pages = null, IReadOnlyList<string>? MergedNames = null, bool? WikipediaLinked = null, HopEvidence? HopEvidence = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <summary>Whether each of a journey's exports is larger than an import takes.</summary>
-/// <param name="Journey">The reader's own export.</param>
+/// <param name="Journey">The whole journey's.</param>
 /// <param name="Repository">The one for a repository.</param>
 public record ExportsTooLarge(bool Journey, bool Repository);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
@@ -140,15 +147,13 @@ public record ExportsTooLarge(bool Journey, bool Repository);
 /// <param name="Provider">The provider that wrote it, where it was recorded.</param>
 /// <param name="Sources">What each Source the journey used gave it. <paramref name="Wikipedia"/> and
 /// <paramref name="Zotero"/> say the same for those two, for the web app as it is now.</param>
-/// <param name="Id">The Section's own id, which stays as long as it does, for revising it or changing its visibility.</param>
+/// <param name="Id">The Section's own id, which stays as long as it does, for revising it.</param>
 /// <param name="Agent">The agent that wrote it through the MCP server. Null for the app's model.</param>
-/// <param name="Visibility">Personal keeps it off a public link.</param>
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
     IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off, string? Model = null,
     string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null,
-    int Id = 0, AgentWriter? Agent = null,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public);
+    int Id = 0, AgentWriter? Agent = null);
 /// <param name="Article">The title of what it is the image of, such as a Wikipedia article.</param>
 /// <param name="PageUrl">Where its Source says who made it and how it may be used.</param>
 /// <param name="Source">The id of the Source it comes from.</param>
@@ -176,12 +181,12 @@ public record TopicView(string Id, string Name);
 /// <param name="Link">Where it leads, when its Source gives links.</param>
 /// <param name="Locator">Which version of the item was read, such as a Wikipedia revision.</param>
 /// <param name="TextKeptBack">
-/// True on a public link for a Passage from the owner's own Sources, such as their Zotero library: its title shows, and its
+/// The journey doesn't have its words, as it was imported from a file that left them out: its title shows, and its
 /// <paramref name="Text"/> is empty.
 /// </param>
 /// <param name="AssetId">
 /// For a Passage from a PDF kept with the journey, the Asset it is from, which may have been deleted since. Left out of
-/// every other, and where its text is kept back.
+/// every other.
 /// </param>
 /// <param name="Page">The page of that PDF it is on, from 1, as a PDF viewer counts them.</param>
 /// <param name="Paraphrased">Its text is an agent's own words for what the item says, not an excerpt.</param>
@@ -190,7 +195,6 @@ public record PassageView(
     string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
     Presentation Presentation = Presentation.Prose, string? Link = null, string? Byline = null, string? Handle = null,
     string? Locator = null, bool TextKeptBack = false,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AssetId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Page = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Paraphrased = false);
@@ -221,13 +225,10 @@ public record WritingEvent(string Chunk) : JourneyEvent;
 public record PicturedEvent(AssetView Asset) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
 /// <param name="Media">Sound, film and documents that go with it. Null when there are none.</param>
-/// <param name="Visibility">Personal for text written from PDFs kept with the journey, until its owner makes it public.</param>
 public record WrittenEvent(
     DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
     SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null, IReadOnlyList<SectionSource>? Sources = null,
-    IReadOnlyList<AssetView>? Media = null,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public)
-    : JourneyEvent;
+    IReadOnlyList<AssetView>? Media = null) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -345,7 +346,7 @@ public static class View
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
-        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources, Of(s.Media), s.Id, s.Agent, s.Visibility);
+        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources, Of(s.Media), s.Id, s.Agent);
 
     public static AssetView Of(Asset a) => new(
         a.Title, a.Url, a.Width, a.Height, a.Author, a.Licence,
@@ -364,30 +365,8 @@ public static class View
         return new(
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
             SourceCatalog.Find(p.SourceId)?.Licence(p), SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
-            p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility,
+            p.Presentation, link, p.Byline, p.Handle, p.Locator, TextKeptBack: p.Text.Length == 0,
             AssetId: SuppliedDocuments.AssetOf(p), Page: SuppliedDocuments.PageOf(p), Paraphrased: p.Paraphrased);
-    }
-
-    /// <summary>
-    /// A Passage whose text is kept back: it says what it is from, except for a PDF kept with the journey, whose title is
-    /// the Asset's own, and is no more shown than a personal Asset is.
-    /// </summary>
-    public static PassageView KeptBack(Passage p)
-    {
-        var view = Of(p) with { Text = "", TextKeptBack = true };
-        return p.SourceId != SuppliedDocuments.Id ? view : view with
-        {
-            Title = SuppliedDocuments.KeptBackTitle,
-            Heading = null,
-            Locator = null,
-            // This server gives a PDF's neither, but an agent or an imported file may.
-            Byline = null,
-            Handle = null,
-            Reference = null,
-            CitationKey = null,
-            AssetId = null,
-            Page = null,
-        };
     }
 }
 
@@ -428,17 +407,6 @@ public static class JourneyEndpoints
             $"Together these topics have more than {LinkedPage.Most} pages, the most one may have. Remove some first."),
         MergeRefusal.TooManyNames => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
             $"More than {MapLimits.MergedNames} topics would have been merged into this one, the most it may remember."),
-        _ => Results.NotFound(),
-    };
-
-    private static IResult VisibilityInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest,
-        JourneyAccessCodes.VisibilityInvalid, "Say visibility: public or personal.");
-
-    private static IResult Changed(VisibilityChange change) => change switch
-    {
-        VisibilityChange.Done => Results.NoContent(),
-        VisibilityChange.PersonalSource => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
-            "This Passage comes from one of your own Sources, whose text a public link never shows."),
         _ => Results.NotFound(),
     };
 
@@ -588,6 +556,7 @@ public static class JourneyEndpoints
                 Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
                 Journeys = await JourneyLinks.ViewAsync(db, id, me.Id, ct),
                 Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == id, ct),
+                Public = journey.PublicToken is not null,
             };
             // Only the owner sees the public link: it is theirs to give out or turn off.
             if (journey.OwnerId == me.Id && PublicLink.Of(journey) is { } link)
@@ -652,13 +621,19 @@ public static class JourneyEndpoints
                 : await writer.ArchiveAsync(id, me.Id, archived) ? Results.NoContent() : Results.NotFound())
             .RequireJourney(JourneyAccess.Owner);
 
-        // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library,
-        // and of parts marked personal. Only the owner may have that text: anyone else's export leaves it out, whatever they
-        // ask. for=repository makes a file to commit with the code: no personal text and nothing about who read it.
+        // The whole journey in one file, for its owner. for=repository makes one to commit with the code, which says nothing
+        // about who read it.
         journeys.MapGet("{id:guid}/export", async (
-            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true,
-            [FromQuery(Name = "for")] string? purpose = null) =>
+            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct,
+            [FromQuery(Name = "for")] string? purpose = null, string? personalText = null) =>
         {
+            // As a page of an earlier release still open asks: the file would hold what it says is left out.
+            if (string.Equals(personalText, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
+                    "An export holds all of a journey, as nothing in one is personal any more. Reload the page, then export again.");
+            }
+
             if (purpose is not (null or ExportPurposes.Repository))
             {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
@@ -666,9 +641,7 @@ public static class JourneyEndpoints
             }
 
             bool repository = purpose == ExportPurposes.Repository;
-            if (await JourneyExport.FindAsync(
-                db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner,
-                repository, assets) is not { } export)
+            if (await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, repository, assets) is not { } export)
             {
                 return Results.NotFound();
             }
@@ -677,20 +650,19 @@ public static class JourneyEndpoints
             return Results.Stream(to => export.WriteAsync(to, ct), "application/json", repository
                 ? JourneyExport.RepositoryFileName(export.Journey.Name)
                 : JourneyExport.FileName(export.Journey.Name, export.ExportedAt));
-        }).RequireJourney(JourneyAccess.Read);
+        }).RequireJourney(JourneyAccess.Owner);
 
-        // Whether the reader's exports would be larger than an import takes, for the app to say before the download. Each is
-        // measured by writing it, as text and sources count as much as files. The one for a repository holds less than the
-        // reader's own, so it is measured only when that is too large.
+        // Whether the owner's exports would be larger than an import takes, for the app to say before the download. Each is
+        // measured by writing it, as text and sources count as much as files. The one for a repository holds no more than
+        // the other, so it is measured only when that is too large.
         journeys.MapGet("{id:guid}/export/tooLarge", async (
-            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct) =>
+            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, CancellationToken ct) =>
         {
             async Task<bool?> TooLargeAsync(bool repository)
             {
                 // Read afresh, or the second export would get the first one's journey, with its Assets in it already.
                 db.ChangeTracker.Clear();
-                using var export = await JourneyExport.FindAsync(
-                    db, id, me.Id, DateTime.UtcNow, ct, !repository && JourneyAccessRules.Found(http) == JourneyAccess.Owner, repository, assets);
+                using var export = await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, repository, assets);
                 if (export is null)
                 {
                     return null;
@@ -704,23 +676,7 @@ public static class JourneyEndpoints
             return await TooLargeAsync(repository: false) is not { } whole
                 ? Results.NotFound()
                 : Results.Json(new ExportsTooLarge(whole, whole && await TooLargeAsync(repository: true) == true), Json);
-        }).RequireJourney(JourneyAccess.Read);
-
-        // Marks a Section of a Concept's text personal, so that a public link leaves it out, or public again.
-        journeys.MapPut("{id:guid}/sections/{sectionId:int}/visibility", async (
-            Guid id, int sectionId, VisibilityRequest request, JourneyWriter writer) =>
-            request.Visibility is not { } visibility
-                ? VisibilityInvalid()
-                : Changed(await writer.SetSectionVisibilityAsync(id, sectionId, visibility)))
-            .RequireJourney(JourneyAccess.Owner, heedLock: true);
-
-        // Marks one Passage personal, so that a public link keeps its title but not its text, or public again.
-        journeys.MapPut("{id:guid}/sections/{sectionId:int}/passages/{number:int}/visibility", async (
-            Guid id, int sectionId, int number, VisibilityRequest request, JourneyWriter writer) =>
-            request.Visibility is not { } visibility
-                ? VisibilityInvalid()
-                : Changed(await writer.SetPassageVisibilityAsync(id, sectionId, number, visibility)))
-            .RequireJourney(JourneyAccess.Owner, heedLock: true);
+        }).RequireJourney(JourneyAccess.Owner);
 
         // What the AI has cost this journey so far, Concept by Concept. Estimates, from the prices in the settings.
         journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
@@ -945,12 +901,6 @@ public static class JourneyEndpoints
     /// <summary>Streams one JSON event per line: 404 when nothing was found, and 409 when it can't be answered now.</summary>
     internal static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
     {
-        if (answer.FromDocuments)
-        {
-            await SignIn.RefuseAsync(response.HttpContext, StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
-            return;
-        }
-
         if (answer.Events is null)
         {
             response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;

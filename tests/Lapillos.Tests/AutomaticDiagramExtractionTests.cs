@@ -89,8 +89,8 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
         var sections = await SectionsAsync(app.Client, id, root);
         var kept = Assert.Single(await AssetsAsync(app.Client, id));
         Assert.Equal(
-            ("Diagram", "Extraction", "personal", Flowchart),
-            (kept.GetProperty("kind").GetString(), kept.GetProperty("origin").GetString(), kept.GetProperty("visibility").GetString(),
+            ("Diagram", "Extraction", Flowchart),
+            (kept.GetProperty("kind").GetString(), kept.GetProperty("origin").GetString(),
                 kept.GetProperty("text").GetString()));
         Assert.Equal(sections[^1], kept.GetProperty("derivation").GetProperty("sectionId").GetInt32());
         Assert.NotEqual(first, sections[^1]);
@@ -151,9 +151,9 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
         var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
         Assert.Equal(HttpStatusCode.NoContent, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" })).StatusCode);
         await TurnAsync(app.Client, true);
-        // Bea's agent, with a token that doesn't include personal text, writes for Bea, who has it off.
-        var agent = await ConnectAsync(app, await TokenAsync(bea, "write", includesPersonal: false));
-        object section = new { text = $"Lava flows.{Fenced}", model = "claude-opus", visibility = "public" };
+        // Bea's agent writes for Bea, who has it off.
+        var agent = await ConnectAsync(app, await TokenAsync(bea, "write"));
+        object section = new { text = $"Lava flows.{Fenced}", model = "claude-opus" };
 
         int written = Json(await agent.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section })))
             .GetProperty("section").GetProperty("id").GetInt32();
@@ -164,11 +164,11 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
             .GetProperty("section").GetProperty("id").GetInt32();
         var kept = Assert.Single(await AssetsAsync(app.Client, id));
         Assert.Equal(
-            ("personal", "Bea", "Claude Code", second),
-            (kept.GetProperty("visibility").GetString(), kept.GetProperty("reader").GetString(), kept.GetProperty("agent").GetString(),
+            ("Bea", "Claude Code", second),
+            (kept.GetProperty("reader").GetString(), kept.GetProperty("agent").GetString(),
                 kept.GetProperty("derivation").GetProperty("sectionId").GetInt32()));
-        // The agent's token, without personal text, can't read what was kept for its Person.
-        Assert.Empty(Json(await agent.CallToolAsync("list_assets", Args(new { journeyId = id }))).EnumerateArray());
+        // The agent reads what was kept for its Person.
+        Assert.Single(Json(await agent.CallToolAsync("list_assets", Args(new { journeyId = id }))).EnumerateArray());
 
         // Revising one Section keeps only that one's Diagrams: the others are carried into the new Version as they were.
         var revised = Json(await agent.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = written, section })));
@@ -191,7 +191,7 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
 
         var app = await StartAsync();
         var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
         for (int i = 0; i < AssetLimits.MaxPerJourney; i++)
         {
             Json(await mcp.CallToolAsync("add_image", Args(new { journeyId = id, title = $"Lava {i}", data = Convert.ToBase64String(Images.Png) })));
@@ -279,7 +279,7 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
     {
         var app = await StartAsync(new Diagrammed(new ScriptedLanguageModel(), $"{Fenced}\n```mermaid\n{Timeline}\n```\n"));
         var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
-        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
         var images = new List<string>();
         for (int i = 1; i < AssetLimits.MaxPerJourney; i++)
         {
@@ -379,8 +379,8 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
         return client;
     }
 
-    private static async Task<string> TokenAsync(HttpClient client, string access, bool includesPersonal) =>
-        (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal })).GetProperty("token").GetString()!;
+    private static async Task<string> TokenAsync(HttpClient client, string access) =>
+        (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access })).GetProperty("token").GetString()!;
 
     private static async Task TurnAsync(HttpClient client, bool enabled) =>
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(Setting, new { enabled })).StatusCode);

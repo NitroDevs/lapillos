@@ -63,14 +63,14 @@ public sealed class AgentTokenTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
 
         var response = await app.Client.PostAsJsonAsync("/api/me/agent-tokens",
-            new { name = "  Claude Code ", access = "write", days = 30, includesPersonal = true });
+            new { name = "  Claude Code ", access = "write", days = 30, ownSources = true });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var made = await response.Content.ReadFromJsonAsync<JsonElement>();
         string token = made.GetProperty("token").GetString()!;
         Assert.StartsWith("lapillos_", token);
         Assert.Equal("Claude Code", made.GetProperty("name").GetString());
         Assert.Equal("write", made.GetProperty("access").GetString());
-        Assert.True(made.GetProperty("includesPersonal").GetBoolean());
+        Assert.True(made.GetProperty("ownSources").GetBoolean());
         Assert.Equal(TimeSpan.FromDays(30),
             made.GetProperty("expiresAt").GetDateTime() - made.GetProperty("createdAt").GetDateTime());
 
@@ -81,7 +81,7 @@ public sealed class AgentTokenTests : IAsyncDisposable
 
         var read = await PostJsonAsync(app.Client, "/api/me/agent-tokens", new { name = "Cursor", access = "READ" });
         Assert.Equal("read", read.GetProperty("access").GetString());
-        Assert.False(read.GetProperty("includesPersonal").GetBoolean());
+        Assert.False(read.GetProperty("ownSources").GetBoolean());
         Assert.Equal(TimeSpan.FromDays(90),
             read.GetProperty("expiresAt").GetDateTime() - read.GetProperty("createdAt").GetDateTime());
 

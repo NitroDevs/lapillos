@@ -121,7 +121,7 @@ function MakeToken({
   const [name, setName] = useState("");
   const [access, setAccess] = useState<"read" | "write">("read");
   const [days, setDays] = useState(90);
-  const [includesPersonal, setIncludesPersonal] = useState(false);
+  const [ownSources, setOwnSources] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -133,7 +133,7 @@ function MakeToken({
         e.preventDefault();
         setSaving(true);
         setProblem(null);
-        makeAgentToken({ name, access, days, includesPersonal }).then(
+        makeAgentToken({ name, access, days, ownSources }).then(
           onMade,
           (error) => {
             setProblem(messageOf(error));
@@ -188,23 +188,20 @@ function MakeToken({
           ))}
         </select>
       </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={includesPersonal}
-          onChange={(e) => setIncludesPersonal(e.target.checked)}
-        />
-        <span>
-          Include personal text
-          <small>
-            Text from your own Sources, such as your Zotero library, and what
-            you marked personal. Without it, the agent reads your journeys as a
-            public link shows them.
-            {searchesSources &&
-              " Also lets the agent search your own Sources, such as Zotero or Plex, as you may use them here."}
-          </small>
-        </span>
-      </label>
+      <p className="hint">It reads all of every journey you can open.</p>
+      {searchesSources && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={ownSources}
+            onChange={(e) => setOwnSources(e.target.checked)}
+          />
+          <span>
+            Search my own Sources
+            <small>Such as Zotero or Plex, as you may use them here.</small>
+          </span>
+        </label>
+      )}
       {problem && <p role="alert">{problem}</p>}
       <div className="row-buttons">
         <button className="button primary" disabled={saving || !name.trim()}>
@@ -286,7 +283,7 @@ function TokenRow({
         <strong>{token.name}</strong>
         <small>
           {token.access === "write" ? "Reads and writes" : "Reads"}
-          {token.includesPersonal ? ", with personal text" : ""}
+          {token.ownSources ? ", searches your own Sources" : ""}
           {expired
             ? `, stopped working on ${dayOf(token.expiresAt)}`
             : `, works until ${dayOf(token.expiresAt)}`}

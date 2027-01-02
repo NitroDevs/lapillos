@@ -7,8 +7,8 @@ namespace Lapillos;
 
 /// <summary>
 /// A journey's Assets in the api (ADR 0024): listing and opening them, for anyone who may read the journey; supplying an
-/// image or a PDF, linking and unlinking, for anyone who may change it; making one public, for its owner; and renaming or
-/// deleting one, for its owner or whoever supplied it. A public link shows only public Assets, with only the Concepts it shows.
+/// image or a PDF, linking and unlinking, for anyone who may change it; and renaming or deleting one, for the
+/// journey's owner or whoever supplied it. A public link shows those that belong to what it shows, with only its Concepts.
 /// </summary>
 public static class AssetEndpoints
 {
@@ -91,7 +91,7 @@ public static class AssetEndpoints
         }).RequireJourney(JourneyAccess.Edit);
 
         // Supplies an image or a PDF, as multipart/form-data: file, and optionally title and any number of concept. What it
-        // is comes from its bytes, never its name or the type the browser gave. It starts personal.
+        // is comes from its bytes, never its name or the type the browser gave.
         journeys.MapPost("{id:guid}/assets", UploadAsync)
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxBytes + FormMargin));
@@ -112,7 +112,7 @@ public static class AssetEndpoints
                 : SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
         }).WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
 
-        // Keeps a place, a point or an area to open in Google Maps, from its definition or a pasted link. It starts personal.
+        // Keeps a place, a point or an area to open in Google Maps, from its definition or a pasted link.
         journeys.MapPost("{id:guid}/assets/maps", AddMapAsync)
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
@@ -144,14 +144,6 @@ public static class AssetEndpoints
             Answer(id, await writer.UnlinkAssetAsync(id, assetId, JourneyEndpoints.IdOf(conceptId))))
             .RequireJourney(JourneyAccess.Edit);
 
-        // Public lets a public link show it, beside the Concepts that link shows; personal keeps it off again.
-        journeys.MapPut("{id:guid}/assets/{assetId:guid}/visibility", async (
-            Guid id, Guid assetId, VisibilityRequest request, JourneyWriter writer) =>
-            request.Visibility is not { } visibility
-                ? SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Say visibility: public or personal.")
-                : Answer(id, await writer.SetAssetVisibilityAsync(id, assetId, visibility)))
-            .RequireJourney(JourneyAccess.Owner, heedLock: true);
-
         // Calls it something else, and so every quote from it, for one named by its file or without who wrote it.
         journeys.MapPut("{id:guid}/assets/{assetId:guid}/title", async (
             Guid id, Guid assetId, TitleRequest request, JourneyWriter writer, CurrentPerson me) =>
@@ -169,7 +161,7 @@ public static class AssetEndpoints
 
         var open = app.MapGroup(PublicLinks.Api).OpenToAll();
 
-        // The journey's public Assets that support a Concept its public map shows, with only those Concepts.
+        // The journey's Assets that support a Concept its public map shows, and the PDFs its text there cites, with only those Concepts.
         open.MapGet("{token}/assets", async (string token, HttpContext http, LapillosDb db, AssetStore store, CancellationToken ct) =>
             await PublicAsync(db, token, ct) is { } shown
                 ? PublicLinks.Tagged(http, shown.Select(s => PublicView(token, s.Asset, s.Uses, store)).ToList())
@@ -268,7 +260,7 @@ public static class AssetEndpoints
             return Refused(AssetChange.ConceptNotFound);
         }
 
-        var result = await writer.AddAssetAsync(id, me.Id, new(bytes, kept, title, concepts, Visibility.Personal, me.ReaderName), ct);
+        var result = await writer.AddAssetAsync(id, me.Id, new(bytes, kept, title, concepts, me.ReaderName), ct);
         return result is { Change: AssetChange.Done, Asset: { } asset }
             ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
                 statusCode: StatusCodes.Status201Created)
@@ -434,8 +426,8 @@ public static class AssetEndpoints
     }
 
     /// <summary>
-    /// What a public link shows of the journey's Assets: those marked public that support at least one Concept its map shows,
-    /// each with only those Concepts. Nothing when there is no such link.
+    /// What a public link shows of the journey's Assets, as <see cref="BesideAsync"/> gives them. Nothing when there is no
+    /// such link.
     /// </summary>
     internal static async Task<List<(JourneyAsset Asset, IReadOnlyList<AssetUseView> Uses)>?> PublicAsync(
         LapillosDb db, string token, CancellationToken ct)
@@ -451,19 +443,26 @@ public static class AssetEndpoints
             return null;
         }
 
-        return [.. (await BesideAsync(db, journeyId, map, ct)).Where(a => ShownPublicly(a.Asset))];
+        return await BesideAsync(db, journeyId, map, ct);
     }
 
-    /// <summary>Whether a public link may show the Asset, beside a Concept its map shows.</summary>
-    internal static bool ShownPublicly(JourneyAsset asset) => asset.Visibility == Visibility.Public;
-
-    /// <summary>The journey's Assets that support a Concept its public map shows, personal ones too, each with only those Concepts.</summary>
+    /// <summary>
+    /// The journey's Assets that support a Concept its public map shows, and the PDFs its text there cites, whether or not
+    /// they are linked with a Concept, each with only those Concepts.
+    /// </summary>
     internal static async Task<List<(JourneyAsset Asset, IReadOnlyList<AssetUseView> Uses)>> BesideAsync(
         LapillosDb db, Guid journeyId, PublicJourneyView map, CancellationToken ct)
     {
-        var shown = map.Concepts.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var shown = map.Concepts.ToDictionary(c => c.Id, c => new AssetUseView(c.Id, c.Name), StringComparer.Ordinal);
+        int?[] ids = [.. shown.Keys.Select(id => (int?)JourneyEndpoints.IdOf(id))];
+        // A Section of an earlier Version has no ConceptId, and isn't shown.
+        var cited = (await db.Set<Section>().AsNoTracking().Where(s => ids.Contains(EF.Property<int?>(s, "ConceptId")))
+            .SelectMany(s => s.Passages, (s, p) => new { Concept = EF.Property<int?>(s, "ConceptId"), p.SourceId, p.ItemKey })
+            .Where(p => p.SourceId == SuppliedDocuments.Id).Distinct().ToListAsync(ct))
+            .OrderBy(p => p.Concept).ToLookup(p => p.ItemKey, p => shown[View.Id(p.Concept!.Value)]);
         return [.. (await ListAsync(db, journeyId, null, ct))
-            .Select(a => (Asset: a, Uses: (IReadOnlyList<AssetUseView>)[.. JourneyWriter.UsesOf(a).Where(u => shown.Contains(u.Id))]))
+            .Select(a => (Asset: a, Uses: (IReadOnlyList<AssetUseView>)[.. JourneyWriter.UsesOf(a).Where(u => shown.ContainsKey(u.Id))
+                .Concat(cited[SuppliedDocuments.KeyOf(a.Id)]).DistinctBy(u => u.Id)]))
             .Where(a => a.Uses.Count > 0)];
     }
 
@@ -531,8 +530,6 @@ public static class AssetEndpoints
             "together, or the server has no more room for them."),
         AssetChange.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, AssetCodes.NotYours,
             "Only the journey's owner, or whoever supplied this Asset, may rename or delete it."),
-        AssetChange.PersonalSource => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.PersonalSource,
-            "This Diagram was copied from a personal Section, so it stays personal until that Section is made public."),
         _ => Results.NotFound(),
     };
 

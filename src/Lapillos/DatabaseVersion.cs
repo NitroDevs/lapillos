@@ -56,8 +56,9 @@ public static class DataVersion
     /// Version 45 keeps Hop assessments and runtime settings.
     /// Version 46 keeps what each Person asks their own agent for (<see cref="Ask"/>, ADR 0043), in the database only.
     /// Version 47 keeps the reader's Question and PDF choices and when the agent wrote for the Ask.
+    /// Version 48 drops what was marked personal, in both (ADR 0045): all of a journey shows wherever the journey does.
     /// </summary>
-    public const int Current = 47;
+    public const int Current = 48;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

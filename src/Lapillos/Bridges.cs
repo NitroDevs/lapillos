@@ -167,7 +167,7 @@ public partial class KnowledgeJourney
     /// <summary>
     /// Where a stone stands on its Bridge, its Loose topic included: the Hop into it, the Hop out of it, and the Loose
     /// topic the Bridge ends on. Nothing for a Concept on no Bridge. The text beside it is left out: the writer reads it
-    /// from the database with every Section's Passages, where it can tell what is personal.
+    /// from the database.
     /// </summary>
     public BridgeNeighbours? NeighboursOf(Concept stone)
     {

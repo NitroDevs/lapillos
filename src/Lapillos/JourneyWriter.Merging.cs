@@ -200,11 +200,6 @@ public partial class JourneyWriter
                 .ExecuteUpdateAsync(set => set.SetProperty(a => a.Derivation!.At, a => a.Derivation!.At + heading.Length));
         }
 
-        // Bringing a Version back publishes nothing, which is told by what is in the same place now. No place in the one text
-        // tells it of these, so they are personal until the owner, who may bring them back, says otherwise.
-        await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id)
-            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal));
-
         int last = Math.Max(now[0], await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == to.Id).MaxAsync(s => (int?)s.Version) ?? 0);
         await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id).ExecuteUpdateAsync(set => set
             .SetProperty(s => EF.Property<int?>(s, "EarlierConceptId"), to.Id)

@@ -69,9 +69,8 @@ Plex as a Source is built ([Sources](sources.md#plex)). Left from the plan:
 
 Trusted websites and trusted MCP servers are built (see [Sources](sources.md#trusted-websites)). Still open:
 
-- **An MCP server holding the reader's own text**, such as a personal notes server: its passages would count as the
-  reader's, left out of exports on request, and admin-only unless opened to everyone, like Zotero. Needs a per-server
-  setting, since `PersonalItem` today is per Source.
+- **An MCP server holding the reader's own text**, such as a personal notes server: admin-only unless opened to
+  everyone, like Zotero. Needs a per-server setting, since `PersonalItem` today is per Source.
 - **Choosing sites per journey**, from the trusted list, if one switch for all of them turns out too coarse.
 
 ### YouTube
@@ -90,8 +89,7 @@ Trusted websites and trusted MCP servers are built (see [Sources](sources.md#tru
 Checking that a citation's Passage supports its sentence is built ([Checking citations](using-the-app.md#checking-citations),
 [ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md)). Left:
 
-- **Showing the quote** in a citation's note, in place of the app's guess at the closest part. It needs a data version, and a
-  quote of a personal Passage kept back wherever the Passage's text is.
+- **Showing the quote** in a citation's note, in place of the app's guess at the closest part. It needs a data version.
 - **A Chat's replies**, when it draws on Sources.
 - **A cheaper model to check with**, once it is known how well the one that writes judges.
 
@@ -578,9 +576,8 @@ Built at data version 30, with images supplied through the app or an agent as th
   the server, and an admin's backup download, hold the files too ([ADR 0025](adr/0025-asset-files-in-backups.md)).
 - **Limits**: 5 MB an image, as a Picture; 50 Assets and 12 MB a journey, so that an export, which carries them in
   base64, still fits an import's 20 MB; 200 MB for the server, `Assets:TotalMegabytes`.
-- **Who**: anyone who may add to the journey supplies and links; the owner, or whoever supplied it, deletes it; only the
-  owner makes one public. Not behind a switch, as supplying an image costs nothing and the app is invite-only.
-- **Personal at first**, every one, since supplying material is no permission to publish it.
+- **Who**: anyone who may add to the journey supplies and links; the owner, or whoever supplied it, deletes it. Not behind a switch, as supplying an image costs nothing and the app is invite-only.
+- **Personal at first**, every one, until version 48: [a journey is private or public](adr/0045-a-journey-is-private-or-public.md) now.
 - **Checked by its bytes**: JPEG, PNG, GIF or WebP, read far enough to find a sensible size; never SVG. The server keeps
   the bytes as given, so a photo may keep where it was taken. The web app is asked to make an image smaller before
   sending it, as it does a Picture, which drops that; an agent's image is kept as the agent sent it.
@@ -597,7 +594,6 @@ Built at data version 31, as [Diagram Assets](using-the-app.md#diagram-assets) d
   the database, unlike an image.
 - **Only a Diagram the preview draws is kept**, so that a Diagram Asset can always be shown. An agent's Extraction
   (#57) may want any completed Mermaid fence instead.
-- **A Diagram from a personal Section stays personal** until that Section is public, and for good once it has gone.
 
 The same operation, `JourneyWriter.ExtractDiagramsAsync`, serves #57 and #58, which add who extracts it. It keeps a batch
 in one change (#89): the Sections, what was kept before and the room left are read once, however many Diagrams there are.
@@ -608,8 +604,6 @@ Built as two MCP tools, `list_diagrams` and `extract_diagrams`, as [Extracting D
 describes, through `JourneyWriter.ExtractDiagramsAsync` with the token's name as the agent. No change to what is stored.
 Chosen there, for Sean to confirm or change:
 
-- **A token that includes personal text**, for keeping: every kept Diagram starts personal, and a token without personal
-  text could neither read, link nor name what it kept.
 - **Only Diagrams the app draws**, as in the app, so that a Diagram Asset can always be shown. The others are listed with
   `supported` false and answered `notSupported`.
 - **A Concept's current text** for `conceptId`; an earlier Version's Section is kept only when named by its id.
@@ -657,7 +651,6 @@ whether to suggest Related Topics, expand a Concept or build a Bridge. The serve
 - **Suggesting from a PDF**: Related Topics, a new Concept or a Bridge.
 - **A Chat that reads a PDF**, which sends its parts again with each turn.
 - **Reading scans** (OCR), and figures and tables as such rather than as loose words.
-- **Public citations of a public PDF**, with its title and page. Now they are kept back whether or not it is public.
 
 Later candidates include screenshots, code examples, figures and tables extracted from PDFs, journey-wide collection
 and synchronized Embeds. Revisit Embeds only if readers need edits to propagate to existing Sections.

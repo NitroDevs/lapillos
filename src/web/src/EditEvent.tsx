@@ -48,7 +48,6 @@ export function EditEvent({
   const [name, setName] = useState(event.name);
   const [date, setDate] = useState(event.date);
   const [quote, setQuote] = useState(event.quote ?? "");
-  const [isPersonal, setIsPersonal] = useState(event.visibility === "personal");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   /** Kept from when the form opened: the Timeline may be looked up again under it. */
@@ -66,7 +65,6 @@ export function EditEvent({
         name,
         date,
         quote: quote.trim() || null,
-        visibility: isPersonal ? "personal" : "public",
         writtenAt,
       });
       if (await editing.onChanged()) return onSaved();
@@ -144,22 +142,9 @@ export function EditEvent({
           />
         </label>
         <p id="event-quote" className="hint">
-          {event.quote && !quote.trim() && !isPersonal
-            ? "Without them a public link shows this Event, even if they were personal text."
-            : "Copied from a Passage its Concept cites, or empty."}
+          Copied from a Passage its Concept cites, or empty.
         </p>
       </div>
-      {/* What a public link leaves out is the owner's to show. */}
-      {(editing.isOwner || event.visibility === "public") && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={isPersonal}
-            onChange={(e) => setIsPersonal(e.target.checked)}
-          />
-          <span>Personal: a public link leaves it out</span>
-        </label>
-      )}
       {problem && (
         <p className="notice problem" role="alert">
           {problem}

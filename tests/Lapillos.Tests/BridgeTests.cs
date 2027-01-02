@@ -141,7 +141,7 @@ public sealed class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Personal_Hop_evidence_stays_out_of_files_without_personal_text()
+    public async Task What_a_Hop_rests_on_in_the_readers_own_Source_is_in_every_file()
     {
         var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
         await GetJsonAsync(app.Client, "/api/admin/settings", new { bridgeChecks = "adminsOnly" }, HttpMethod.Put);
@@ -151,10 +151,11 @@ public sealed class BridgeTests : IAsyncDisposable
         string loose = await AddLooseAsync(app.Client, id, "Magma chamber");
         var lines = await BridgeAsync(app.Client, id, loose, new { });
         var stones = lines.Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("concepts");
-        Assert.All(stones.EnumerateArray(), c => Assert.True(c.GetProperty("hopEvidence").GetProperty("personal").GetBoolean()));
-        Assert.Equal(2, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+        Assert.Equal("zotero", stones[0].GetProperty("hopEvidence").GetProperty("sourceId").GetString());
+        // Found, checked, and the stretch without a quote repaired and checked again, whatever its Passages come from.
+        Assert.Equal(4, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
         Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
-        Assert.DoesNotContain("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?personalText=false"));
+        Assert.Contains("hopEvidence", await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository"));
     }
 
     [Fact]

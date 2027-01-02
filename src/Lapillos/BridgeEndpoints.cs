@@ -88,20 +88,13 @@ public static class BridgeEndpoints
                     $"Name the topic in one line of at most {MapLimits.Name} characters, and say why in at most {MapLimits.Why}, with no web address.");
             }
 
-            try
+            var added = await writer.AddLooseTopicAsync(id, me.Id, name, why, me.ReaderName, ChatEndpoints.EntryOf(request.Entry));
+            return added switch
             {
-                var added = await writer.AddLooseTopicAsync(id, me.Id, name, why, me.ReaderName, ChatEndpoints.EntryOf(request.Entry));
-                return added switch
-                {
-                    { Refused: null, Made: true } => Results.Json(added.Loose, JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created),
-                    { Refused: null } => Results.Json(added.Loose, JourneyEndpoints.Json),
-                    _ => Refused(added.Refused.Value, added.ConceptId, name),
-                };
-            }
-            catch (PersonalAnswerException)
-            {
-                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
-            }
+                { Refused: null, Made: true } => Results.Json(added.Loose, JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created),
+                { Refused: null } => Results.Json(added.Loose, JourneyEndpoints.Json),
+                _ => Refused(added.Refused.Value, added.ConceptId, name),
+            };
         }).RequireJourney(JourneyAccess.Edit);
 
         // Takes a Loose topic out of the tray, for good. Its maker's, or the Owner's.

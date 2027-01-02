@@ -12,7 +12,7 @@ namespace Lapillos.Tests;
 /// <summary>
 /// Assets kept with a journey (ADR 0024, issue 55): an image supplied through the api, linked with Concepts and unlinked,
 /// kept when a branch goes, deleted only once the reader has been told what it supports, gone with its journey, held to the
-/// journey's access and to its own visibility on a public link, and carried through export and import.
+/// journey's access, shown on its public link, and carried through export and import.
 /// </summary>
 public sealed class JourneyAssetTests : IAsyncDisposable
 {
@@ -46,9 +46,9 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         var asset = await added.Content.ReadFromJsonAsync<JsonElement>();
         string assetId = asset.GetProperty("id").GetString()!;
         Assert.Equal("lava flow at night", asset.GetProperty("title").GetString());
-        Assert.Equal(("image/png", 1, 1, "personal", "Image", "Upload"), (
+        Assert.Equal(("image/png", 1, 1, "Image", "Upload"), (
             asset.GetProperty("mediaType").GetString(), asset.GetProperty("width").GetInt32(), asset.GetProperty("height").GetInt32(),
-            asset.GetProperty("visibility").GetString(), asset.GetProperty("kind").GetString(), asset.GetProperty("origin").GetString()));
+            asset.GetProperty("kind").GetString(), asset.GetProperty("origin").GetString()));
         Assert.Equal("Ada", asset.GetProperty("reader").GetString());
         Assert.Equal([root], Uses(asset));
 
@@ -129,9 +129,9 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
         var asset = await added.Content.ReadFromJsonAsync<JsonElement>();
         string assetId = asset.GetProperty("id").GetString()!;
-        Assert.Equal(("Document", "application/pdf", pdf.Length, 0, 0, "personal", "field notes 2026"), (
+        Assert.Equal(("Document", "application/pdf", pdf.Length, 0, 0, "field notes 2026"), (
             asset.GetProperty("kind").GetString(), asset.GetProperty("mediaType").GetString(), asset.GetProperty("size").GetInt64(),
-            asset.GetProperty("width").GetInt32(), asset.GetProperty("height").GetInt32(), asset.GetProperty("visibility").GetString(),
+            asset.GetProperty("width").GetInt32(), asset.GetProperty("height").GetInt32(),
             asset.GetProperty("title").GetString()));
         Assert.Equal([root], Uses(asset));
         Assert.Equal($"/api/journeys/{id}/assets/{assetId}/file", asset.GetProperty("url").GetString());
@@ -208,15 +208,15 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
-        Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{pdf}/file")).StatusCode);
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{pdf}/visibility", new { visibility = "public" }, HttpMethod.Put);
-        var shown = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
+        // Everyone's are there, and nobody is said to have supplied them.
+        var listed = (await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray().ToList();
+        Assert.Equal([pdf, hers], listed.Select(a => a.GetProperty("id").GetString()));
+        Assert.DoesNotContain("Bea", string.Concat(listed.Select(a => a.GetRawText())), StringComparison.Ordinal);
+        var shown = listed[0];
         Assert.Equal((pdf, "Document", JsonValueKind.Null), (shown.GetProperty("id").GetString(), shown.GetProperty("kind").GetString(),
             shown.GetProperty("reader").ValueKind));
         var file = await anyone.GetAsync(shown.GetProperty("url").GetString());
         Assert.Equal((HttpStatusCode.OK, "application/pdf"), (file.StatusCode, file.Content.Headers.ContentType!.MediaType));
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{hers}/file")).StatusCode);
     }
 
     [Fact]
@@ -301,8 +301,6 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, (await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "Bea's" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/title", new { title = "A crater" })).StatusCode);
         Assert.Equal("A crater", (await GetJsonAsync(bea, $"/api/journeys/{id}/assets/{hers}")).GetProperty("title").GetString());
-        var visibility = await bea.PutAsJsonAsync($"/api/journeys/{id}/assets/{hers}/visibility", new { visibility = "public" });
-        Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (visibility.StatusCode, await CodeAsync(visibility)));
         Assert.Equal(HttpStatusCode.OK, (await bea.DeleteAsync($"/api/journeys/{id}/assets/{hers}?uses=1")).StatusCode);
         // The owner may delete what anyone supplied.
         string again = await AddAsync(bea, id);
@@ -314,7 +312,7 @@ public sealed class JourneyAssetTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_public_link_shows_only_public_Assets_with_only_the_Concepts_it_shows()
+    public async Task A_public_link_shows_Assets_with_only_the_Concepts_it_shows()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
@@ -326,15 +324,6 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
-
-        Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{shown}/file")).StatusCode);
-
-        foreach (string asset in new[] { shown, hidden })
-        {
-            Assert.Equal("public", (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" }, HttpMethod.Put))
-                .GetProperty("visibility").GetString());
-        }
 
         var listed = await GetJsonAsync(anyone, $"/api/public/{token}/assets");
         var only = Assert.Single(listed.EnumerateArray());
@@ -366,15 +355,14 @@ public sealed class JourneyAssetTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_export_carries_permitted_Assets_with_their_links_and_an_import_keeps_them()
+    public async Task An_export_carries_Assets_with_their_links_and_an_import_keeps_them()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
         await ExploreAsync(app.Client, id, root);
         string obsidian = await IdOfAsync(app.Client, id, "Obsidian");
-        string personal = await AddAsync(app.Client, id, Images.Gif, "Night flow", [root, obsidian]);
-        string shared = await AddAsync(app.Client, id, Images.WebP, "Cooled flow", [root]);
-        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{shared}/visibility", new { visibility = "public" }, HttpMethod.Put);
+        string night = await AddAsync(app.Client, id, Images.Gif, "Night flow", [root, obsidian]);
+        await AddAsync(app.Client, id, Images.WebP, "Cooled flow", [root]);
 
         byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
         using (var document = JsonDocument.Parse(file))
@@ -386,20 +374,14 @@ public sealed class JourneyAssetTests : IAsyncDisposable
             Assert.Equal(2, assets[0].GetProperty("conceptIds").GetArrayLength());
         }
 
-        using (var without = JsonDocument.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?personalText=false")))
-        {
-            Assert.Equal(["Cooled flow"], without.RootElement.GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("title").GetString()));
-        }
-
         var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
         string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
         var copied = await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets");
         Assert.Equal(["Night flow", "Cooled flow"], copied.EnumerateArray().Select(a => a.GetProperty("title").GetString()));
         Assert.Equal(["Lava", "Obsidian"], copied[0].GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
-        Assert.Equal(["personal", "public"], copied.EnumerateArray().Select(a => a.GetProperty("visibility").GetString()));
         Assert.Equal(Images.Gif, await app.Client.GetByteArrayAsync(copied[0].GetProperty("url").GetString()));
-        Assert.NotEqual(personal, copied[0].GetProperty("id").GetString());
+        Assert.NotEqual(night, copied[0].GetProperty("id").GetString());
 
         // An image that isn't one is refused, whatever the file says it is.
         string tampered = Encoding.UTF8.GetString(file).Replace(Convert.ToBase64String(Images.Gif), Convert.ToBase64String(Encoding.UTF8.GetBytes("<svg/>")), StringComparison.Ordinal);
@@ -428,15 +410,12 @@ public sealed class JourneyAssetTests : IAsyncDisposable
             Assert.Equal(pdf, Convert.FromBase64String(exported.GetProperty("data").GetString()!));
         }
 
-        Assert.Empty(JsonDocument.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?personalText=false"))
-            .RootElement.GetProperty("assets").EnumerateArray());
-
         var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
         string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
         var copied = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray());
-        Assert.Equal(("Document", "application/pdf", "personal", "Lava"), (copied.GetProperty("kind").GetString(),
-            copied.GetProperty("mediaType").GetString(), copied.GetProperty("visibility").GetString(),
+        Assert.Equal(("Document", "application/pdf", "Lava"), (copied.GetProperty("kind").GetString(),
+            copied.GetProperty("mediaType").GetString(),
             copied.GetProperty("concepts")[0].GetProperty("name").GetString()));
         Assert.Equal(pdf, await app.Client.GetByteArrayAsync(copied.GetProperty("url").GetString()));
 

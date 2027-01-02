@@ -148,8 +148,8 @@ the Sources the app holds, such as Plex or a Zotero library, as its Person may, 
 _Avoid_: Bot, client
 
 **Agent token**:
-A secret a Person makes for one Agent, to read, or to write too, as them, for 1 to 365 days. It reads personal text
-only if made to.
+A secret a Person makes for one Agent, to read, or to write too, as them, for 1 to 365 days. It searches
+their own Sources only if made to.
 _Avoid_: API key
 
 **Ask**:
@@ -158,16 +158,13 @@ Find dates. It waits for an agent, is taken by one, and ends as done, declined, 
 Agent of the Person who asked ever hears of it.
 _Avoid_: Task, job, request
 
-**Visibility**:
-Whether a Section or a Passage is public or personal. A public link, and an Agent whose token doesn't include personal
-text, leave personal text out. Text from a personal Source is personal whatever it says.
-
 **Public link**:
-An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
-and off; turning it on again makes a new address. Text from personal Sources is left out.
+An address that shows a journey to anyone, read-only, with no sign-in and no AI: all of its text, quotes, dates and the
+files they use. The Owner turns it on and off; turning it on again makes a new address. A journey with one is **public**,
+and any other is private, also when it is shared with the People of its Lapillos.
 
 **Public preview**:
-What a Public link shows, and what it leaves out, as its Owner can read it before turning the link on and at any time
+What a Public link shows, as its Owner can read it before turning the link on and at any time
 after: how much there is, what it quotes, which files it shows and which agents wrote parts of it.
 _Avoid_: overview, which is the whole map
 
@@ -259,7 +256,7 @@ _Avoid_: Reference (an item in the reader's Zotero library)
 Material kept with a Knowledge Journey that can support one or more Concepts. A Section can show a freely usable
 Wikipedia image and up to three recordings, films or PDFs, of which Lapillos keeps the URLs, authors and licences. A
 journey also keeps the images readers and agents supply, files and all, each linked with any of its Concepts by an
-Association, and personal until its owner makes one public. [ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md)
+Association. [ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md)
 describes the rest of supplied and extracted Assets.
 
 **Map Asset**:
@@ -283,7 +280,7 @@ A reference within a Section that displays an existing Asset. An Inline Diagram 
 **Picture**:
 An image the reader gives when starting a Knowledge Journey, alone or with a question about it, such as "What flower
 is this?". The AI names the starting Concept from it, and the journey goes on as if that name had been typed. The
-Picture is transient by default. In either creation mode, the reader may keep a resized copy as a personal
+Picture is transient by default. In either creation mode, the reader may keep a resized copy as an
 Asset associated with the starting Concept when the journey is created.
 _Avoid_: Asset (kept with the journey), upload, photo
 
