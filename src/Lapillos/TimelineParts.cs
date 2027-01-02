@@ -19,7 +19,10 @@ public record AgentEventPart(
         "When the journey gives only one end, date that end alone: 1789/.. is only for what still goes on. A start or an end is an " +
         "Event as well only when it matters by itself, such as a founding or a surrender. Add no stretch for the whole life of a " +
         "person, a place or an institution. Ends may be of different kinds, as in 1865?/1877-03. A year before the common era " +
-        "is negative, with 0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar.";
+        "is negative, with 0000 for 1 BCE. Be as exact as the journey is, at this Concept or another, and no more, in the Source's calendar. " +
+        "A double year for one act is no stretch. Before 1752, a day or month from January to March with one is in the later year, as " +
+        "14 March 1643/44 is 1644-03-14, and so is an English or colonial year alone. For any other, such as an act in the winter of " +
+        "1607/08 or in 594/3 BCE, give the earlier as about: 1607~, -0593~.";
 
     /// <summary>Members it doesn't have, such as the visibility it once had (<see cref="FormerMarks"/>).</summary>
     [JsonExtensionData]

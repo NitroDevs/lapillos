@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,9 @@ public class Ask
 
     /// <summary>The <see cref="Kind"/> that has Concepts given their Events, and a journey its Eras (ADR 0044).</summary>
     public const string Dates = "dates";
+
+    /// <summary>The <see cref="Kind"/> that has a <see cref="Lapillos.Bridge"/> built (ADR 0048).</summary>
+    public const string Bridge = "bridge";
     public const int MaxKind = 20;
 
     /// <summary>The longest <see cref="Note"/>.</summary>
@@ -52,13 +56,13 @@ public class Ask
     public Guid JourneyId { get; init; }
 
     /// <summary>
-    /// The Concepts it is about: for <see cref="Dates"/> those to date, where none means the whole journey, and for any
-    /// other the one that was pressed, with those a merge joined it to after it for <see cref="Tie"/> and
+    /// The Concepts it is about: for <see cref="Dates"/> those to date, where none means the whole journey, for
+    /// <see cref="Bridge"/> where it starts, if that was chosen, and the Concept it ends on, if it does, and for any other the one that was pressed, with those a merge joined it to after it for <see cref="Tie"/> and
     /// <see cref="Refresh"/>. Not kept as rows that point at Concepts, as whether each is still on the map is looked up when
     /// the ask is taken.
     /// </summary>
     public List<int> ConceptIds { get; init; } = [];
-    /// <summary>The reader's own words for a Question, and the journey's words they highlighted for <see cref="Highlight"/>.</summary>
+    /// <summary>The reader's own words for a Question, the journey's words they highlighted for <see cref="Highlight"/>, and the steer for <see cref="Bridge"/>.</summary>
     public string? Words { get; init; }
     /// <summary>The PDFs chosen for a Question.</summary>
     public List<Guid>? Documents { get; init; }
@@ -73,6 +77,18 @@ public class Ask
 
     /// <summary>The Concept the Section or words lead to, once the agent named it. The agent writes its text next.</summary>
     public int? TopicId { get; set; }
+
+    /// <summary>The Loose topic a Bridge is to end on. Empty for one between two Concepts.</summary>
+    public Guid? LooseTopicId { get; init; }
+
+    /// <summary>How far a Bridge may reach.</summary>
+    public BridgeReach? Reach { get; init; }
+
+    /// <summary>The Bridge that the new one replaces once it is saved. It may be gone once the ask is taken.</summary>
+    public Guid? ReplacingId { get; init; }
+
+    /// <summary>The Bridge the agent built.</summary>
+    public Guid? BridgeId { get; set; }
     public AskState State { get; set; }
     public DateTime AskedAt { get; init; }
 
@@ -101,6 +117,10 @@ public class Ask
     /// <summary>Whether it has a topic made of part of a Concept's text.</summary>
     public bool MakesTopic => Kind is OwnTopic or Highlight;
 
+    /// <summary>Whether both are for a Bridge to the same Loose topic, or between the same two Concepts, either way round.</summary>
+    public bool BridgesAs(Ask other) => Kind == Bridge && other.Kind == Bridge && JourneyId == other.JourneyId
+        && (LooseTopicId is { } loose ? other.LooseTopicId == loose : other.LooseTopicId is null && ConceptIds.ToHashSet().SetEquals(other.ConceptIds));
+
     /// <summary>Whether it has this Concept's first text written.</summary>
     public bool Explores(int conceptId) => Kind == Explore ? ConceptIds.Contains(conceptId) : MakesTopic && TopicId == conceptId;
 
@@ -110,6 +130,8 @@ public class Ask
         && ((other.Kind == Explore && MakesTopic && Explores(other.ConceptIds[0]))
             // The whole text is written afresh once, whatever a merge has joined the Concept to since.
             || (Kind == Refresh && other.Kind == Refresh && ConceptIds[0] == other.ConceptIds[0])
+            // One at a time, as for the in-app model: a second would only be refused by what the first puts on the map.
+            || BridgesAs(other)
             || (Kind == other.Kind && ConceptIds.ToHashSet().SetEquals(other.ConceptIds)
                 // The first is the one pressed, but for dates, which are for all of them alike.
                 && (Kind == Dates || ConceptIds[0] == other.ConceptIds[0])
@@ -127,6 +149,7 @@ public static class AskModel
         ask.Property(a => a.State).HasConversion<string>().HasMaxLength(10);
         ask.Property(a => a.By).HasMaxLength(AgentTokenLimits.MaxName);
         ask.Property(a => a.Note).HasMaxLength(Ask.MaxNote);
+        ask.Property(a => a.Reach).HasConversion<string>().HasMaxLength(10);
         ask.HasOne<Person>().WithMany().HasForeignKey(a => a.PersonId).OnDelete(DeleteBehavior.Cascade);
         ask.HasOne<KnowledgeJourney>().WithMany().HasForeignKey(a => a.JourneyId).OnDelete(DeleteBehavior.Cascade);
         ask.HasOne<AgentToken>().WithMany().HasForeignKey(a => a.TokenId).OnDelete(DeleteBehavior.SetNull);
@@ -139,21 +162,34 @@ public record AskProgress(int Done, int Of);
 /// <summary>An ask, as the app shows it.</summary>
 public record AskView(
     Guid Id, string Kind, Guid JourneyId, IReadOnlyList<string> ConceptIds, AskState State, string? By, string? Note,
-    AskProgress? Progress, DateTime AskedAt, string? Question, string? Highlight, string? TopicId)
+    AskProgress? Progress, DateTime AskedAt, string? Question, string? Highlight, string? TopicId, BridgeAskView? Bridge)
 {
     public static AskView Of(Ask ask) => new(
         ask.Id, ask.Kind, ask.JourneyId, [.. ask.ConceptIds.Select(View.Id)], ask.State, ask.By, ask.Note,
         ask is { Done: { } done, Of: { } of } ? new(done, of) : null, ask.AskedAt,
         ask.Kind == Ask.Question ? ask.Words : null, ask.Kind == Ask.Highlight ? ask.Words : null,
-        ask.TopicId is { } topic ? View.Id(topic) : null);
+        ask.TopicId is { } topic ? View.Id(topic) : null,
+        ask.Kind == Ask.Bridge ? new(ask.LooseTopicId, ask.Reach ?? BridgeReach.Middling, ask.Words, ask.ReplacingId, ask.BridgeId) : null);
 }
 
+/// <summary>The Bridge an ask is for. Its Concepts are the ask's.</summary>
+/// <param name="LooseTopicId">Empty for a Bridge between two Concepts.</param>
+/// <param name="Why">The reader's steer, if they gave one.</param>
+/// <param name="Replacing">The Bridge the new one replaces.</param>
+/// <param name="BridgeId">The one the agent built, once it has.</param>
+public record BridgeAskView(Guid? LooseTopicId, BridgeReach Reach, string? Why, Guid? Replacing, Guid? BridgeId);
+
 /// <summary>What is asked for beside its kind and Concepts.</summary>
-/// <param name="Words">For a Question or a Highlight.</param>
+/// <param name="Words">For a Question or a Highlight, and the steer for a Bridge.</param>
 /// <param name="Documents">For a Question.</param>
 /// <param name="SectionId">For a topic made of a Section or a Highlight.</param>
 /// <param name="Start">For a Highlight.</param>
-public record AskDetails(string? Words = null, IReadOnlyList<Guid>? Documents = null, int? SectionId = null, int? Start = null);
+/// <param name="LooseTopicId">For a Bridge to a Loose topic.</param>
+/// <param name="Reach">For a Bridge.</param>
+/// <param name="ReplacingId">For a Bridge in place of one there is.</param>
+public record AskDetails(
+    string? Words = null, IReadOnlyList<Guid>? Documents = null, int? SectionId = null, int? Start = null,
+    Guid? LooseTopicId = null, BridgeReach? Reach = null, Guid? ReplacingId = null);
 
 /// <summary>A Person's open asks and those that ended in the last hour, oldest first.</summary>
 /// <param name="Listening">Whether an agent of theirs is listening for asks, or was a moment ago.</param>
@@ -191,6 +227,12 @@ public static class AskCodes
 
     /// <summary>409: the Concept's text isn't the one that was read, or no longer has the Section asked about.</summary>
     public const string TextChanged = "textChanged";
+
+    /// <summary>409: the Bridge can't join the map as it is, and other Hops could. The ask stays open.</summary>
+    public const string BridgeUnfit = "bridgeUnfit";
+
+    /// <summary>409: an end of the Bridge has gone or is joined already, so the ask is closed.</summary>
+    public const string BridgeImpossible = "bridgeImpossible";
 }
 
 /// <summary>
@@ -242,6 +284,9 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
                 Documents = details?.Documents?.ToList(),
                 SectionId = details?.SectionId,
                 Start = details?.Start,
+                LooseTopicId = details?.LooseTopicId,
+                Reach = details?.Reach,
+                ReplacingId = details?.ReplacingId,
                 AskedAt = now,
                 WaitingSince = now,
             };
@@ -472,10 +517,21 @@ public sealed class AgentAsks(IServiceScopeFactory scopes, TimeProvider time) : 
 /// <param name="ConceptIds">The whole journey, when empty or left out.</param>
 public record AskDatesRequest(IReadOnlyList<string?>? ConceptIds = null);
 
+/// <summary>A Bridge to ask for: to a Loose topic, or between two explored Concepts.</summary>
+/// <param name="LooseTopic">The Loose topic it ends on. Left out for one between two Concepts.</param>
+/// <param name="From">The explored Concept it starts from, such as <c>c12</c>. For a Loose topic the agent picks when it is left out.</param>
+/// <param name="To">The explored Concept it ends on. Left out for a Loose topic.</param>
+/// <param name="Reach">How far it may reach: <c>close</c>, <c>middling</c> (the default) or <c>far</c>.</param>
+/// <param name="Why">Between two Concepts, the way the reader would like it to go.</param>
+/// <param name="Replacing">The Bridge between the same ends to replace: Try another or Reach further.</param>
+public record AskBridgeRequest(
+    Guid? LooseTopic, string? From, string? To, [property: JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach? Reach,
+    string? Why, Guid? Replacing);
+
 /// <summary>The app's own routes for asks, all 404 while <see cref="McpSettings.Asks"/> is off.</summary>
 public static class AskEndpoints
 {
-    /// <param name="Kind">Any but <see cref="Ask.Dates"/>. Each of the others is only for the kinds that <see cref="Ask"/> says.</param>
+    /// <param name="Kind">Any but <see cref="Ask.Dates"/> and <see cref="Ask.Bridge"/>. Each of the others is only for the kinds that <see cref="Ask"/> says.</param>
     /// <param name="Section">The position of the Section, for <see cref="Ask.OwnTopic"/> and <see cref="Ask.Highlight"/>.</param>
     /// <param name="Joined">The Concepts a merge joined it to, for <see cref="Ask.Tie"/>, and for <see cref="Ask.Refresh"/> after one.</param>
     public record AgentRequest(
@@ -541,6 +597,35 @@ public static class AskEndpoints
                 : await AskAsync(asks, me.Id, Ask.Dates, id, concepts, null, ct);
         }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
 
+        app.MapPost("/api/journeys/{id:guid}/askBridge", async (
+            Guid id, AskBridgeRequest request, AgentAsks asks, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+        {
+            if ((request.LooseTopic is null) == (request.To is null) || (request.LooseTopic is not null && request.Why is not null))
+            {
+                return Results.BadRequest();
+            }
+
+            if (BridgeEndpoints.Steer(request.Why, out string? why) is { } invalid)
+            {
+                return invalid;
+            }
+
+            // An id that can't be read is 0, which is no Concept's.
+            int? from = request.From is { } f ? JourneyEndpoints.IdOf(f) : null;
+            var order = new BridgeWish(
+                request.Reach ?? BridgeReach.Middling, request.LooseTopic, from ?? (request.LooseTopic is null ? 0 : null),
+                request.To is { } t ? JourneyEndpoints.IdOf(t) : null, why, request.Replacing);
+            var found = await writer.MayBridgeAsync(id, me.Id, order);
+            if (found.Refused is { } refused)
+            {
+                return BridgeEndpoints.Refused(refused, found.OnMap?.Id, found.Loose?.Name);
+            }
+
+            List<int> ends = [.. new[] { found.From?.Id, found.To?.Id }.OfType<int>()];
+            return await AskAsync(asks, me.Id, Ask.Bridge, id, ends,
+                new(found.Why, LooseTopicId: order.LooseTopicId, Reach: order.Reach, ReplacingId: order.ReplacingId), ct);
+        }).AddEndpointFilter(RefuseWhileOff).RequireJourney(JourneyAccess.Edit);
+
         var mine = app.MapGroup("/api/me/asks").AddEndpointFilter(RefuseWhileOff);
         mine.MapGet("", async (AgentAsks asks, CurrentPerson me, CancellationToken ct) => Results.Json(await asks.OfAsync(me.Id, ct), SignIn.Json));
         mine.MapDelete("{askId:guid}", async (Guid askId, AgentAsks asks, CurrentPerson me, CancellationToken ct) =>
@@ -577,7 +662,15 @@ public static class AskEndpoints
     {
         try
         {
-            return await asks.AddAsync(personId, kind, journeyId, concepts, ct, details) is { } ask
+            var ask = await asks.AddAsync(personId, kind, journeyId, concepts, ct, details);
+            if (ask is { Kind: Ask.Bridge } && !(ask.ConceptIds.SequenceEqual(concepts) && ask.Words == details?.Words
+                && ask.Reach == details?.Reach && ask.ReplacingId == details?.ReplacingId))
+            {
+                // The open one is for a Bridge here, but not the one pressed.
+                return BridgeEndpoints.Refused(BridgeRefusal.Bridging);
+            }
+
+            return ask is not null
                 ? Results.Json(AskView.Of(ask), SignIn.Json)
                 : SignIn.Problem(StatusCodes.Status429TooManyRequests, AskCodes.TooManyAsks,
                     $"Your agent has {AgentAsks.MostOpen} asks open, as many as it may. Wait for one, or cancel one.");

@@ -1,12 +1,13 @@
 # Exploring with your own agent
 
 With `Mcp:Asks` on, a reader can leave **Explore** and what else they ask of a topic to their own Agent, such as Claude Code, in the chat they have open:
-**Tell me more**, **More topics**, **Questions**, a topic from part of the text, **Write afresh**, and a Section on the new links after a merge.
+**Tell me more**, **More topics**, **Questions**, a topic from part of the text, **Write afresh**, a Section on the new links after a merge, and a new [Bridge](#building-a-bridge).
 The click becomes an Ask. The agent hears of it, takes it, writes the topic with the tools [`/mcp`](mcp-server.md) has,
 and says how it went. The model chosen in the app isn't called. Why it works so is in
-[ADR 0043](adr/0043-asks-to-a-persons-own-agent.md) and [ADR 0046](adr/0046-asks-about-a-topics-text.md).
+[ADR 0043](adr/0043-asks-to-a-persons-own-agent.md), [ADR 0046](adr/0046-asks-about-a-topics-text.md) and
+[ADR 0048](adr/0048-agents-build-bridges-when-asked.md).
 
-It is off by default. With it on, readers can also ask their agent to [find dates for the Timeline](#finding-dates). Bridges and other features still use the in-app model, and the server needs one to start.
+It is off by default. With it on, readers can also ask their agent to [find dates for the Timeline](#finding-dates). **Write the bridge**, Chats and other features still use the in-app model, and the server needs one to start.
 
 ## Turning it on
 
@@ -29,6 +30,9 @@ Select words and press **Explore**, or press **Explore this as its own topic** b
 and writes it. **Open** then leads there. **Write afresh** in the card's menu, and **Add a Section** or **Write it all afresh** in
 the window that merges two topics, go to the agent too. While a topic has an open Ask, the other buttons that would change
 its text are off. One that was cancelled, declined or failed after a merge can be asked for again from the same line.
+
+**Bridge it** and **Bridge them** in Build a bridge, and **Try another** and **Reach further** on a Bridge's bar, go to the
+agent too. Each says how it goes where it was pressed, with **Cancel**. **Show** in the agent's list leads to a Bridge it built.
 
 Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
 The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
@@ -112,6 +116,25 @@ Kind `tieTogether`, after a merge with **Add a Section**. `material.links` lists
 a sentence: `from`, `label`, `to`, with the `conceptId` at the other end. The agent adds one Section on them. If none of them
 is left when it takes the Ask, the Ask fails.
 
+## Building a Bridge
+
+Kind `bridge`, to a Loose topic or between two explored Concepts.
+
+1. `take_ask` gives `material.bridge`: where it starts as `from`, unless that is left to the agent, the name it ends on as `to`,
+   `leastHops` and `mostHops` for the reach, and `why`, where somebody said. Between two Concepts also `way`, how the map joins them
+   now, and `others`, the topics other Bridges between them go through. To replace a Bridge, `replaces` has its topics.
+2. The agent calls `add_bridge` once with every Hop. Lapillos checks it as it checks the in-app model's, and saves all of it
+   or nothing. One that doesn't fit is refused with 409 `bridgeUnfit` and what to mend, and the agent may send another.
+3. It finishes as `done`, or as `declined` when there is no good way. The reader sees why, and can reach further.
+
+- A Bridge being replaced stays until the new one is saved, in one change. If it was explored meanwhile, it is kept and the Ask
+  fails.
+- If an end is gone, or the Loose topic was joined some other way, `add_bridge` is refused with 409 `bridgeImpossible` and
+  the Ask is closed as failed. `take_ask` closes such an Ask too.
+- The new topics have no text. Explore them one by one with the agent, or press **Write the bridge**, which uses the in-app model.
+- In a journey that uses Wikipedia, the links between its articles are looked up for each Hop. Hops aren't checked against Sources, as that
+  takes the in-app model.
+
 ## Finding dates
 
 An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
@@ -141,6 +164,7 @@ For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools]
 | `wait_for_ask` | `seconds` | The same, waiting for one for up to 600 seconds, 50 if left out |
 | `report_ask` | `askId`, `done`, `of`, `note` | Says that the agent is still at work, and how far. Refused with 409 `askNotYours` once it was cancelled or went back to waiting |
 | `finish_ask` | `askId`, `outcome`, `note` | Ends it as `done`, `declined` or `failed`. A note is one line of at most 200 characters, with no web address |
+| `add_bridge` | `journeyId`, `askId`, `hops`, `from` | Builds the Bridge of a `bridge` Ask, whole, as [above](#building-a-bridge). Each of `hops` is `{ name, label, why }`, and `from` is only for when the Ask leaves the start open. Refused with 409 `wrongAsk` for any other Ask |
 | `rewrite_concept` | `journeyId`, `conceptId`, `askId`, `version`, `sections`, `summary` | Replaces a Concept's whole text, for [Write afresh](#write-afresh) only. Refused with 409 `wrongAsk` for any other Ask |
 
 `add_section`, `add_concept` and `set_timeline` take an optional `askId`. It shows that the agent is still at work, and the
@@ -160,7 +184,7 @@ Two chats with the same token are one agent to Lapillos. Each hears of an Ask, a
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
 clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` one of `explore`, `tellMeMore`,
-`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `tieTogether` and `dates`. An Ask
+`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `tieTogether`, `bridge` and `dates`. An Ask
 that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
 `maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
 `Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
@@ -185,6 +209,11 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
   `{ conceptIds }`. Without one, or with an empty list, it is the whole journey, and the Ask's `conceptIds` is empty. It
   needs a journey the Person may add to. 404 if a Concept isn't on its map, 409 `nothingToDate` if none of them has text,
   429 `tooManyAsks` past 10 open.
+- `POST /api/journeys/{id}/askBridge` asks for a Bridge, and answers the Ask in the same form, with `bridge` as
+  `{ looseTopicId, reach, why, replacing, bridgeId }`, `bridgeId` once it is built. The body is `{ looseTopic, from, reach, replacing }`
+  to a Loose topic, where `from` may be left out, or `{ from, to, reach, why, replacing }` between two Concepts. It is refused as
+  [the in-app one](using-the-app.md#loose-topics-and-bridges) is, and with 409 `bridging` while another is open for the same
+  place. 429 `tooManyAsks` past 10 open.
 - `GET /api/me/asks` answers `{ listening, asks }`: the Person's open Asks and those that ended in the last hour, on every
   journey, and whether an agent of theirs listened in the last minute.
 - `DELETE /api/me/asks/{askId}` cancels one.

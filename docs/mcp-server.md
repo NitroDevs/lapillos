@@ -148,6 +148,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. |
 | `rewrite_concept` | `journeyId`, `conceptId`, `askId`, `version`, `sections`, `summary` | Writes a Concept's whole text again, whoever wrote it, and only for a Write afresh [Ask](explore-with-your-own-agent.md#write-afresh) |
+| `add_bridge` | `journeyId`, `askId`, `hops`, `from` | Builds a whole Bridge at once, and only for a Bridge [Ask](explore-with-your-own-agent.md#building-a-bridge) |
 | `rename_journey` | `journeyId`, `name` | Renames the Start for the owner, up to 200 characters. Existing text stays as written. |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. |
@@ -219,6 +220,11 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   matters by itself, such as a founding or a surrender. The whole life of a person, a place or an institution is not a
   stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
   or another: one President's page may give the day the next began.
+
+  A double year for one act isn't a stretch. Before 1752, a day or month from January to March with one is a single year in
+  two calendars, as the new year came in March in one of them. The later is given: 14 March 1643/44 is `1644-03-14`. An
+  English or colonial year alone is taken the same way. Any other may be either year, and the earlier is given as about:
+  an act in the winter of 1607/08 is `1607~`, and one in 594/3 BCE is `-0593~`.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, for the owner also those
   the app's own model gave it or a file brought, and

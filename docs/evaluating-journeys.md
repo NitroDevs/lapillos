@@ -1,7 +1,8 @@
 # Evaluating planned journeys: results and method
 
 For [#214](https://github.com/NitroDevs/lapillos/issues/214). See [the lists and script](../tools/JourneyEvaluation/README.md),
-[Elements](#stage-3-elements), [Claude Code](#stage-4-colonies-through-mcp) and [follow-up checks](#follow-up-checks).
+[Elements](#stage-3-elements), [Claude Code](#stage-4-colonies-through-mcp), [follow-up checks](#follow-up-checks) and
+[dates for the Timeline](#dates-for-the-timeline).
 Stages 0 to 2 cost $2.55, including two runs of Colonies. We deferred the second in-app provider.
 
 **The proposal in short:** six journeys written in the app, then up to four by an Agent, in stages that each stop for a
@@ -422,3 +423,31 @@ umbrella topics. This small unblinded trial suggests a useful option, not a guar
 Each review added 30–38 seconds and $0.028–$0.036. The five extra calls cost $0.148 in all, bringing this follow-up
 to $1.605 at configured rates. **Standard** stays the default. **Thorough** gives the reader both drafts and a
 comparison of names. Must include was more reliable when the reader knew what belonged.
+
+## Dates for the Timeline
+
+For [#257](https://github.com/NitroDevs/lapillos/issues/257), on 2 January 2027. Colonies and the Presidency were planned, written
+and dated again with `gpt-6.2-sol`, 8 Concepts a call and low thinking, as [ADR 0047](adr/0047-the-app-dates-a-planned-journey.md)
+has it. Claude Code ran it and reported in [#282](https://github.com/NitroDevs/lapillos/pull/282). No call failed. "Guessed
+before" is the design's formula for these numbers of Concepts. #282 gives $0.50 for the Presidency, rounded up in the trial's plan.
+
+| Dates only | Section length | Concepts | Calls | Tokens in | Tokens out | Cost | Guessed before |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Colonies | Long | 22 | 4 | 44,137 | 4,059 | $0.129 | $0.19 |
+| Presidency | Normal | 56 | 8 | 101,729 | 9,620 | $0.300 | $0.48 |
+
+- **Coverage:** all 13 colonies have a founding, and all 47 presidencies a term.
+- **Terms:** all 47 match Wikidata to the day.
+- **Evidence:** 189 of 256 Events, 74%, have a quote that was found in a Passage.
+
+So 8 Concepts a call and low thinking stay, and the preview's estimate
+([#280](https://github.com/NitroDevs/lapillos/issues/280)) goes by these numbers.
+
+| Fault | Change |
+| --- | --- |
+| Rhode Island's patent of 1643/44, one day written in two calendars, became a stretch of two years | Agents and the app's model are told how to date a double year |
+| "Trump issues 143 orders in his first 100 days", a count, was an Event | The app's model is told that a count is none |
+| Some quotes had the right date for something else, such as Adams's swearing-in for his proposal of roads and canals | The app's model is told that a quote must tell of its Event |
+
+**No model has been asked with the new wording.** Not reported: whether the foundings are right, which Concepts lack a date
+they should have, a random sample of the other Events, the Eras, and whether dates were suggested for the right plans.

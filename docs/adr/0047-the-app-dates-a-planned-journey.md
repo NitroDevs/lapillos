@@ -1,7 +1,7 @@
 # The app dates a planned journey, a few Concepts at a time
 
-Accepted, 2 January 2027, from [issue 257](https://github.com/NitroDevs/lapillos/issues/257). Built on the server. The app
-doesn't offer it yet.
+Accepted, 2 January 2027, from [issue 257](https://github.com/NitroDevs/lapillos/issues/257). Built on the server, and
+offered in the plan's preview since [issue 280](https://github.com/NitroDevs/lapillos/issues/280).
 
 A journey's dates came only from a reader's own agent ([ADR 0037](0037-dates-are-kept-as-written-and-their-evidence-looked-for.md),
 [ADR 0044](0044-asks-to-find-dates.md)). Someone who uses only the in-app model got an empty Timeline. Writing an approved

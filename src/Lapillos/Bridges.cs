@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -69,6 +70,12 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
 /// <param name="Label">What makes "the stone before, label, this" a true sentence.</param>
 /// <param name="Why">At most 7 words on what makes it worth a look.</param>
 public record Hop(string Name, string Label, string Why, bool? WikipediaLinked = null, HopEvidence? Evidence = null);
+
+/// <summary>A Hop as a model or an agent gives it, before it is checked.</summary>
+public record HopPart(
+    [property: Description("The topic it leads to: a real, specific one, in 1 to 4 words, sentence case. The last Hop names where the Bridge ends, exactly.")] string? Name,
+    [property: Description("A verb phrase of at most 6 words, in lower case, that makes \"the topic before, label, this topic\" a true sentence.")] string? Label,
+    [property: Description("What makes the topic worth a look, in at most 7 words.")] string? Why);
 
 public partial class KnowledgeJourney
 {
@@ -451,9 +458,7 @@ public static partial class BridgePlans
     public record Planned(Concept? From, IReadOnlyList<Hop> Hops, string? NoBridge);
 
     // Every field may be missing or null: providers promise the schema's shape, not its values.
-    private sealed record Answer(int? From, IReadOnlyList<HopAnswer?>? Hops, string? NoBridge, IReadOnlyList<string?>? LooseOtherNames);
-
-    private sealed record HopAnswer(string? Name, string? Label, string? Why);
+    private sealed record Answer(int? From, IReadOnlyList<HopPart?>? Hops, string? NoBridge, IReadOnlyList<string?>? LooseOtherNames);
 
     /// <summary>
     /// The explored Concepts the model may start from, numbered from 1, within <see cref="MapBudget"/>: the furthest from
@@ -580,16 +585,26 @@ public static partial class BridgePlans
             throw new LanguageModelException("The AI gave neither a bridge nor why there is none. Try again.");
         }
 
+        return Fit(start, hops!, answer.LooseOtherNames ?? [], loose, range);
+    }
+
+    /// <summary>Hops to a Loose topic checked for their shape, as <see cref="Read"/> says.</summary>
+    /// <param name="otherNames">Other names of the Loose topic.</param>
+    /// <exception cref="LanguageModelException">They make no Bridge.</exception>
+    public static Planned Fit(
+        Concept start, IReadOnlyList<HopPart> given, IReadOnlyList<string?> otherNames, LooseTopic loose, (int Least, int Most) range)
+    {
+        var hops = given.ToList();
         if (hops.Count > range.Most)
         {
             throw new LanguageModelException(
                 $"The AI made a bridge of {hops.Count} hops, more than the {range.Most} this reach allows. Try again.");
         }
 
-        var looseNames = (answer.LooseOtherNames ?? [])
+        var looseNames = otherNames
             .Select(n => MapLimits.Line(n, MapLimits.Name)).OfType<string>().Append(loose.Name)
             .Select(SameKey).Where(k => k.Length > 0).ToHashSet();
-        bool IsLoose(HopAnswer? hop) => hop?.Name is { } n && looseNames.Contains(SameKey(n));
+        bool IsLoose(HopPart hop) => hop.Name is { } n && looseNames.Contains(SameKey(n));
         int reached = hops.FindIndex(IsLoose);
         if (reached >= 0)
         {
@@ -597,7 +612,7 @@ public static partial class BridgePlans
         }
 
         List<Hop> read = [];
-        foreach (var (hop, i) in hops.Select((h, i) => (h!, i)))
+        foreach (var (hop, i) in hops.Select((h, i) => (h, i)))
         {
             bool last = i == hops.Count - 1;
             string? name = last ? loose.Name : MapLimits.Line(hop.Name, MapLimits.Name);

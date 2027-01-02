@@ -82,6 +82,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [48] = "AFEDC4EA5A15DADC73928B220A96C8F507188F45392053432BAD5195487A84AB",
         // Asks.SectionId, Start and TopicId.
         [49] = "1992723B0A47953BA7BE2A951B9D2F5C891CB473F4073BFB34FF0F74D0D1EEA8",
+        // Asks.LooseTopicId, Reach, ReplacingId and BridgeId.
+        [50] = "84D8FD1AB539471C24501501A2D17BBB7B7BE66F484C98397D0D176FAF6BC530",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

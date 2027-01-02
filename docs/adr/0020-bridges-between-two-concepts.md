@@ -62,7 +62,8 @@ not as a new thing.
   Concept in the file other than the start, that no stone of that Bridge is a Loose topic, and that one Cross-link in
   the file runs from its last stone to `toId`; a Bridge that fails is a problem like any other.
 - **The MCP server.** `get_journey` shows `toId` and `why` on each Bridge. Agents don't plan Bridges: one that wants
-  another way adds Concepts and a Cross-link itself, as it can now.
+  another way adds Concepts and a Cross-link itself, as it can now. Since
+  [ADR 0048](0048-agents-build-bridges-when-asked.md), an agent plans one when its Person asks it to.
 - **The API.** `POST /api/journeys/{id}/bridges` with `{from, to, reach, why, replacing}`, and `.../bridges/more` for one
   more try, streaming the events a Bridge to a Loose topic streams: steps, `bridged`, `noBridge`, `capReached`, `done`
   or `error`. Refusals reuse `fromInvalid`, `bridging`, `bridgeCemented` and `noMoreTry`, with `toInvalid` for a far

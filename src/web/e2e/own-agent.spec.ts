@@ -527,3 +527,131 @@ test("the reader's agent makes topics of the text, writes it afresh, and ties me
   expect(paid).toEqual([]);
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("the reader's agent builds Bridges, tries another in place of one, and says when there is no way", async ({
+  page,
+  request,
+}, info) => {
+  test.slow();
+  const { token, id: tokenId } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: { name: "Claude Code", access: "write", days: 1 },
+    })
+  ).json();
+  const tool = (name: string, args: Record<string, unknown>) =>
+    callTool(request, token, name, args);
+  const root = `Kelp ${Date.now().toString(36)}`;
+  const { id: journeyId, rootId } = await tool("start_journey", { name: root });
+  const write = (conceptId: string) =>
+    tool("add_section", {
+      journeyId,
+      conceptId,
+      section: { text: "Something true.", model: "test", passages: [] },
+    });
+  await write(rootId);
+  const { conceptId: otter } = await tool("add_concept", {
+    journeyId,
+    parentId: rootId,
+    name: "Sea otter",
+    why: "",
+  });
+  await write(otter);
+  const build = (askId: string, names: string[], from?: string) =>
+    tool("add_bridge", {
+      journeyId,
+      askId,
+      from,
+      hops: names.map((name) => ({ name, label: "leads to", why: "" })),
+    });
+  const finish = (askId: string, outcome: string, note?: string) =>
+    tool("finish_ask", { askId, outcome, note });
+
+  await page.addInitScript(() =>
+    localStorage.setItem("lapillos.exploreWithAgent", "true"),
+  );
+  // Nothing here may ask the in-app model.
+  const paid: string[] = [];
+  page.on("request", (req) => {
+    if (/\/(bridge|bridges)(\/more)?$/.test(new URL(req.url()).pathname))
+      paid.push(req.url());
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/journeys/${journeyId}?concept=${rootId}`);
+  const stone = (name: string) => page.locator(".stone", { hasText: name });
+  const agentPanel = page.getByRole("region", { name: "Your agent" });
+  const bridges = page.getByRole("complementary", { name: /^Build a bridge/ });
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+
+  // A Loose topic: cancelled first, then no way, then further, from where the agent picks.
+  await page.getByRole("button", { name: /^Build a bridge/ }).click();
+  const topic = bridges.getByRole("textbox", { name: "Topic", exact: true });
+  await topic.fill("Jazz");
+  await topic.press("Enter");
+  await bridges.locator("label", { hasText: "Close" }).click();
+  await bridges.getByRole("button", { name: "Bridge it" }).click();
+  await expect(bridges).toContainText("Waiting for your agent…");
+  await picture(page, info, "waiting");
+  await bridges
+    .getByRole("button", { name: "Cancel the bridge to Jazz" })
+    .click();
+  await bridges.getByRole("button", { name: "Bridge it" }).click();
+  await bridges.locator("label", { hasText: "Close" }).click();
+  await bridges.getByRole("button", { name: "Bridge it" }).click();
+  await expect(bridges).toContainText("Waiting for your agent…");
+  let taken = await tool("take_ask", {});
+  expect(taken.material.bridge).toMatchObject({ to: "Jazz", mostHops: 2 });
+  await expect(bridges).toContainText("Claude Code is looking for a way…");
+  await finish(taken.askId, "declined", "Nothing so short is true.");
+  await expect(bridges.getByRole("alert")).toContainText(
+    "Claude Code found no way. Nothing so short is true.",
+  );
+  await picture(page, info, "no-way");
+  await bridges.getByRole("button", { name: "Reach further" }).click();
+  await expect(bridges).toContainText("Waiting for your agent…");
+  taken = await tool("take_ask", {});
+  expect(taken.material.bridge.mostHops).toBe(4);
+  await build(taken.askId, ["Percussion", "Jazz"], rootId);
+  await finish(taken.askId, "done");
+  await expect(stone("Percussion")).toBeVisible();
+  await expect(bridges).toContainText("No topics are waiting for a bridge.");
+  await bridges.getByRole("button", { name: "Close Build a bridge" }).click();
+  await agentPanel.getByRole("button", { name: "Show Bridge to Jazz" }).click();
+  await expect(bar).toContainText(`Bridge from ${root} to Jazz`);
+
+  // Another in its place, which stays while the agent looks, with the reader at a topic that goes.
+  await bar.getByRole("button", { name: "Try another" }).click();
+  await expect(bar).toContainText("Waiting for your agent…");
+  await expect(
+    bar.getByRole("button", { name: "Remove bridge" }),
+  ).toBeDisabled();
+  await picture(page, info, "another");
+  taken = await tool("take_ask", {});
+  expect(taken.material.bridge.replaces).toEqual(["Percussion"]);
+  await expect(stone("Percussion")).toBeVisible();
+  await build(taken.askId, ["Syncopation", "Jazz"]);
+  await finish(taken.askId, "done");
+  await expect(stone("Syncopation")).toBeVisible();
+  await expect(stone("Percussion")).toHaveCount(0);
+  await expect(stone("Jazz")).toHaveCount(1);
+  await picture(page, info, "replaced");
+
+  // Between two Concepts, with a steer.
+  await page.getByRole("button", { name: /^Build a bridge/ }).click();
+  await bridges.getByRole("tab", { name: "Between two" }).click();
+  await bridges.getByRole("combobox", { name: /^From/ }).selectOption(rootId);
+  await bridges.getByRole("combobox", { name: /^To/ }).selectOption(otter);
+  await bridges.getByLabel(/The way you’d like/).fill("by way of urchins");
+  await bridges.getByRole("button", { name: "Bridge them" }).click();
+  await expect(bridges).toContainText("Waiting for your agent…");
+  taken = await tool("take_ask", {});
+  expect(taken.material.bridge.why).toBe("by way of urchins");
+  await build(taken.askId, ["Sea urchin", "Sea otter"]);
+  await finish(taken.askId, "done");
+  await expect(stone("Sea urchin")).toBeVisible();
+  await expect(
+    bridges.getByRole("button", { name: "Bridge them" }),
+  ).toBeVisible();
+
+  expect(paid).toEqual([]);
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
