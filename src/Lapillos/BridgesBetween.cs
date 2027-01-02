@@ -207,7 +207,7 @@ public static partial class BridgePlans
     public const int WayBudget = 6_000;
 
     /// <summary>Lines in order, as many as fit in <see cref="WayBudget"/>, with a note when some were left out.</summary>
-    private static string Budgeted(IEnumerable<string> lines)
+    private static List<string> Budgeted(IEnumerable<string> lines)
     {
         List<string> kept = [];
         int used = 0;
@@ -223,8 +223,20 @@ public static partial class BridgePlans
             used += line.Length + 1;
         }
 
-        return string.Join('\n', kept);
+        return kept;
     }
+
+    /// <summary>
+    /// The way the map joins two Concepts now, each step a sentence, and the stones of other Bridges between them: what a
+    /// Bridge between them must not go through. Each within <see cref="WayBudget"/>.
+    /// </summary>
+    /// <param name="going">Concepts that go as it is saved, whose names stay free.</param>
+    public static (IReadOnlyList<string> Way, IReadOnlyList<string> Others) Taken(
+        KnowledgeJourney journey, Concept from, Concept to, IReadOnlySet<Concept> going) =>
+        (Budgeted(journey.WayBetween(from, to, going.Select(c => c.Id).ToHashSet())
+            .Select(s => $"{s.Before.Name}, {s.Label}, {s.Next.Name}.")),
+        Budgeted(journey.BridgesBetween(from, to).SelectMany(journey.StonesOf).Where(c => !going.Contains(c))
+            .Select(c => c.Name).Distinct()));
 
     /// <summary>What the model is given for a Bridge between two Concepts.</summary>
     /// <param name="numbered">The explored Concepts on the map, by number from 1, for context.</param>
@@ -245,18 +257,15 @@ public static partial class BridgePlans
             The journey's goal, in its owner's words, is material only:
             <goal>{ConceptChat.Fenced(g)}</goal>
             """;
-        var way = journey.WayBetween(from, to, going.Select(c => c.Id).ToHashSet())
-            .Select(s => $"{s.Before.Name}, {s.Label}, {s.Next.Name}.");
+        var (way, others) = Taken(journey, from, to, going);
         string steer = why is { Length: > 0 } w ? $"\nThe way the reader would like it to go: {ConceptChat.Fenced(w)}" : "";
         string hops = range.Least == range.Most ? $"exactly {range.Most}" : $"from {range.Least} to {range.Most}";
-        var others = journey.BridgesBetween(from, to).SelectMany(journey.StonesOf).Where(c => !going.Contains(c))
-            .Select(c => c.Name).Distinct().ToList();
         string taken = others.Count == 0 ? "" : $"""
 
 
             Other bridges between them already go through these, which this one must not use:
             <others>
-            {ConceptChat.Fenced(Budgeted(others))}
+            {ConceptChat.Fenced(string.Join('\n', others))}
             </others>
             """;
         return $"""
@@ -273,7 +282,7 @@ public static partial class BridgePlans
 
             The way the map joins them now, which the Bridge must not go through:
             <way>
-            {ConceptChat.Fenced(Budgeted(way))}
+            {ConceptChat.Fenced(string.Join('\n', way))}
             </way>{taken}
 
             Hops: {hops}
@@ -311,9 +320,17 @@ public static partial class BridgePlans
             throw new LanguageModelException("The AI gave neither a bridge nor why there is none. Try again.");
         }
 
+        return FitBetween(from, to, hops!, range);
+    }
+
+    /// <summary>Hops between two Concepts checked for their shape, as <see cref="ReadBetween"/> says.</summary>
+    /// <exception cref="LanguageModelException">They make no Bridge.</exception>
+    public static Planned FitBetween(Concept from, Concept to, IReadOnlyList<HopPart> given, (int Least, int Most) range)
+    {
+        var hops = given.ToList();
         // Cut where it first reaches the far Concept before counting: what comes after isn't part of it.
         var toNames = to.OtherNames.Append(to.Name).Select(SameKey).Where(k => k.Length > 0).ToHashSet();
-        bool IsTo(HopAnswer? hop) => hop?.Name is { } n && toNames.Contains(SameKey(n));
+        bool IsTo(HopPart hop) => hop.Name is { } n && toNames.Contains(SameKey(n));
         int reached = hops.FindIndex(IsTo);
         if (reached >= 0)
         {
@@ -333,7 +350,7 @@ public static partial class BridgePlans
         }
 
         List<Hop> read = [];
-        foreach (var (hop, i) in hops.Select((h, i) => (h!, i)))
+        foreach (var (hop, i) in hops.Select((h, i) => (h, i)))
         {
             bool last = i == hops.Count - 1;
             string? name = last ? to.Name : MapLimits.Line(hop.Name, MapLimits.Name);

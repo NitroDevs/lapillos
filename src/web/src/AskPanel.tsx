@@ -10,8 +10,14 @@ interface AskPanelProps {
   isAtWork: boolean;
   error: string | null;
   nameOf: (conceptId: string) => string | undefined;
+  /** What a Bridge asked for joins, such as "to Jazz". */
+  bridgeName: (ask: AskView) => string;
+  /** The topic a built Bridge ends with, while it is on the map. */
+  bridgeEnd: (ask: AskView) => string | undefined;
   onCancel: (askId: string) => void;
   onOpen: (conceptId: string) => void;
+  /** Shows a topic on the map. */
+  onShow: (conceptId: string) => void;
 }
 
 /** What the reader left to their own agent, plainly (docs/explore-with-your-own-agent.md). */
@@ -22,8 +28,11 @@ export function AskPanel({
   isAtWork,
   error,
   nameOf,
+  bridgeName,
+  bridgeEnd,
   onCancel,
   onOpen,
+  onShow,
 }: AskPanelProps) {
   const panel = useRef<HTMLElement>(null);
   return (
@@ -57,8 +66,8 @@ export function AskPanel({
           ) : (
             withAgent && (
               <p>
-                Your agent handles Explore, Questions and what else you ask of a
-                topic.
+                Your agent handles Explore, Questions, new Bridges and what else
+                you ask of a topic.
               </p>
             )
           )}
@@ -67,11 +76,17 @@ export function AskPanel({
             <ul>
               {asks.toReversed().map((ask) => {
                 const conceptId = askedAt(ask);
-                const madeId = ask.topicId ?? conceptId;
+                const isBridge = ask.kind === "bridge";
+                const madeId = isBridge
+                  ? bridgeEnd(ask)
+                  : (ask.topicId ?? conceptId);
                 const name = askName(
                   ask,
-                  (conceptId && nameOf(conceptId)) ?? "A topic",
+                  isBridge
+                    ? bridgeName(ask)
+                    : ((conceptId && nameOf(conceptId)) ?? "A topic"),
                 );
+                const open = isBridge ? "Show" : "Open";
                 return (
                   <li key={ask.id}>
                     <span role="status">
@@ -100,10 +115,10 @@ export function AskPanel({
                       madeId &&
                       nameOf(madeId) && (
                         <button
-                          aria-label={`Open ${name}`}
-                          onClick={() => onOpen(madeId)}
+                          aria-label={`${open} ${name}`}
+                          onClick={() => (isBridge ? onShow : onOpen)(madeId)}
                         >
-                          Open
+                          {open}
                         </button>
                       )
                     )}

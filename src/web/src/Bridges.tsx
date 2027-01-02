@@ -5,12 +5,14 @@ import {
   deleteLooseTopic,
   fetchBridgeCosts,
   RefusedError,
+  type AskView,
   type BridgeCosts,
   type BridgeReach,
   type BridgeView,
   type ConceptView,
   type LooseTopicView,
 } from "./ai";
+import { askLine, isOpenAsk } from "./agentAsks";
 import { useDailyCap } from "./dailyCap";
 import type { Concept } from "./journey";
 
@@ -51,10 +53,17 @@ export const sameAsk = (a: BridgeAsk, b: BridgeAsk) =>
  * What happened to the last Bridge asked for, shown where it was asked for until the reader moves on. `bridgeId` is the
  * Bridge it is about, the one being replaced or removed, whose bar shows it: several Bridges may join the same two.
  */
-export type Bridging = { ask: BridgeAsk; bridgeId?: string } &
+export type Bridging = {
+  ask: BridgeAsk;
+  bridgeId?: string;
+  /** The Ask it was left to the reader's own agent with. */
+  askId?: string;
+} &
   /** `spent`: what this try has cost so far, in US dollars. */
   (
     | { steps: string[]; spent: number; reach?: BridgeReach }
+    /** The reader's own agent has it, or is still to take it. */
+    | { waiting: string; reach: BridgeReach }
     | {
         noBridge: string;
         /** Where a Bridge to a Loose topic was to start, or null where the model picked. */
@@ -70,6 +79,47 @@ export type Bridging = { ask: BridgeAsk; bridgeId?: string } &
         replacing?: BridgeView;
       }
   );
+
+/** How the Bridges left to the reader's own agent are going, the newest first, with one for each place they were asked at. */
+export function askedBridges(asks: AskView[]): Bridging[] {
+  const seen: { ask: BridgeAsk; bridgeId?: string }[] = [];
+  return asks.toReversed().flatMap((a): Bridging[] => {
+    if (!a.bridge) return [];
+    const { looseTopicId, reach, why, replacing } = a.bridge;
+    const at = {
+      ask: looseTopicId
+        ? { kind: "loose" as const, looseId: looseTopicId }
+        : {
+            kind: "between" as const,
+            from: a.conceptIds[0],
+            to: a.conceptIds[1],
+            why: why ?? "",
+          },
+      bridgeId: replacing ?? undefined,
+      askId: a.id,
+    };
+    if (seen.some((s) => sameAsk(s.ask, at.ask) && s.bridgeId === at.bridgeId))
+      return [];
+    seen.push(at);
+    if (isOpenAsk(a)) return [{ ...at, waiting: askLine(a), reach }];
+    switch (a.state) {
+      case "declined":
+        return [
+          {
+            ...at,
+            noBridge: askLine(a),
+            from: looseTopicId ? (a.conceptIds[0] ?? null) : null,
+            reach,
+          },
+        ];
+      case "failed":
+      case "expired":
+        return [{ ...at, error: askLine(a) }];
+      default:
+        return [];
+    }
+  });
+}
 
 /** A small sum in US dollars as a reader thinks of it: 3¢ under a dollar, never less than 1¢; $1.20 from a dollar. */
 export const cents = (dollars: number) =>
@@ -95,6 +145,11 @@ interface BuildProps {
   readerId: string | null;
   isOwner: boolean;
   bridging: Bridging | null;
+  /** Those left to the reader's own agent, newest first. */
+  asked: Bridging[];
+  /** A new one goes to that agent. */
+  withAgent: boolean;
+  onCancelAsk: (askId: string) => void;
   onBridge: (
     loose: LooseTopicView,
     reach: BridgeReach,
@@ -137,6 +192,9 @@ export function BuildBridge({
   readerId,
   isOwner,
   bridging,
+  asked,
+  withAgent,
+  onCancelAsk,
   onBridge,
   onBridgeBetween,
   onMore,
@@ -147,7 +205,10 @@ export function BuildBridge({
   betweenFrom = null,
   onClose,
 }: BuildProps) {
-  const capped = useDailyCap();
+  // The cap is on the in-app model.
+  const isCapped = !!useDailyCap() && !withAgent;
+  const busyWith = (ask: BridgeAsk) =>
+    [bridging, ...asked].find((b) => b && sameAsk(b.ask, ask)) ?? null;
   const [tab, setTab] = useState<Tab>(
     // A Loose topic chosen, as from the Chat, comes first.
     choose
@@ -161,15 +222,17 @@ export function BuildBridge({
   // Kept here, not in the tab, so that going to another tab and back keeps them; and, opened again, taken from the
   // Bridge being asked for between two, so that its progress or one more try shows where it was asked.
   const [between, setBetween] = useState<BetweenChoice>(() => {
-    const asked = bridging?.ask.kind === "between" ? bridging.ask : null;
-    if (asked && (!betweenFrom || betweenFrom === asked.from))
-      return {
-        from: asked.from,
-        to: asked.to,
-        why: asked.why,
-        reach:
-          (bridging && "reach" in bridging && bridging.reach) || "middling",
-      };
+    for (const b of [bridging, ...asked.filter((a) => "waiting" in a)])
+      if (
+        b?.ask.kind === "between" &&
+        (!betweenFrom || betweenFrom === b.ask.from)
+      )
+        return {
+          from: b.ask.from,
+          to: b.ask.to,
+          why: b.ask.why,
+          reach: ("reach" in b && b.reach) || "middling",
+        };
     const start = betweenFrom ?? at?.id;
     return {
       from: explored.some((c) => c.id === start)
@@ -276,8 +339,8 @@ export function BuildBridge({
         <h2 id="build-bridge-title">
           Build a bridge
           <span>
-            Name a topic that isn’t on the map, or pick two that are, and the AI
-            can find a way across.
+            Name a topic that isn’t on the map, or pick two that are, and{" "}
+            {withAgent ? "your agent" : "the AI"} can find a way across.
           </span>
         </h2>
         <button
@@ -316,6 +379,9 @@ export function BuildBridge({
               setBetween((b) => ({ ...onMap(b, explored), ...c }))
             }
             bridging={bridging}
+            busyWith={busyWith}
+            withAgent={withAgent}
+            onCancelAsk={onCancelAsk}
             onBridge={onBridgeBetween}
             onMore={onMore}
             onNoMore={onNoMore}
@@ -385,11 +451,7 @@ export function BuildBridge({
           )}
           <ul>
             {looseTopics.map((loose) => {
-              const busy =
-                bridging &&
-                sameAsk(bridging.ask, { kind: "loose", looseId: loose.id })
-                  ? bridging
-                  : null;
+              const busy = busyWith({ kind: "loose", looseId: loose.id });
               const theirs = !!loose.readerId && loose.readerId !== readerId;
               return (
                 <li
@@ -419,6 +481,12 @@ export function BuildBridge({
                       ))}
                       {busy.steps.length === 0 && <li>Starting…</li>}
                     </ol>
+                  ) : busy && "waiting" in busy ? (
+                    <AgentWaiting
+                      busy={busy}
+                      name={loose.name}
+                      onCancel={onCancelAsk}
+                    />
                   ) : busy && "capReached" in busy ? (
                     <div
                       className="bridge-more"
@@ -429,7 +497,7 @@ export function BuildBridge({
                       <div className="tray-actions">
                         <button
                           className="button primary small"
-                          disabled={!!capped}
+                          disabled={isCapped}
                           onClick={onMore}
                         >
                           Let it
@@ -444,6 +512,7 @@ export function BuildBridge({
                       journeyId={journeyId}
                       at={at}
                       waiting={!!bridging && "steps" in bridging}
+                      withAgent={withAgent}
                       start={
                         busy && "noBridge" in busy
                           ? {
@@ -477,7 +546,7 @@ export function BuildBridge({
                         {busy && "noBridge" in busy && further(busy.reach) && (
                           <button
                             className="button primary small"
-                            disabled={!!capped}
+                            disabled={isCapped}
                             onClick={() =>
                               onBridge(loose, further(busy.reach)!, busy.from)
                             }
@@ -491,10 +560,10 @@ export function BuildBridge({
                               ? "button small"
                               : "button primary small"
                           }
-                          disabled={!!capped}
+                          disabled={isCapped}
                           onClick={() => setChoosing(loose.id)}
                         >
-                          {busy && !capped ? "Try again…" : "Bridge it"}
+                          {busy && !isCapped ? "Try again…" : "Bridge it"}
                         </button>
                         {(isOwner || !theirs) && (
                           <button
@@ -523,17 +592,48 @@ export function BuildBridge({
   );
 }
 
+/** How it goes with the reader's own agent, until it has built the Bridge or says there is none. */
+function AgentWaiting({
+  busy,
+  name,
+  onCancel,
+}: {
+  busy: Bridging & { waiting: string };
+  name: string;
+  onCancel: (askId: string) => void;
+}) {
+  return (
+    <>
+      <p className="bridge-waiting" role="status">
+        {busy.waiting}
+      </p>
+      <div className="tray-actions">
+        <button
+          type="button"
+          className="button small"
+          aria-label={`Cancel the bridge to ${name}`}
+          onClick={() => busy.askId && onCancel(busy.askId)}
+        >
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** Where a Bridge starts, and how far it may reach. */
 function BridgePanel({
   journeyId,
   at,
   start,
   waiting,
+  withAgent,
   onBridge,
   onCancel,
 }: {
   journeyId: string;
   at: Concept | null;
+  withAgent: boolean;
   /** Another Bridge is being asked for, and one is asked at a time. */
   waiting: boolean;
   /** Where to begin, after a try that found no bridge. */
@@ -587,7 +687,11 @@ function BridgePanel({
         <button
           className="button primary small"
           disabled={waiting}
-          data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+          data-tip={
+            withAgent
+              ? WITH_AGENT_TIP
+              : `Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`
+          }
         >
           Bridge it
         </button>
@@ -598,6 +702,8 @@ function BridgePanel({
     </form>
   );
 }
+
+const WITH_AGENT_TIP = "Your agent plans it, in its own chat.";
 
 /** What a Bridge may cost, said for the reader, once the server has said. */
 function useBridgeCost(journeyId: string) {
@@ -687,6 +793,9 @@ function BetweenPanel({
   choice: { from, to, why, reach },
   onChoice,
   bridging,
+  busyWith,
+  withAgent,
+  onCancelAsk,
   onBridge,
   onMore,
   onNoMore,
@@ -696,22 +805,22 @@ function BetweenPanel({
   choice: BetweenChoice;
   onChoice: (choice: Partial<BetweenChoice>) => void;
   bridging: Bridging | null;
+  /** What became of the last one asked for at the same place. */
+  busyWith: (ask: BridgeAsk) => Bridging | null;
+  withAgent: boolean;
+  onCancelAsk: (askId: string) => void;
   onBridge: (from: string, to: string, reach: BridgeReach, why: string) => void;
   onMore: () => void;
   onNoMore: () => void;
 }) {
-  const capped = useDailyCap();
+  const isCapped = !!useDailyCap() && !withAgent;
   const cost = useBridgeCost(journeyId);
-  const busy =
-    bridging &&
-    bridging.ask.kind === "between" &&
-    sameAsk(bridging.ask, { kind: "between", from, to, why })
-      ? bridging
-      : null;
+  const busy = busyWith({ kind: "between", from, to, why });
   // While any Bridge is being asked for, or one more try is offered for this one, the choices stay as they were asked:
   // the answer, or the one more try, is for them.
   const offered = !!busy && "capReached" in busy;
   const locked = (!!bridging && "steps" in bridging) || offered;
+  const isWaiting = !!busy && "waiting" in busy;
   const nameOf = (id: string) => explored.find((c) => c.id === id)?.name;
 
   if (explored.length < 2)
@@ -729,7 +838,7 @@ function BetweenPanel({
       onSubmit={(e) => {
         e.preventDefault();
         // Only its own buttons answer an offer of one more try: Enter in the steer asks nothing.
-        if (to && to !== from && !locked) ask(reach);
+        if (to && to !== from && !locked && !isWaiting) ask(reach);
       }}
     >
       <div className="between-ends">
@@ -811,6 +920,12 @@ function BetweenPanel({
           ))}
           {busy.steps.length === 0 && <li>Starting…</li>}
         </ol>
+      ) : busy && "waiting" in busy ? (
+        <AgentWaiting
+          busy={busy}
+          name={nameOf(to) ?? "it"}
+          onCancel={onCancelAsk}
+        />
       ) : busy && "capReached" in busy ? (
         <div
           className="bridge-more"
@@ -822,7 +937,7 @@ function BetweenPanel({
             <button
               type="button"
               className="button primary small"
-              disabled={!!capped}
+              disabled={isCapped}
               onClick={onMore}
             >
               Let it
@@ -852,7 +967,7 @@ function BetweenPanel({
               <button
                 type="button"
                 className="button primary small"
-                disabled={locked || !!capped}
+                disabled={locked || isCapped}
                 onClick={() => {
                   onChoice({ reach: further(busy.reach)! });
                   ask(further(busy.reach)!);
@@ -867,10 +982,14 @@ function BetweenPanel({
                   ? "button small"
                   : "button primary small"
               }
-              disabled={!to || to === from || locked || !!capped}
-              data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+              disabled={!to || to === from || locked || isCapped}
+              data-tip={
+                withAgent
+                  ? WITH_AGENT_TIP
+                  : `Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`
+              }
             >
-              {busy && !capped ? "Try again" : "Bridge them"}
+              {busy && !isCapped ? "Try again" : "Bridge them"}
             </button>
           </div>
         </>
@@ -900,7 +1019,13 @@ export function BridgeBar({
   more,
   onMore,
   onNoMore,
+  withAgent,
+  onCancelAsk,
 }: {
+  /** Another goes to the reader's own agent. Writing its stones doesn't. */
+  withAgent: boolean;
+  /** Stops waiting for that agent, while it has another to find. */
+  onCancelAsk: (() => void) | null;
   /** Some of its stones are still Unexplored, and the reader may write them. */
   canWrite: boolean;
   /** Write the bridge is running for it, for this reader or another. */
@@ -930,6 +1055,7 @@ export function BridgeBar({
   readerId: string | null;
 }) {
   const capped = useDailyCap();
+  const cantAsk = !!capped && !withAgent;
   const [pending, setPending] = useState<"remove" | BridgeReach | null>(null);
   const total = bridge.removesConcepts ?? stones.length + grown;
   const others = bridge.removesBridges ?? 0;
@@ -980,7 +1106,7 @@ export function BridgeBar({
             <button
               className="remove"
               data-confirm
-              disabled={working || (pending !== "remove" && !!capped)}
+              disabled={working || (pending !== "remove" && cantAsk)}
               onClick={() => act(pending)}
             >
               {pending === "remove"
@@ -1034,14 +1160,14 @@ export function BridgeBar({
                 {canAsk && (
                   <>
                     <button
-                      disabled={working || !!capped}
+                      disabled={working || cantAsk}
                       onClick={() => act(bridge.reach)}
                     >
                       Try another
                     </button>
                     {wider && (
                       <button
-                        disabled={working || !!capped}
+                        disabled={working || cantAsk}
                         onClick={() => act(wider)}
                       >
                         Reach further
@@ -1068,6 +1194,11 @@ export function BridgeBar({
             <p className="bridge-status" role="status">
               {status}
             </p>
+          )}
+          {onCancelAsk && (
+            <div className="bridge-actions">
+              <button onClick={onCancelAsk}>Cancel</button>
+            </div>
           )}
         </>
       )}

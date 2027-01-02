@@ -35,6 +35,7 @@ import {
   removeBridge,
   nameOwners,
   unlockJourney,
+  type AskView,
   type BridgeReach,
   type BridgeView,
   type ConceptDeletion,
@@ -50,6 +51,7 @@ import {
   type Sharing,
 } from "./ai";
 import {
+  askedBridges,
   BridgeBar,
   BuildBridge,
   sameAsk,
@@ -62,6 +64,7 @@ import { ChatPanel } from "./Chat";
 import { AskPanel } from "./AskPanel";
 import {
   ALREADY_TOPIC,
+  askedAt,
   askLine,
   exploredBy,
   exploreTarget,
@@ -428,7 +431,20 @@ function JourneyMap({
     () => void followLive().catch(console.warn),
     lookForDates,
   );
-  const { withAgent, isKnown, ask: askOwnAgent, stopAsking } = agent;
+  const {
+    withAgent,
+    isKnown,
+    ask: askOwnAgent,
+    askForBridge,
+    stopAsking,
+  } = agent;
+  /** Asks for a Bridge whose end the reader has read and closed. */
+  const [readAskIds, setReadAskIds] = useState<string[]>([]);
+  const bridgesAsked = useMemo(
+    () =>
+      askedBridges(agent.asks).filter((b) => !readAskIds.includes(b.askId!)),
+    [agent.asks, readAskIds],
+  );
   const mapped = useRef(journey.concepts);
   mapped.current = journey.concepts;
   /** Topics pressed before it is known who explores them, which then are. */
@@ -1063,8 +1079,42 @@ function JourneyMap({
   ) => {
     // One at a time: the progress shown is one ask's, whichever tab or bar asks.
     if (asking.current) return;
-    asking.current = true;
     const bridgeId = replacing?.id;
+    // One more try goes on from what the in-app model found, and says what it may cost.
+    if (!more && (withAgent || !isKnown)) {
+      setBridging(null);
+      try {
+        // Not taken for a no: the Bridge would go to the in-app model, which the reader chose against.
+        if (!isKnown)
+          throw new ConceptError(
+            "The server hasn’t said yet whether your agent is on. Try again in a moment.",
+          );
+        await askForBridge({
+          ...(ask.kind === "loose"
+            ? { looseTopic: ask.looseId, from: from ?? undefined }
+            : {
+                from: ask.from,
+                to: ask.to,
+                why: ask.why.trim() || undefined,
+              }),
+          reach,
+          replacing: bridgeId,
+        });
+      } catch (e) {
+        if (e instanceof RefusedError && e.code === "bridgeCemented")
+          void reload();
+        setBridging({
+          ask,
+          bridgeId,
+          error:
+            e instanceof ConceptError
+              ? e.message
+              : "Your agent couldn’t be asked.",
+        });
+      }
+      return;
+    }
+    asking.current = true;
     setBridging({ ask, bridgeId, steps: [], spent: 0, reach });
     if (replacing) setBarBridgeId(replacing.id);
     try {
@@ -1219,13 +1269,12 @@ function JourneyMap({
         barStones.every((s) => s.status === "Unexplored")));
   const barAsk = barBridge ? askOf(barBridge) : null;
   const barBusy =
-    bridging &&
-    barBridge &&
-    bridging.bridgeId === barBridge.id &&
-    barAsk &&
-    sameAsk(bridging.ask, barAsk)
-      ? bridging
-      : null;
+    (barBridge &&
+      barAsk &&
+      [bridging, ...bridgesAsked].find(
+        (b) => b?.bridgeId === barBridge.id && sameAsk(b.ask, barAsk),
+      )) ||
+    null;
 
   /** The Bridge this reader is writing now, and what stopped the last one written, if anything did. */
   const [writingBridgeId, setWritingBridgeId] = useState<string | null>(null);
@@ -1725,7 +1774,7 @@ function JourneyMap({
   const followUps = useMemo(
     () =>
       agent.asks
-        .filter((a) => a.kind !== "explore" && a.kind !== "dates")
+        .filter((a) => a.kind !== "explore" && askedAt(a))
         .map((a) => (offMap.includes(a.id) ? { ...a, topicId: null } : a)),
     [agent.asks, offMap],
   );
@@ -1973,6 +2022,16 @@ function JourneyMap({
     <ViewSwitch view="map" onTimeline={() => showTimeline()} />
   );
 
+  /** What a Bridge left to the agent joins, by names that may have gone since. */
+  const bridgeName = ({ bridge, conceptIds }: AskView) => {
+    const [from, to] = conceptIds.map((id) => concepts[id]?.name);
+    const looseId = bridge?.looseTopicId;
+    const end = looseId
+      ? (looseTopics.find((l) => l.id === looseId)?.name ??
+        Object.values(concepts).find((c) => c.looseTopicId === looseId)?.name)
+      : to;
+    return `${from ? `from ${from} ` : ""}to ${end ?? "a topic"}`;
+  };
   const dateAsks = agent.asks.filter((a) => a.kind === "dates");
   const findingDates = dateAsks.find(isOpenAsk);
   const latestDates = findingDates ?? dateAsks.at(-1);
@@ -2056,7 +2115,7 @@ function JourneyMap({
       {agent.isOn && (
         <label
           className="agent-choice"
-          data-tip="Leave Explore, Questions and what else you ask of a topic to your agent"
+          data-tip="Leave Explore, Questions, new Bridges and what else you ask of a topic to your agent"
         >
           <input
             type="checkbox"
@@ -2590,6 +2649,9 @@ function JourneyMap({
             readerId={saved.readerId ?? null}
             isOwner={isOwner}
             bridging={bridging}
+            asked={bridgesAsked}
+            withAgent={withAgent}
+            onCancelAsk={(id) => void agent.cancel(id)}
             onBridge={(loose, reach, from) =>
               void bridge({ kind: "loose", looseId: loose.id }, reach, from)
             }
@@ -2693,7 +2755,16 @@ function JourneyMap({
               grown={barGrown}
               canRemove={mayRemove}
               canAsk={mayRemove && canEdit}
-              working={(!!barBusy && "steps" in barBusy) || barWriting}
+              working={
+                (!!barBusy && ("steps" in barBusy || "waiting" in barBusy)) ||
+                barWriting
+              }
+              withAgent={withAgent}
+              onCancelAsk={
+                barBusy && "waiting" in barBusy
+                  ? () => void agent.cancel(barBusy.askId!)
+                  : null
+              }
               canWrite={mayWrite}
               writing={barWriting}
               onWrite={() => void writeAcross(barBridge)}
@@ -2721,11 +2792,13 @@ function JourneyMap({
                       : "steps" in barBusy
                         ? (barBusy.steps.at(-1) ?? "Finding another way…") +
                           spentSoFar(barBusy.spent)
-                        : "noBridge" in barBusy
-                          ? barBusy.noBridge
-                          : "error" in barBusy
-                            ? barBusy.error
-                            : null
+                        : "waiting" in barBusy
+                          ? barBusy.waiting
+                          : "noBridge" in barBusy
+                            ? barBusy.noBridge
+                            : "error" in barBusy
+                              ? barBusy.error
+                              : null
               }
               onTryAnother={(reach) => {
                 if (barAsk)
@@ -2736,7 +2809,11 @@ function JourneyMap({
                 setClosedBarId(barBridge.id);
                 setBarBridgeId(null);
                 setWriteProblem(null);
-                if (barBusy && !("steps" in barBusy)) setBridging(null);
+                const { askId } = barBusy ?? {};
+                if (!barBusy || "steps" in barBusy || "waiting" in barBusy)
+                  return;
+                if (askId) setReadAskIds((ids) => [...ids, askId]);
+                else setBridging(null);
               }}
             />
           )}
@@ -2751,6 +2828,12 @@ function JourneyMap({
               isAtWork={agent.isAtWork}
               error={agent.error}
               nameOf={(id) => concepts[id]?.name}
+              bridgeName={bridgeName}
+              bridgeEnd={(ask) => {
+                const made = bridges.find((b) => b.id === ask.bridge?.bridgeId);
+                return made && stonesOf(made).at(-1)?.id;
+              }}
+              onShow={(id) => follow(id, "find")}
               onCancel={(id) => void agent.cancel(id)}
               onOpen={(id) => handlers.current.open(id)}
             />
