@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   hasToRead,
+  isAtThreshold,
   planDatesCost,
   toReadLine,
   type useFindDates,
@@ -13,11 +14,17 @@ export function FindDates({
 }: {
   dates: ReturnType<typeof useFindDates>;
 }) {
-  const { view, phase, problem, plan, revise } = dates;
+  const { view, phase, problem, plan, revise, toFocus } = dates;
+  const about = useId();
+  /** Where to pause, as the reader typed it. */
+  const [threshold, setThreshold] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (phase === "asking") panel.current?.focus({ preventScroll: true });
-  }, [phase]);
+    // Only for a press: it is drawn anew as the reader goes between the map and the Timeline.
+    if (phase !== "asking" || !toFocus.current) return;
+    toFocus.current = false;
+    panel.current?.focus({ preventScroll: true });
+  }, [phase, toFocus]);
   if (phase === "closed") return null;
 
   /** What was pressed goes with what it changes, so the keyboard stays with the panel. */
@@ -25,13 +32,16 @@ export function FindDates({
     panel.current?.focus({ preventScroll: true });
     void act();
   };
-  const close = () => {
-    dates.close();
+  const giveFocusBack = () => {
     const button = document.querySelector<HTMLElement>(".find-dates-button");
     button?.focus();
     // Hidden among a small screen's options, it can't have the focus.
     if (document.activeElement !== button)
       document.querySelector<HTMLElement>(".map-options > button")?.focus();
+  };
+  const close = () => {
+    dates.close();
+    giveFocusBack();
   };
 
   const asking = phase === "asking" && view !== null;
@@ -45,6 +55,9 @@ export function FindDates({
     isPaused && progress
       ? `Paused after ${progress.done} of ${many(progress.of, "topic")}.`
       : "";
+  const isHeld = phase === "ended" && isPaused && !!plan && isAtThreshold(plan);
+  const typed = threshold ?? plan?.stopAt?.toString() ?? "";
+  const badThreshold = isHeld && !!typed && !(Number(typed) >= 0.01);
   const ended =
     phase === "ended" && view && !view.underway && !problem
       ? { ...view, on: true, withoutDates: 0 }
@@ -59,7 +72,7 @@ export function FindDates({
           ? `Finding dates… ${progress.done} of ${many(progress.of, "topic")}.`
           : "Looking at the Eras…";
     if (ended)
-      return `${datesOutcome(ended)}${hasFailedDates(ended) ? " Find dates tries again." : ""}`;
+      return `${datesOutcome(ended, "topic")}${hasFailedDates(ended) ? " Find dates tries again." : ""}`;
     if (phase === "ended") return paused;
     if (waits)
       return "An agent has been asked to find this journey’s dates. Wait until it is done, or cancel that.";
@@ -82,9 +95,10 @@ export function FindDates({
       ref={panel}
       className="agent-asks dates-panel"
       aria-label="Dates"
+      aria-describedby={about}
       tabIndex={-1}
     >
-      <p role="status">
+      <p role="status" id={about}>
         <strong>Find dates</strong> {status()}
         {phase === "running" && dates.pausing && " Pausing after this step."}
       </p>
@@ -96,6 +110,19 @@ export function FindDates({
         />
       )}
       {problem && <p role="alert">{problem}</p>}
+      {isHeld && (
+        <label className="threshold">
+          Pause at USD (optional)
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={typed}
+            onChange={(e) => setThreshold(e.target.value)}
+            placeholder="No threshold"
+          />
+        </label>
+      )}
       {asksAboutEras && (
         <label className="check">
           <input
@@ -149,7 +176,12 @@ export function FindDates({
             {phase === "ended" && isPaused && (
               <button
                 className="button primary small"
-                onClick={then(dates.press)}
+                disabled={badThreshold}
+                onClick={then(() =>
+                  isHeld
+                    ? dates.goOnPast(typed ? Number(typed) : null)
+                    : dates.press(),
+                )}
               >
                 Go on
               </button>
@@ -158,7 +190,9 @@ export function FindDates({
               <button
                 className="button small"
                 data-tip="Keeps the dates found so far"
-                onClick={then(dates.giveUp)}
+                onClick={then(async () => {
+                  if (await dates.giveUp()) giveFocusBack();
+                })}
               >
                 Stop here
               </button>

@@ -78,17 +78,24 @@ export interface Agreed {
   characters: number;
   calls: number;
   eras: boolean;
+  /** How many topics the press had as it began, those read since included. Null until the server has said. */
+  topics: number | null;
 }
 
 export const agreedTo = (view: DatesView, revise: boolean): Agreed => ({
   characters: view.toRead.characters,
   calls: view.toRead.calls,
   eras: looksAtEras(view, revise),
+  topics: null,
 });
 
-/** What is left of it after a step. What was explored meanwhile isn't part of it. */
-export const leftOf = (agreed: Agreed, { toRead }: DatesView): Agreed => ({
+/** What is left of it after a step. */
+export const leftOf = (
+  agreed: Agreed,
+  { toRead, progress }: DatesView,
+): Agreed => ({
   ...agreed,
+  topics: agreed.topics ?? progress?.of ?? null,
   characters: Math.min(agreed.characters, toRead.characters),
   calls: Math.min(agreed.calls, toRead.calls),
 });
@@ -98,7 +105,16 @@ export const hasGrown = (agreed: Agreed, view: DatesView) =>
   view.toRead.characters > agreed.characters ||
   // What failed is tried again in a call for each topic.
   view.toRead.calls > agreed.calls ||
+  // Explored during a step, which may have read more than that added.
+  (agreed.topics !== null && (view.progress?.of ?? 0) > agreed.topics) ||
   (looksAtEras(view, view.revisesEras) && !agreed.eras);
+
+/** Whether the plan's threshold holds dates back, also once the plan has ended: it is reached, or a cost isn't known. */
+export const isAtThreshold = ({
+  stopAt,
+  spent,
+}: Pick<PlanProgress, "stopAt" | "spent">) =>
+  stopAt !== null && (spent === null || spent >= stopAt);
 
 /**
  * Find dates with the in-app model, for the journey's owner. Who can only edit sees what is new.
@@ -138,6 +154,8 @@ export function useFindDates({
   const stop = useRef(false);
   const gone = useRef(false);
   const agreed = useRef<Agreed | null>(null);
+  /** The panel is to have the focus once it shows, as the reader just pressed. */
+  const toFocus = useRef(false);
   /** The number of the last answer asked for: an older one says nothing new. */
   const latest = useRef(0);
   const found = useRef(onFound);
@@ -169,15 +187,27 @@ export function useFindDates({
       setPausing(false);
       setProblem(null);
       setPhase("running");
+      let next: "ended" | "asking" = "ended";
       try {
         let now = await pressDates(journeyId, reviseEras);
+        // Written since the cost was shown, by an agent or in another tab.
+        if (agreed.current && hasGrown(agreed.current, now)) {
+          latest.current++;
+          setView(now);
+          next = "asking";
+          return;
+        }
         while (!gone.current) {
           latest.current++;
           setView(now);
           found.current();
           agreed.current =
             now.underway && agreed.current ? leftOf(agreed.current, now) : null;
-          if (now.stopped) setProblem(now.stopped);
+          if (now.stopped) {
+            setProblem(now.stopped);
+            // Its threshold may be why, which the reader can change. Most journeys have no plan.
+            setPlan(await fetchPlan(journeyId).catch(() => null));
+          }
           if (
             stop.current ||
             now.stopped ||
@@ -199,7 +229,7 @@ export function useFindDates({
       } finally {
         isRunning.current = false;
         setPausing(false);
-        setPhase("ended");
+        setPhase(next);
       }
     },
     [journeyId],
@@ -211,8 +241,13 @@ export function useFindDates({
     setProblem(null);
     setChosen(null);
     setPlan(null);
+    toFocus.current = true;
     try {
-      const now = await look();
+      const now = await look().catch((e: unknown) => {
+        // An old cost is none to agree to.
+        setView(null);
+        throw e;
+      });
       if (
         now.underway &&
         !now.writing &&
@@ -225,7 +260,8 @@ export function useFindDates({
     } catch (e) {
       setProblem(messageOf(e));
     }
-    setPhase("asking");
+    // Another press may have been agreed to meanwhile.
+    if (!isRunning.current) setPhase("asking");
   }, [journeyId, look, run]);
 
   const revise = chosen ?? view?.revisesEras ?? false;
@@ -245,6 +281,19 @@ export function useFindDates({
     look,
     press,
     close,
+    toFocus,
+    /** Changes where the plan pauses, which holds for dates too, and goes on. */
+    goOnPast: async (stopAt: number | null) => {
+      if (!plan) return;
+      setProblem(null);
+      try {
+        // Whether the plan itself wants dates stays as it was.
+        await changePlan(journeyId, plan.detailed, stopAt);
+      } catch (e) {
+        return setProblem(messageOf(e));
+      }
+      await press();
+    },
     /** The reader has seen the cost. */
     start: () => {
       if (!view) return;
@@ -261,9 +310,11 @@ export function useFindDates({
         await giveUpDates(journeyId);
         agreed.current = null;
         setPhase("closed");
-        await look().catch(console.warn);
+        void look().catch(console.warn);
+        return true;
       } catch (e) {
         setProblem(messageOf(e));
+        return false;
       }
     },
     /** Has the plan look for dates once all of it is written, and goes on with it. */

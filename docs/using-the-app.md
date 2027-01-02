@@ -180,8 +180,10 @@ With the in-app model:
   They are the in-app model's then. The box starts unticked with each new press.
 - **Progress** shows on the map and the Timeline, which fills as it goes. **Pause** stops after the step underway, as does leaving the
   page. **Go on**, **Find dates** or **Go on finding dates** on the start page goes on from there, in any browser. The cost shows
-  again if there is more to read than you agreed to, or if the page was loaded again since. **Stop here** gives the rest up
-  and keeps what was found.
+  again if there is more to read than you agreed to, or if the page was loaded again since. A topic explored while it
+  runs is read in the same go. **Stop here** gives the rest up and keeps what was found.
+- **Pause at USD**, chosen for a plan, holds here too, also once the plan has ended. Where it pauses for that, you can
+  change it there and go on.
 - **Topics that couldn't be read** are named at the end, and the next press tries them again.
 - **While a plan is still being written** there is a choice: **Go on with the plan**, which then looks for dates once all of it is written,
   or **Date what is written** now.

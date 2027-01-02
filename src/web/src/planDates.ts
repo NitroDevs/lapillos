@@ -28,10 +28,12 @@ export const hasFailedDates = (
 /** What became of a journey's dates, in a line, once no step has more to read. Null when there is nothing to say. */
 export function datesOutcome(
   dates: Omit<PlanDates, "tried" | "total" | "more" | "finished">,
+  /** What a Concept is called there. */
+  concept = "Concept",
 ): string | null {
   const { on, failed, events, eras, withoutDates } = dates;
   if (on && failed.length > 0)
-    return `${many(failed.length, "Concept")} couldn’t be read for dates, as the call to the model failed: ${failed.map((c) => c.name).join(", ")}.`;
+    return `${many(failed.length, concept)} couldn’t be read for dates, as the call to the model failed: ${failed.map((c) => c.name).join(", ")}.`;
   if (on && dates.erasProblem !== null)
     return "The Events are on the Timeline. Its Eras couldn’t be looked for.";
   // Turned off, the rest wasn't read, so nothing is said of what has no dates.
@@ -41,7 +43,7 @@ export function datesOutcome(
   const are = events === 1 && !eras ? "is" : "are";
   const none =
     on && withoutDates > 0
-      ? ` ${many(withoutDates, "Concept")} ${withoutDates === 1 ? "has" : "have"} no dates.`
+      ? ` ${many(withoutDates, concept)} ${withoutDates === 1 ? "has" : "have"} no dates.`
       : "";
   return `${found.join(" and ")} ${are} on the Timeline.${none}`;
 }

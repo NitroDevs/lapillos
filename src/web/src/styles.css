@@ -3777,6 +3777,19 @@ figure.picture img {
 .dates-panel .check {
   padding: 0;
 }
+.dates-panel .threshold {
+  display: grid;
+  gap: 5px;
+}
+.dates-panel .threshold input {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
 /* Where there isn't room for them all: a button at the toolbar's end, and the rest above it. */
 .map-options {
   margin-left: auto;

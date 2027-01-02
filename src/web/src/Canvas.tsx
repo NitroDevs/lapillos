@@ -2094,7 +2094,7 @@ function JourneyMap({
   );
   const wentOn = useRef(false);
   useEffect(() => {
-    if (!goesOnWithDates || wentOn.current) return;
+    if (!goesOnWithDates || !mayFindWithModel || wentOn.current) return;
     wentOn.current = true;
     if (card.small) showWholeMap();
     // It was the in-app model's, whatever is chosen for what is asked next.

@@ -5,6 +5,7 @@ import {
   datesLabel,
   hasGrown,
   hasToRead,
+  isAtThreshold,
   leftOf,
   planDatesCost,
   toReadLine,
@@ -75,8 +76,24 @@ test("going on shows the cost again only when there is more to read than was agr
   // What was explored during the press wasn't agreed to either.
   const grew = withMore({ concepts: 13, characters: 5600 });
   assert.equal(hasGrown(leftOf(left, grew), grew), true);
+  // Four thousand read while six hundred came: less is left than was agreed, and still not all of it was.
+  const begun = leftOf(agreedTo(before, false), {
+    ...before,
+    progress: { done: 0, of: 20 },
+  });
+  const during = { ...step, progress: { done: 8, of: 21 } };
+  assert.equal(hasGrown(leftOf(begun, during), during), true);
+  const asAgreed = { ...step, progress: { done: 8, of: 20 } };
+  assert.equal(hasGrown(leftOf(begun, asAgreed), asAgreed), false);
   const noEras = agreedTo(withMore({ eras: false }), false);
   assert.equal(hasGrown(noEras, step), true);
+});
+
+test("a plan's threshold holds dates back once it is reached, or can't be checked", () => {
+  assert.equal(isAtThreshold({ stopAt: null, spent: null }), false);
+  assert.equal(isAtThreshold({ stopAt: 1, spent: 0.8 }), false);
+  assert.equal(isAtThreshold({ stopAt: 1, spent: 1 }), true);
+  assert.equal(isAtThreshold({ stopAt: 1, spent: null }), true);
 });
 
 test("what dates add to a plan goes by all its Concepts", () => {

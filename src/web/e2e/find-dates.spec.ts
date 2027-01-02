@@ -242,6 +242,7 @@ test("paused with nothing more to read, it goes on at once, and can be given up"
   await pause("16 of 18");
   await press(page, "Stop here");
   await expect(panel).toHaveCount(0);
+  await expect(find(page)).toBeFocused();
   await expect(find(page)).toHaveText("Find dates (2 new)");
   await page.goto("/");
   await expect(page.getByText("What are you curious about?")).toBeVisible();
@@ -344,7 +345,7 @@ test("a topic that couldn’t be read is named, and tried again with the next pr
   const panel = panelOf(page);
   await press(page, "Find dates");
   await expect(panel).toContainText(
-    "2 Concepts couldn’t be read for dates, as the call to the model failed",
+    "2 topics couldn’t be read for dates, as the call to the model failed",
   );
   await expect(panel).toContainText("Find dates tries again.");
   await press(page, "Close");
@@ -353,7 +354,7 @@ test("a topic that couldn’t be read is named, and tried again with the next pr
   await page.getByRole("button", { name: "Find dates (2 new)" }).click();
   await press(page, "Find dates");
   await expect(panel).toContainText(
-    "1 Concept couldn’t be read for dates, as the call to the model failed: Unreadable use.",
+    "1 topic couldn’t be read for dates, as the call to the model failed: Unreadable use.",
   );
 });
 
@@ -399,6 +400,25 @@ test("while a plan is being written, it goes on first or what is written is date
   await expect(page.getByText(/Events.* on the Timeline\./)).toBeVisible();
   await page.getByRole("button", { name: "Open journey" }).click();
   await expect(find(page)).toHaveText("Find dates");
+
+  // The plan has ended, and its threshold still holds. The scripted model has no price, so it can’t be checked.
+  const id = /journeys\/([^/?]+)/.exec(page.url())![1];
+  await page.request.put(`/api/journeys/${id}/plan`, {
+    data: { detailed: false, stopAt: 1 },
+  });
+  const added = page.waitForResponse(/moreTopics/);
+  await page.getByRole("button", { name: "More topics" }).click();
+  await added;
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  await page.locator(".face.topic").first().click();
+  await expect(page.locator(".card")).toContainText("scripted model");
+  await expect(find(page)).toHaveText("Find dates (1 new)");
+  await find(page).click();
+  await press(page, "Find dates");
+  await expect(panel).toContainText("spending threshold can’t be checked");
+  await panel.getByLabel("Pause at USD").fill("");
+  await press(page, "Go on");
+  await expect(panel).toContainText("on the Timeline.");
 });
 
 test("someone who can edit but isn’t the owner needs their agent for it", async ({
