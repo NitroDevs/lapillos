@@ -11,7 +11,14 @@ import {
   type PlanRetry,
 } from "./ai";
 import { failureOf } from "./citations";
-import { datesOutcome, hasFailedDates } from "./planDates";
+import {
+  datesOutcome,
+  hasFailedDates,
+  hasMore,
+  isEnded,
+  isWriting,
+  needsDates,
+} from "./planDates";
 import { money } from "./spending";
 
 const STATES = {
@@ -21,14 +28,6 @@ const STATES = {
   Written: "Written",
   Gone: "No longer on the map",
 };
-
-/** Whether a step may still do something without the reader. */
-const hasMore = (p: PlanProgress) => p.busy || isWriting(p) || !!p.dates?.more;
-
-/** Whether a Concept or the relationships are still to be written, which comes before finding dates. */
-const isWriting = (p: PlanProgress) =>
-  !p.linked ||
-  p.concepts.some((c) => c.state === "Pending" || c.state === "Writing");
 
 /** Drives a plan the server keeps, one step at a time, so that any browser can go on with it. */
 export function WriteJourney({
@@ -41,6 +40,7 @@ export function WriteJourney({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [progress, setProgress] = useState<PlanProgress | null>(null);
   const [running, setRunning] = useState(true);
   const [pausing, setPausing] = useState(false);
@@ -129,7 +129,7 @@ export function WriteJourney({
   }
 
   async function wantDates(wanted: boolean) {
-    if (!progress) return;
+    if (!progress || turning) return;
     setTurningTo(wanted);
     await change(() =>
       changePlan(id, progress.detailed, progress.stopAt, wanted),
@@ -165,15 +165,16 @@ export function WriteJourney({
     progress?.concepts.filter((c) => c.without.length > 0).length ?? 0;
   const more = progress !== null && hasMore(progress);
   const dates = progress?.dates ?? null;
-  const unread = dates !== null && dates.on && !dates.finished;
-  /** Only dates are left to find now. What failed before may be tried again after. */
   const dating =
-    unread &&
     progress !== null &&
-    !isWriting(progress) &&
+    dates !== null &&
+    needsDates(progress) &&
     retrying !== "writing";
-  /** The journey is written, and nothing is left for its Timeline either. */
-  const ended = progress !== null && progress.finished && !unread;
+  const ended = progress !== null && isEnded(progress);
+  /** What is being tried again no longer counts as looked for. */
+  const tried = dates
+    ? dates.tried - (retrying === "dates" ? dates.failed.length : 0)
+    : 0;
   const outcome =
     !running && progress && dates && !isWriting(progress) && !dates.more
       ? datesOutcome(dates)
@@ -192,7 +193,7 @@ export function WriteJourney({
       ref={dialog}
       onCancel={onClose}
     >
-      <h2 id="writing-title">
+      <h2 id="writing-title" ref={heading} tabIndex={-1}>
         {running
           ? dating
             ? "Finding dates"
@@ -206,11 +207,11 @@ export function WriteJourney({
       <progress
         aria-label={dating ? "Concepts looked through" : "Concepts written"}
         max={(dating ? dates.total : total) || 1}
-        value={dating ? dates.tried : written}
+        value={dating ? tried : written}
       />
       <p role="status">
         {written} of {total} Concepts written
-        {dating && ` · Dates looked for in ${dates.tried} of ${dates.total}`}
+        {dating && ` · Dates looked for in ${tried} of ${dates.total}`}
         {pausing
           ? " · Pausing after this step"
           : active
@@ -222,27 +223,31 @@ export function WriteJourney({
       {(error || (!running && progress?.stopped)) && (
         <p role="alert">{error || progress?.stopped}</p>
       )}
-      {outcome && dates && (
-        <div>
-          <p>{outcome}</p>
-          {hasFailedDates(dates) && (
-            <div className="writing-actions">
-              <button
-                className="button small"
-                disabled={turning || badThreshold}
-                onClick={() => void resume("dates")}
-              >
-                Try dates again
-              </button>
-              <button
-                className="button small"
-                disabled={turning}
-                onClick={() => void wantDates(false)}
-              >
-                Leave undated
-              </button>
-            </div>
-          )}
+      {/* Always there, so that what is put in it is announced. */}
+      <div role="status">{outcome && <p>{outcome}</p>}</div>
+      {outcome && dates && hasFailedDates(dates) && (
+        <div className="writing-actions">
+          <button
+            className="button small"
+            disabled={turning || badThreshold}
+            onClick={() => {
+              // This button goes, and would take the focus with it.
+              heading.current?.focus();
+              void resume("dates");
+            }}
+          >
+            Try dates again
+          </button>
+          <button
+            className="button small"
+            disabled={turning}
+            onClick={() => {
+              heading.current?.focus();
+              void wantDates(false);
+            }}
+          >
+            Leave undated
+          </button>
         </div>
       )}
       {progress && (
@@ -342,7 +347,7 @@ export function WriteJourney({
               <input
                 type="checkbox"
                 checked={turningTo ?? dates?.on ?? false}
-                disabled={turning}
+                aria-disabled={turning}
                 onChange={(e) => void wantDates(e.target.checked)}
               />
               <span>
@@ -411,7 +416,11 @@ export function WriteJourney({
         {!running &&
           progress &&
           (failed || (progress.linked && progress.gaps.length > 0)) && (
-            <button className="button" onClick={() => void resume("writing")}>
+            <button
+              className="button"
+              disabled={turning || badThreshold}
+              onClick={() => void resume("writing")}
+            >
               Try again
             </button>
           )}

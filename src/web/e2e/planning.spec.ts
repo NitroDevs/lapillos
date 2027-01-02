@@ -528,3 +528,38 @@ test("finding dates is paused, left out, wanted again and resumed", async ({
     page.getByText("6 Events and 2 Eras are on the Timeline."),
   ).toBeVisible({ timeout: 30000 });
 });
+
+test("Eras that couldn’t be looked for are tried again on their own", async ({
+  page,
+}) => {
+  await previewHistory(page, ["Early use", "Later use"]);
+  // As if the last call had failed, until it is tried again.
+  let failing = true;
+  await page.route(/\/plan\/next$/, async (route) => {
+    if (route.request().postDataJSON().retryDates) failing = false;
+    const headers = {
+      ...route.request().headers(),
+      "sec-fetch-site": "same-origin",
+    };
+    const response = await route.fetch({ headers });
+    const progress = await response.json();
+    if (failing && progress.dates?.eras)
+      Object.assign(progress.dates, {
+        eras: 0,
+        erasProblem: "Too slow",
+        finished: false,
+      });
+    await route.fulfill({ response, json: progress });
+  });
+  await approve(page);
+  await expect(
+    page.getByRole("status").filter({
+      hasText:
+        "The Events are on the Timeline. Its Eras couldn’t be looked for.",
+    }),
+  ).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Try dates again" }).click();
+  await expect(
+    page.getByText("6 Events and 2 Eras are on the Timeline."),
+  ).toBeVisible();
+});

@@ -668,12 +668,11 @@ export function PlanJourney({
                       <input
                         type="checkbox"
                         checked={dates}
-                        aria-describedby="dates-help"
                         onChange={(e) => setDatesChosen(e.target.checked)}
                       />
                       <span>
                         Find dates for the Timeline
-                        <small id="dates-help">
+                        <small>
                           {plan.map.hasHistory &&
                             "Suggested, as this subject has a history. "}
                           {datesEstimate === null

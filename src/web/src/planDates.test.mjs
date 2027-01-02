@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { datesOutcome, hasFailedDates } from "./planDates.ts";
+import {
+  datesOutcome,
+  hasFailedDates,
+  hasMore,
+  isEnded,
+  needsDates,
+} from "./planDates.ts";
 
 const dates = (now) => ({
   on: true,
@@ -57,4 +63,45 @@ test("dates left out say only what is there", () => {
     "12 Events are on the Timeline.",
   );
   assert.ok(!hasFailedDates(dates(off)));
+});
+
+test("the steps go on by what is left, and dates come last", () => {
+  const plan = (now) => ({
+    busy: false,
+    linked: true,
+    finished: true,
+    concepts: [{ state: "Written" }],
+    dates: null,
+    ...now,
+  });
+  const of = (now) => {
+    const p = plan(now);
+    return [hasMore(p), needsDates(p), isEnded(p)];
+  };
+  const left = dates({ more: true, finished: false });
+  const stuck = dates({ finished: false, failed });
+  const gaps = { finished: false, concepts: [{ state: "Failed" }] };
+  const waiting = { finished: false, concepts: [{ state: "Pending" }] };
+  assert.deepEqual(of({}), [false, false, true]);
+  assert.deepEqual(of({ dates: left }), [true, true, false]);
+  assert.deepEqual(of({ dates: dates() }), [false, false, true]);
+  // What failed waits for the reader, and keeps the plan open.
+  assert.deepEqual(of({ dates: stuck }), [false, true, false]);
+  assert.deepEqual(of({ dates: { ...stuck, on: false, finished: true } }), [
+    false,
+    false,
+    true,
+  ]);
+  // A journey with gaps gets its dates, and isn't done after.
+  assert.deepEqual(of({ ...gaps, dates: left }), [true, true, false]);
+  assert.deepEqual(of({ ...gaps, dates: dates() }), [false, false, false]);
+  // Writing comes first, as when a proposal was accepted after the dates.
+  assert.deepEqual(of({ ...waiting, dates: left }), [true, false, false]);
+  assert.deepEqual(of({ linked: false, finished: false }), [
+    true,
+    false,
+    false,
+  ]);
+  // Another browser does the step.
+  assert.deepEqual(of({ busy: true, dates: stuck }), [true, true, false]);
 });

@@ -1,4 +1,21 @@
-import type { PlanDates } from "./ai";
+import type { PlanDates, PlanProgress } from "./ai";
+
+/** Whether a Concept or the relationships are still to be written, which comes before finding dates. */
+export const isWriting = (p: PlanProgress) =>
+  !p.linked ||
+  p.concepts.some((c) => c.state === "Pending" || c.state === "Writing");
+
+/** Whether a step may still do something without the reader. */
+export const hasMore = (p: PlanProgress) =>
+  p.busy || isWriting(p) || !!p.dates?.more;
+
+/** Whether only dates are left for the steps, those that failed and wait for the reader included. */
+export const needsDates = (p: PlanProgress) =>
+  !isWriting(p) && !!p.dates?.on && !p.dates.finished;
+
+/** Whether the journey is written, and nothing is left for its Timeline either. */
+export const isEnded = (p: PlanProgress) =>
+  p.finished && (!p.dates?.on || p.dates.finished);
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
