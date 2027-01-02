@@ -36,7 +36,7 @@ public class DatedEvent(string name, string date, DateTime writtenAt)
     /// <summary>For whom the agent gave it or, with no agent, the Person who corrected it (<see cref="CorrectedBy"/>).</summary>
     public Guid? AgentReaderId { get; private set; }
     public string? AgentReader { get; private set; }
-    /// <summary>The model the agent said it was.</summary>
+    /// <summary>The model the agent said it was or, with no agent, the app's own that gave it. Empty once a Person corrected it.</summary>
     public string? Model { get; set; }
     public DateTime WrittenAt { get; private set; } = writtenAt;
 
@@ -84,6 +84,7 @@ public class Era(string name, string date, DateTime writtenAt)
     public string? AgentName { get; init; }
     public Guid? AgentReaderId { get; init; }
     public string? AgentReader { get; init; }
+    /// <summary>The model the agent said it was or, with no agent, the app's own that gave it.</summary>
     public string? Model { get; init; }
     public DateTime WrittenAt { get; private set; } = writtenAt;
 

@@ -8,7 +8,7 @@ journey is written, and the checks. Nothing here asks a paid model anything. It 
 | `colonies.json`, `mathematics.json`, `presidency.json`, `elements.json` | Each journey's starting Concept, Goal, limits and agreed items, with other names each goes by |
 | `check.mjs` | Checks an exported journey against its list, and picks what to read |
 | `rehearse.mjs` | Writes the four with the scripted model and checks them. It refuses any other model, and any server but this computer's |
-| `run.mjs` | Plans, then writes, one journey with a real model. **It spends money.** It refuses to start unless the server has the model and the Daily cap it is told to expect, and no journeys but these |
+| `run.mjs` | Plans, then writes, one journey with a real model. **It spends money.** It refuses to start unless the server has the model and the Daily cap it is told to expect, and no journeys but these. With `dates` at the end it finds the journey's dates too, and saves its Timeline |
 | `check.test.mjs` | `node --test tools/JourneyEvaluation` |
 
 ## Check a journey

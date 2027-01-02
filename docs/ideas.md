@@ -123,8 +123,9 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 [ADR 0039](adr/0039-the-timeline-winds-and-stands-in-for-the-map.md). What may come later, none of which changes what is
 stored:
 
-- dates in journey plans. **Find dates** is built for the reader’s own agent. Correcting and removing Events in the app is
-  built. Adding one by hand isn't, and neither is changing Eras;
+- the in-app model for **Find dates**, which is built for the reader’s own agent, on a journey explored topic by topic. For
+  a planned journey the server can find them ([ADR 0047](adr/0047-the-app-dates-a-planned-journey.md)), and the app is yet
+  to offer it. Correcting and removing Events in the app is built. Adding one by hand isn't, and neither is changing Eras;
 - a chosen Concept's Cross-links across time. Lighting up an Era's Concepts on the map is built;
 - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
   civilizations. An Event's Concept already has its place on the map to draw the paths from, but the paths need more

@@ -145,7 +145,7 @@ public sealed record JourneyExport(
     /// <param name="Quote">Words of a Passage the Concept cites that say so, at most 300 characters. Without it, the Event is its writer's claim.</param>
     /// <param name="Visibility">Files before version 48 only: <c>personal</c> kept it off a public link. An import takes it as any other.</param>
     /// <param name="Agent">The agent that gave it, when one did.</param>
-    /// <param name="Model">The model that agent said it was.</param>
+    /// <param name="Model">The model that agent said it was or, with no agent, the app's own that gave it.</param>
     public record EventPart(
         string Name, string Date, DateTime WrittenAt,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quote = null,
@@ -158,7 +158,7 @@ public sealed record JourneyExport(
     /// <param name="Date">When it ran, as an Event's date is given.</param>
     /// <param name="ConceptId">The Concept it is about, if one is on the map.</param>
     /// <param name="Agent">The agent that gave it, when one did.</param>
-    /// <param name="Model">The model that agent said it was.</param>
+    /// <param name="Model">The model that agent said it was or, with no agent, the app's own that gave it.</param>
     public record EraPart(
         string Name, string Date, DateTime WrittenAt,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConceptId = null,

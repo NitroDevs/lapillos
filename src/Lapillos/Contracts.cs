@@ -29,6 +29,8 @@ public enum RequestKind
     TieTogether,
     /// <summary>Looks across a whole planned journey for relationships, once its Concepts are written.</summary>
     Relationships,
+    /// <summary>Finds the Events and Eras of a journey's Timeline in its text.</summary>
+    Dates,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

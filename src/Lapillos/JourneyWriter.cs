@@ -46,7 +46,7 @@ public partial class JourneyWriter(
     public async Task<KnowledgeJourney> StartAsync(
         string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
         string? goal = null, JourneyBeginning? began = null,
-        (PlanRequest Request, ProposedMap Map, bool Detailed, decimal? StopAt)? planned = null)
+        (PlanRequest Request, ProposedMap Map, bool Detailed, decimal? StopAt, bool Dates)? planned = null)
     {
         var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal, began);
         if (planned is { } approved)
@@ -58,10 +58,10 @@ public partial class JourneyWriter(
         await using var transaction = await db.Database.BeginTransactionAsync();
         db.Add(journey);
         await db.SaveChangesAsync();
-        if (planned is var (request, map, detailed, stopAt))
+        if (planned is var (request, map, detailed, stopAt, dates))
         {
             // The plan names its Concepts by the ids they were just given.
-            db.Add(new JourneyPlan(journey.Id, JourneyPlans.StateOf(journey, request, map, detailed, stopAt)));
+            db.Add(new JourneyPlan(journey.Id, JourneyPlans.StateOf(journey, request, map, detailed, stopAt, dates)));
             await db.SaveChangesAsync();
         }
 
@@ -821,7 +821,8 @@ public partial class JourneyWriter(
     }
 
     /// <param name="personId">Who asked: the owner, or anyone the journey is shared with to edit.</param>
-    private async Task RecordAsync(Guid personId, Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
+    /// <param name="conceptId">The Concept it was for, or nothing when it was for the journey.</param>
+    private async Task RecordAsync(Guid personId, Guid journeyId, int? conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
     {
         List<ModelUsage> calls = [];
         while (used.TryDequeue(out var call))

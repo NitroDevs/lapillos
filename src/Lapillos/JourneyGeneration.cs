@@ -4,25 +4,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
+/// <param name="Dates">Whether to find dates for the Timeline once the journey is written.</param>
 public record ApprovedJourney(
-    PlanRequest Request, ProposedMap Map, string[] Sources, bool FromPicture = false, bool Detailed = false, decimal? StopAt = null);
+    PlanRequest Request, ProposedMap Map, string[] Sources, bool FromPicture = false, bool Detailed = false, decimal? StopAt = null,
+    bool Dates = false);
 
 /// <summary>How a Concept of a plan is written.</summary>
 public record PlannedWriting(bool Detailed = false);
 
 /// <param name="Retry">Try again what couldn't be written or joined before.</param>
-public record PlanStep(bool Retry = false);
+/// <param name="RetryDates">
+/// Try again the Concepts that couldn't be read for dates, each in a call of its own, and the Eras if looking for them failed.
+/// </param>
+public record PlanStep(bool Retry = false, bool RetryDates = false);
 
-public record PlanSettings(bool Detailed, decimal? StopAt);
+/// <param name="Dates">Whether to find dates. As it was, when left out, as by a page from before there was a choice.</param>
+public record PlanSettings(bool Detailed, decimal? StopAt, bool? Dates = null);
 
 public record ProposalAnswer(string Name, bool Accept);
 
 /// <summary>A plan with something left to do, for the start page.</summary>
-public record UnfinishedPlan(string Id, string Name, int Written, int Total);
+/// <param name="OnlyDates">Whether the journey is written, and only dates are left to find.</param>
+public record UnfinishedPlan(string Id, string Name, int Written, int Total, bool OnlyDates = false);
 
 /// <summary>
 /// Saves the approved tree once with its plan. Each request after does the plan's next step under the normal writing
-/// limits: one Concept, and once all are written, the relationships across the map.
+/// limits: one Concept, once all are written the relationships across the map, and then the dates for the Timeline, if they
+/// are wanted.
 /// </summary>
 public static class JourneyGeneration
 {
@@ -49,7 +57,7 @@ public static class JourneyGeneration
 
         var journey = await writer.StartAsync(request.Concept, me.Id, allowed, me.ReaderName, goal: request.Goal,
             began: new JourneyBeginning(StartWay.Home, input.FromPicture ? HomeStart.Picture : HomeStart.Name),
-            planned: (request, input.Map, input.Detailed, input.StopAt));
+            planned: (request, input.Map, input.Detailed, input.StopAt, input.Dates));
         return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
     }
 
@@ -57,11 +65,11 @@ public static class JourneyGeneration
     /// The plan, caught up with what happened on the map outside it: the reader may have explored its last Concept by hand,
     /// or left while one was written.
     /// </summary>
-    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan)?> CurrentAsync(Guid id, CurrentPerson me, JourneyWriter writer)
+    private static async Task<(KnowledgeJourney Journey, JourneyPlan Plan, TextsNow Texts)?> CurrentAsync(Guid id, CurrentPerson me, JourneyWriter writer)
     {
         var found = await writer.FindPlanAsync(id, me.Id);
-        if (found is not var (journey, plan) || plan.FinishedAt is not null
-            || !(journey.IsFinished(plan.State) || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
+        if (found is not var (journey, plan, texts) || plan.FinishedAt is not null
+            || !((journey.IsFinished(plan.State) && journey.IsDated(plan.State, texts)) || plan.State.Links.Any(l => journey.HasSettled(plan.State, l))))
         {
             return found;
         }
@@ -84,10 +92,11 @@ public static class JourneyGeneration
                 break;
             }
 
-            if (await CurrentAsync(id, me, writer) is var (journey, plan) && plan.FinishedAt is null)
+            if (await CurrentAsync(id, me, writer) is var (journey, plan, _) && plan.FinishedAt is null)
             {
                 plans.Add(new(id.ToString(), journey.Root.Name,
-                    plan.State.Stones.Count(s => journey.StateOf(plan.State, s) == StoneState.Written), plan.State.Stones.Length));
+                    plan.State.Stones.Count(s => journey.StateOf(plan.State, s) == StoneState.Written), plan.State.Stones.Length,
+                    journey.IsFinished(plan.State)));
             }
         }
 
@@ -106,7 +115,15 @@ public static class JourneyGeneration
         }
 
         await writer.ChangePlanAsync(id, me.Id, (_, plan) =>
-            plan.State = plan.State with { Detailed = settings.Detailed, StopAt = settings.StopAt });
+            plan.State = plan.State with
+            {
+                Detailed = settings.Detailed,
+                StopAt = settings.StopAt,
+                // What was read is kept, so that nothing is read twice when dates are wanted again.
+                Dating = settings.Dates is not { } wanted ? plan.State.Dating
+                    : plan.State.Dating is { } record ? record with { On = wanted }
+                    : wanted ? DatingRecord.Empty : null,
+            });
         return Answer(await ViewAsync(id, me, writer, db, null, ct));
     }
 
@@ -142,7 +159,16 @@ public static class JourneyGeneration
             });
         }
 
-        if (await CurrentAsync(id, me, writer) is not var (journey, plan))
+        if (step.RetryDates)
+        {
+            await writer.ChangePlanAsync(id, me.Id, (_, plan) => plan.State = plan.State with
+            {
+                Dating = plan.State.Dating is not { } record ? null
+                    : record with { Failures = [.. record.Failures.Select(f => f with { Again = true })], ErasProblem = null },
+            });
+        }
+
+        if (await CurrentAsync(id, me, writer) is not var (journey, plan, _))
         {
             return Results.NotFound();
         }
@@ -167,19 +193,23 @@ public static class JourneyGeneration
         }
 
         string? stopped = null;
-        if (plan.State.LinkedAt is null && writer.TryStartRelating(id))
+        if (plan.State.LinkedAt is not null)
+        {
+            stopped = await writer.DateNextAsync(id, me.Id).WaitAsync(ct);
+        }
+        else if (writer.TryStartLooking(id))
         {
             try
             {
                 // Another request may have finished looking since the plan was read.
-                if (await writer.FindPlanAsync(id, me.Id) is var (now, latest) && latest.State.LinkedAt is null)
+                if (await writer.FindPlanAsync(id, me.Id) is var (now, latest, _) && latest.State.LinkedAt is null)
                 {
                     stopped = await RelateAsync(now, latest.State, me, writer, model, spending, db, ct);
                 }
             }
             finally
             {
-                writer.StopRelating(id);
+                writer.StopLooking(id);
             }
         }
 
@@ -266,7 +296,7 @@ public static class JourneyGeneration
     private static async Task<PlanProgress?> ViewAsync(
         Guid id, CurrentPerson me, JourneyWriter writer, LapillosDb db, string? stopped, CancellationToken ct, bool busy = false)
     {
-        if (await CurrentAsync(id, me, writer) is not var (journey, plan))
+        if (await CurrentAsync(id, me, writer) is not var (journey, plan, texts))
         {
             return null;
         }
@@ -281,6 +311,7 @@ public static class JourneyGeneration
             journey.Missing(state), journey.Gaps(state), state.Proposals, journey.CrossLinks.Count, state.MaxCrossLinks,
             state.LinkedAt is not null, journey.IsFinished(state), state.Detailed, state.StopAt,
             await SpentAsync(db, id, me.Id, ct), stopped,
-            busy || writer.IsRelating(id) || state.Stones.Any(s => journey.StateOf(state, s) == StoneState.Writing));
+            busy || writer.IsLooking(id) || state.Stones.Any(s => journey.StateOf(state, s) == StoneState.Writing),
+            journey.DatesOf(plan, texts));
     }
 }

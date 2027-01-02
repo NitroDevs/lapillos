@@ -539,6 +539,31 @@ public sealed class TimelineTests : IAsyncDisposable
         Assert.Equal((kept, "Ada"), (Str(won, "conceptId"), Str(won.GetProperty("correctedBy"), "name")));
     }
 
+    [Fact]
+    public async Task The_owners_agent_replaces_what_the_apps_model_gave_and_another_editors_leaves_it()
+    {
+        var (app, mcp, id, root) = await RevolutionAsync();
+        await WithDbAsync(app, async db =>
+        {
+            var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Events).Include(j => j.Eras).SingleAsync();
+            journey.Concepts[0].Events.Add(new("By the app", "1775", DateTime.UtcNow) { Model = "gpt-6.2-sol" });
+            journey.Eras.Add(new("The app's Era", "1775/1783", DateTime.UtcNow) { Model = "gpt-6.2-sol" });
+            await db.SaveChangesAsync();
+        });
+        await ShareAsync(app.Client, id, "edit");
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var beas = await ConnectAsync(app, await TokenAsync(bea, "write"));
+
+        await SetAsync(beas, id, [Of(root, new { name = "By Bea's agent", date = "1776" })]);
+        Assert.Equal(["By the app", "By Bea's agent"], Names(await TimelineAsync(mcp, id)));
+        Assert.Equal((403, "ownerOnly"), Refusal(await beas.CallToolAsync("set_timeline", Args(new { journeyId = id, model = "m", eras = new[] { new { name = "Mine", date = "1775" } } }))));
+
+        await SetAsync(mcp, id, [Of(root, Lexington())], [new { name = "The war", date = "1775/1783" }]);
+        var after = await TimelineAsync(mcp, id);
+        Assert.Equal(["Lexington", "By Bea's agent"], Names(after));
+        Assert.Equal("The war", Str(Assert.Single(after.GetProperty("eras").EnumerateArray()), "name"));
+    }
+
     // Setting up.
 
     /// <summary>How a correction was answered, with its code when refused.</summary>

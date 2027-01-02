@@ -2,9 +2,9 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { read } from "./check.mjs";
 
-const [step, server, name, folder, model, cap, stopAt] = process.argv.slice(2);
-if (!["plan", "write"].includes(step) || !(Number(cap) > 0) || !(Number(stopAt) > 0)) {
-  console.error("node run.mjs <plan|write> <server> <list> <folder> <model> <the server's Daily cap> <pause at, in USD>");
+const [step, server, name, folder, model, cap, stopAt, dates] = process.argv.slice(2);
+if (!["plan", "write"].includes(step) || !(Number(cap) > 0) || !(Number(stopAt) > 0) || ![undefined, "dates"].includes(dates)) {
+  console.error("node run.mjs <plan|write> <server> <list> <folder> <model> <the server's Daily cap> <pause at, in USD> [dates]");
   process.exit(2);
 }
 if (!["localhost", "127.0.0.1"].includes(new URL(server).hostname)) throw new Error("Only a server on this computer.");
@@ -50,7 +50,7 @@ if (step === "plan") {
   const { request, map } = read(at("-plan.json"));
   if (existsSync(at("-id.json"))) throw new Error("It was begun already. Go on with it in the app.");
   const { id } = await ask("/api/journeys/planned", "POST", {
-    request, map, sources: ["wikipedia"], detailed: list.detailed, stopAt: Number(stopAt),
+    request, map, sources: ["wikipedia"], detailed: list.detailed, stopAt: Number(stopAt), dates: !!dates,
   });
   save("-id.json", { id });
   let plan;
@@ -63,13 +63,14 @@ if (step === "plan") {
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
     const written = plan.concepts.filter((c) => c.state === "Written").length;
-    const line = `${++steps}: ${written} of ${plan.concepts.length} written, ${((Date.now() - from) / 1000).toFixed(1)} s, $${plan.spent?.toFixed(4)}${plan.stopped ? `. ${plan.stopped}` : ""}`;
+    const line = `${++steps}: ${written} of ${plan.concepts.length} written${plan.dates ? `, ${plan.dates.tried} looked through for dates` : ""}, ${((Date.now() - from) / 1000).toFixed(1)} s, $${plan.spent?.toFixed(4)}${plan.stopped ? `. ${plan.stopped}` : ""}`;
     appendFileSync(at("-log.txt"), `${line}\n`);
     console.log(line);
-  } while (!plan.stopped && !plan.linked && steps < 250);
+  } while (!plan.stopped && (!plan.linked || plan.busy || plan.dates?.more) && steps < 250);
   save("-progress.json", { ...plan, seconds: seconds() });
   save(".json", await ask(`/api/journeys/${id}/export`));
   save("-costs.json", await ask(`/api/journeys/${id}/costs`));
+  if (dates) save("-timeline.json", await ask(`/api/journeys/${id}/timeline`));
   console.log(`${plan.finished ? "Finished" : "Not finished"} in ${seconds()} s.`);
   process.exitCode = plan.finished ? 0 : 1;
 }

@@ -32,6 +32,8 @@ public record ProposedMap(string Approach, string Grouping, string Reason, strin
     public int? ReferenceCount { get; init; }
     public RecommendedLimits? Limits { get; init; }
     public GroupingOption[] Alternatives { get; init; } = [];
+    /// <summary>Whether the subject has a history that a Timeline would show, so that finding its dates is worth suggesting.</summary>
+    public bool HasHistory { get; init; }
 }
 
 /// <summary>The limits the model suggests for this Goal, and why.</summary>
@@ -62,6 +64,9 @@ public static class JourneyPlans
         Limits are ceilings. One that is null is yours to recommend: choose what the Goal and coverage need, at most
         200 Concepts. Give all four in limits with the reason. Keep to any that are supplied. Count the start at depth zero and include it and meaningful groups in maxConcepts.
         When the coverage can't fit the supplied limits, still return the best complete tree.
+        hasHistory: true when dated events are a good part of what the Goal asks for, as with a war, a reign, a life, an
+        invention or how a field came about, so that a timeline would help. False when dates would only be asides, as with
+        how something works, how to make it or how to choose one.
         alternatives: one or two other groupings of the same inventory, each with what it would show and what it would hide.
         A Sequence needs a Cross-link for each step that isn't between a parent and its child: count these in crossLinks.
         MaxWidth limits direct children. Leave room for synthesis where it helps. Avoid padding.
@@ -81,7 +86,7 @@ public static class JourneyPlans
     private const string Schema = """
         {"type":"object","additionalProperties":false,
         "required":["approach","grouping","reason","detail","crossLinks","inventory","concepts","notes",
-          "reference","referenceCount","limits","alternatives"],
+          "reference","referenceCount","limits","alternatives","hasHistory"],
         "properties":{
           "approach":{"type":"string","enum":["Collection","Sequence","Overview"]},
           "grouping":{"type":"string"},"reason":{"type":"string"},"detail":{"type":"string"},
@@ -90,6 +95,7 @@ public static class JourneyPlans
             "required":["name","parent","why"],"properties":{
               "name":{"type":"string"},"parent":{"type":"string"},"why":{"type":"string"}}}},
           "reference":{"type":"string"},"referenceCount":{"type":"integer"},
+          "hasHistory":{"type":"boolean"},
           "limits":{"type":"object","additionalProperties":false,
             "required":["maxConcepts","maxDepth","maxWidth","maxCrossLinks","reason"],"properties":{
               "maxConcepts":{"type":"integer"},"maxDepth":{"type":"integer"},"maxWidth":{"type":"integer"},
@@ -234,12 +240,12 @@ public static class JourneyPlans
         static int Open(int? recommended, int needed, int least) => Math.Clamp(Math.Max(recommended ?? 0, needed), least, 200);
     }
 
-    internal static PlanState StateOf(KnowledgeJourney journey, PlanRequest request, ProposedMap map, bool detailed, decimal? stopAt)
+    internal static PlanState StateOf(KnowledgeJourney journey, PlanRequest request, ProposedMap map, bool detailed, decimal? stopAt, bool dates)
     {
         var settled = Settle(request, map);
         return new(map.Approach, map.Grouping, map.Reference ?? "", map.Inventory, [.. journey.Concepts.Select(c => new PlanStone(c.Id, c.Name))],
             settled.MaxConcepts!.Value, settled.MaxDepth!.Value, settled.MaxWidth!.Value, settled.MaxCrossLinks!.Value, detailed, stopAt,
-            [], [], []);
+            [], [], [], Dating: dates ? DatingRecord.Empty : null);
     }
 
     /// <summary>More than any grouping or reference needs. Both are kept with the plan.</summary>
@@ -360,6 +366,7 @@ public static class JourneyPlans
         {
             Limits = new(8, 3, 4, 4, "A small subject needs few topics."),
             Alternatives = [new("By time period", "Shows what changed when, and hides what the uses share.")],
+            HasHistory = request.Goal.Contains("history", StringComparison.OrdinalIgnoreCase),
         };
         return JsonSerializer.Serialize(map, JsonSerializerOptions.Web);
     }
