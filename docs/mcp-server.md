@@ -219,6 +219,10 @@ The app shows them on [the Timeline](using-the-app.md#the-timeline). `GET /api/j
   matters by itself, such as a founding or a surrender. The whole life of a person, a place or an institution is not a
   stretch. Ends may be of different kinds, as in `1865?/1877-03`. A date is as exact as the journey is, at that Concept
   or another: one President's page may give the day the next began.
+
+  A double year for one act isn't a stretch. In England and its colonies before 1752 it is one year in two calendars, and
+  the later is given: 14 March 1643/44 is `1644-03-14`. Anywhere else, as in 594/3 BCE, it may be either, and the earlier
+  is given as about: `-0593~`.
 - **Each Event is given once**, at the Concept that tells most about it.
 - **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person, for the owner also those
   the app's own model gave it or a file brought, and
