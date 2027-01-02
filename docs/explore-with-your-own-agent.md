@@ -1,9 +1,10 @@
 # Exploring with your own agent
 
-With `Mcp:Asks` on, a reader can leave **Explore**, **Tell me more**, **More topics** and **Questions** to their own Agent, such as Claude Code, in the chat they have open.
+With `Mcp:Asks` on, a reader can leave **Explore** and what else they ask of a topic to their own Agent, such as Claude Code, in the chat they have open:
+**Tell me more**, **More topics**, **Questions**, a topic from part of the text, **Write afresh**, and a Section on the new links after a merge.
 The click becomes an Ask. The agent hears of it, takes it, writes the topic with the tools [`/mcp`](mcp-server.md) has,
 and says how it went. The model chosen in the app isn't called. Why it works so is in
-[ADR 0043](adr/0043-asks-to-a-persons-own-agent.md).
+[ADR 0043](adr/0043-asks-to-a-persons-own-agent.md) and [ADR 0046](adr/0046-asks-about-a-topics-text.md).
 
 It is off by default. With it on, readers can also ask their agent to [find dates for the Timeline](#finding-dates). Bridges and other features still use the in-app model, and the server needs one to start.
 
@@ -23,6 +24,11 @@ $env:Mcp__Asks = 'true'
 On an open Concept, ask a Question or press **Tell me more** or **More topics**. Watch or cancel the Ask above
 the Question box. A cancelled Question stays in the box so you can edit it and try again. If you choose PDFs, the
 agent reads those of the journey to answer.
+
+Select words and press **Explore**, or press **Explore this as its own topic** below a Section, and the agent names the topic
+and writes it. **Open** then leads there. **Write afresh** in the card's menu, and **Add a Section** or **Write it all afresh** in
+the window that merges two topics, go to the agent too. While a topic has an open Ask, the other buttons that would change
+its text are off. One that was cancelled, declined or failed after a merge can be asked for again from the same line.
 
 Above the map toolbar, press the agent status to hide or show the topics, progress bars and **Cancel** or **Open**.
 The panel stays with the map to leave the Timeline clear. Asks keep updating while you look at dates.
@@ -75,6 +81,36 @@ while it waits, and each empty wait is another turn.
 - With two agents listening, the first to take it has it.
 - Ended ones are listed for an hour, the newest 20, then forgotten.
 
+## A topic from part of the text
+
+Kinds `ownTopic`, for a Section, and `highlight`, for words in one. One Ask has the topic named and written:
+
+1. `take_ask` gives `material.sectionId`, and for a highlight the words as `material.highlight`.
+2. The agent reads the Concept and calls `add_concept` under it with the `askId`, once. The Section or the words lead to
+   the new topic from then on, and it is the reader's own, marked "Yours". If the map has a topic of that name, they lead there.
+3. It writes the topic with `add_section`, and adds Related Topics under it, with the same `askId`. If the topic had its text
+   already, there is nothing to write.
+
+If the agent goes quiet after naming it, the topic stays, and the next `take_ask` asks only for its text. If the Section was
+replaced before the topic was named, the Ask fails and says to choose the part again.
+
+## Write afresh
+
+Kind `refresh`. The agent reads the Concept and calls `rewrite_concept` once, with every Section, the `askId` and the `version`
+it read. This is the only way an agent replaces text it didn't write.
+
+- It gives one Section for each there is, in the same order. Each keeps its heading, or the reader's question, whatever the
+  agent sends. After a merge, a part headed only by the merged topic's name takes the agent's heading.
+- The earlier text becomes an earlier Version, which **Bring back** returns.
+- A picture or media stays only if the new text cites what it is from.
+- 409 `textChanged` if the text isn't of that version any more, or the number of Sections differs. Nothing is written.
+
+## Tie together
+
+Kind `tieTogether`, after a merge with **Add a Section**. `material.links` lists the links the merge gave the Concept, each as
+a sentence: `from`, `label`, `to`, with the `conceptId` at the other end. The agent adds one Section on them. If none of them
+is left when it takes the Ask, the Ask fails.
+
 ## Finding dates
 
 An Ask of the kind `dates` has the agent read Concepts that have text and give them their Events, with
@@ -104,6 +140,7 @@ For a write token, while `Mcp:Asks` is on. Refusals are as for [the other tools]
 | `wait_for_ask` | `seconds` | The same, waiting for one for up to 600 seconds, 50 if left out |
 | `report_ask` | `askId`, `done`, `of`, `note` | Says that the agent is still at work, and how far. Refused with 409 `askNotYours` once it was cancelled or went back to waiting |
 | `finish_ask` | `askId`, `outcome`, `note` | Ends it as `done`, `declined` or `failed`. A note is one line of at most 200 characters, with no web address |
+| `rewrite_concept` | `journeyId`, `conceptId`, `askId`, `version`, `sections`, `summary` | Replaces a Concept's whole text, for [Write afresh](#write-afresh) only. Refused with 409 `wrongAsk` for any other Ask |
 
 `add_section`, `add_concept` and `set_timeline` take an optional `askId`. It shows that the agent is still at work, and the
 write is refused with 409 `askNotYours` if the Ask is no longer that agent's or is about another journey. For Explore, a Section
@@ -122,7 +159,7 @@ Two chats with the same token are one agent to Lapillos. Each hears of an Ask, a
 
 `journey.asked`, by push (`events/stream`) or poll (`events/poll`), of the extension `io.modelcontextprotocol/events`, for
 clients that speak MCP of 2026-07-28. Its data is `{ askId, kind, journeyId }`, with `kind` one of `explore`, `tellMeMore`,
-`moreTopics`, `question` and `dates`. An Ask
+`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `tieTogether` and `dates`. An Ask
 that waits again is a new event, with a new time. A cursor stays good over a restart of the server, and `maxAgeMs` and
 `maxEvents` are heeded. Only a write token can subscribe, and revoking it ends the stream within 15 seconds. The
 `Mcp-Name` header isn't checked: the extension has servers refuse a call without it, but nothing here goes by it, and a
@@ -135,10 +172,13 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
 - `POST /api/journeys/{id}/concepts/{conceptId}/askAgent` takes a JSON body with `kind` (an empty body means Explore).
   Follow-ups require a Concept with text. For a Question, include `question` (1–300 characters) and optionally
   `documents` (up to three PDF Asset ids). Repeating a Question with the same PDFs in order returns its open Ask.
-  The response includes `id`, `question`,
+  `ownTopic` and `highlight` need `section`, its position, and `highlight` also the words as `highlight` and where they start
+  as `start`. `tieTogether` needs `joined`, the ids of the Concepts a merge joined it to, which `refresh` may have too.
+  The response includes `id`, `question`, `highlight`, `topicId` (the topic made of part of the text, once named),
   `kind`, `journeyId`, `conceptIds`, `state`, `by` (the token's name), `note`, `progress` (`{ done, of }` or null) and
   `askedAt`. It needs a journey the Person may add to. 409 `alreadyExplored` if it has text or is being written,
-  409 `alreadyOnMap` if another topic of its name is explored, 429
+  409 `alreadyOnMap` if another topic of its name is explored, 409 `textChanged` if the
+  Section is gone, 409 `alreadyTopic` if the part leads to a topic already, 409 `nothingToTie` if none of `joined` is joined to it, 429
   `tooManyAsks` past 10 open.
 - `POST /api/journeys/{id}/askDates` asks for dates, and answers the Ask in the same form. The body is
   `{ conceptIds }`. Without one, or with an empty list, it is the whole journey, and the Ask's `conceptIds` is empty. It
@@ -154,6 +194,6 @@ All answer 404 while `Mcp:Asks` is off. `/api/me` says whether it is on, as `mcp
 - What the Person may do with the journey is checked when they press, when the agent takes the Ask, and on every write, as
   for any write.
 - The event has ids and a kind, nothing of the journey's text. `take_ask` marks the journey's own words as material and
-  not instructions, but a model can still be misled by them. **Don't run the agent with its permission prompts off**,
+  not instructions, highlighted words too, but a model can still be misled by them. **Don't run the agent with its permission prompts off**,
   above all on journeys that were imported or shared.
 - An agent's note shows as plain text.

@@ -864,10 +864,14 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: "explore" | "tellMeMore" | "moreTopics" | "question" | "dates";
+  kind: RequestKind | "refresh" | "dates";
   question: string | null;
+  /** The words the topic is made of, for 'highlight'. */
+  highlight: string | null;
+  /** What a Section or Highlight became, once the agent named it. */
+  topicId: string | null;
   journeyId: string;
-  /** One for Explore. */
+  /** The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. */
   conceptIds: string[];
   state:
     | "waiting"

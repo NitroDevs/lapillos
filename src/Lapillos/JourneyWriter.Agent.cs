@@ -22,6 +22,8 @@ public enum AgentChange
     /// <summary>Someone else has written the Concept, which the agent was to be the first to do.</summary>
     WrittenByOthers,
     AskClosed,
+    /// <summary>The Concept's text isn't the one that was asked about or read.</summary>
+    TextChanged,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -41,7 +43,8 @@ public partial class JourneyWriter
     public const int MostSections = 500;
 
     // Record the first answer in the same transaction as the write. A retry after a lost response
-    // must not append the same answer twice. More topics can add several Concepts.
+    // must not append the same answer twice. More topics can add several Concepts, and so can a topic made of
+    // a part of the text, once it is named.
     private static async Task<bool> RecordAnswerAsync(LapillosDb db, Ask? taken)
     {
         if (taken is null or { Kind: Ask.Explore })
@@ -51,7 +54,7 @@ public partial class JourneyWriter
 
         var ask = await db.Asks.FindAsync(taken.Id);
         if (ask is not { State: AskState.Taken } || ask.TokenId != taken.TokenId ||
-            (ask.Kind != Ask.Topics && ask.WrittenAt is not null))
+            (ask.Kind != Ask.Topics && !ask.MakesTopic && ask.WrittenAt is not null))
         {
             return false;
         }
@@ -80,9 +83,49 @@ public partial class JourneyWriter
         return result;
     }
 
+    /// <summary>
+    /// Makes the Section or Highlight an ask is about a topic, by the name the agent gives it, as the app's model would: a
+    /// Concept the map has by that name already is led to instead. The topic is the Person's own, as they thought of it.
+    /// </summary>
+    public async Task<AgentResult> MakeTopicByAgentAsync(Guid personId, string name, string why, string? reader, ConceptAnchor? anchor, Ask ask)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(ask.JourneyId, personId, ask.ConceptIds[0], async (db, journey, concept) =>
+        {
+            if (concept.Sections.Find(s => s.Id == ask.SectionId) is not { } section)
+            {
+                result = new(AgentChange.TextChanged);
+                return;
+            }
+
+            if (Concept.KeyOf(name) == concept.NameKey)
+            {
+                result = new(AgentChange.AlreadyThere, Existing: concept);
+                return;
+            }
+
+            if (await db.Asks.FindAsync(ask.Id) is not { TopicId: null } kept || !await RecordAnswerAsync(db, ask))
+            {
+                result = new(AgentChange.AskClosed);
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            var named = new RelatedTopic(KnowledgeJourney.Tidy(name), why) { Anchor = anchor };
+            var topic = ask.Words is { } words
+                ? journey.MakeTopic(concept, section, words, ask.Start ?? 0, named, now, reader, personId)
+                : journey.MakeTopic(concept, section, named, now, reader, personId);
+            // A new one has its id only once it is saved.
+            await db.SaveChangesAsync();
+            kept.TopicId = topic.Id;
+            result = new(AgentChange.Done, topic);
+        });
+        return result;
+    }
+
     /// <summary>Adds a Section to the end of a Concept's text: its first makes the Concept an explored one.</summary>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
-    /// <param name="ask">Explore must be first to write. A follow-up appends to existing text.</param>
+    /// <param name="ask">One that explores the Concept must be first to write. A follow-up appends to existing text.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
         Guid journeyId, Guid personId, int conceptId, Section section, AgentWriter agent, string? summary = null, Ask? ask = null)
     {
@@ -96,7 +139,7 @@ public partial class JourneyWriter
             }
 
             // Once a part of its own is there, it was the first, whatever a reader had written after it.
-            if (ask is { Kind: Ask.Explore } && ask.ConceptIds.Contains(conceptId) && concept.Sections.Count > 0
+            if (ask?.Explores(conceptId) == true && concept.Sections.Count > 0
                 && !concept.Sections.Concat(concept.EarlierSections).Any(s => s.Agent?.Name == agent.Name && s.Agent.ReaderId == personId))
             {
                 result = new(AgentChange.WrittenByOthers);
@@ -238,6 +281,86 @@ public partial class JourneyWriter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Makes the agent's Sections a Concept's whole text, one for each it has, whoever wrote those: the Person asked for it
+    /// (ADR 0046). The text it had is kept as an earlier Version. Each keeps its heading, as when the app's model writes it
+    /// afresh, and its picture and media while it still cites what they are of.
+    /// </summary>
+    /// <param name="version">The Version of the text the agent read, so that nothing is replaced unread.</param>
+    /// <param name="sections">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
+    public async Task<AgentResult> RewriteConceptByAgentAsync(
+        Guid personId, int version, IReadOnlyList<Section> sections, string? summary, AgentWriter agent, Ask ask)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        List<int> written = [];
+        await ChangeAsync(ask.JourneyId, personId, ask.ConceptIds[0], async (db, journey, concept) =>
+        {
+            if (_writing.ContainsKey(concept.Id))
+            {
+                result = new(AgentChange.Busy);
+                return;
+            }
+
+            var earlier = concept.Sections.OrderBy(s => s.Position).ToList();
+            if (earlier.Count != sections.Count || earlier.FirstOrDefault()?.Version != version)
+            {
+                result = new(AgentChange.TextChanged);
+                return;
+            }
+
+            await LoadPassagesAsync(db, earlier);
+            var already = earlier.SelectMany(s => s.Passages).ToList();
+            foreach (var section in sections)
+            {
+                // One it cites already may have been deleted since.
+                if (!await KeepsDocumentsAsync(db, ask.JourneyId, section, already))
+                {
+                    result = new(AgentChange.DocumentNotFound);
+                    return;
+                }
+            }
+
+            if (!await RecordAnswerAsync(db, ask))
+            {
+                result = new(AgentChange.AskClosed);
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            List<string> names = [.. concept.MergedNames, .. concept.OtherNames];
+            journey.Refresh(concept, [.. earlier.Zip(sections, (old, section) => Rewritten(old, section, names, now, agent))], now);
+            if (summary is not null)
+            {
+                concept.Revise(null, null, summary);
+            }
+
+            // They have their ids only once they are saved.
+            await db.SaveChangesAsync();
+            written = [.. concept.Sections.Select(s => s.Id)];
+            result = new(AgentChange.Done, concept);
+        });
+        if (written.Count > 0)
+        {
+            await KeepWrittenDiagramsAsync(ask.JourneyId, personId, written, agent.Name);
+        }
+
+        return result;
+    }
+
+    private static RewrittenSection Rewritten(Section old, Section section, List<string> names, DateTime now, AgentWriter agent)
+    {
+        // Its earlier text was from a PDF, whether or not the agent still cites one.
+        if (old.DrawsOnDocuments && !section.DrawsOnDocuments)
+        {
+            section.Sources.Add(new(SuppliedDocuments.Id, SourceUse.NothingSuitable));
+        }
+
+        bool Cites(Asset asset) => section.Passages.Exists(p => p.SourceId == asset.SourceId && p.Title == asset.Title);
+        return new(
+            ConceptGenerator.WithHeadingOf(old.Text, section.Text, names), section.Model, section.Provider, now, section.Sources, section.Passages,
+            old.Asset is { } picture && Cites(picture) ? picture.Copy() : null, [.. old.Media.Where(Cites).Select(m => m.Copy())], agent);
     }
 
     /// <summary>Changes the name, the reason or the summary of a Concept the agent added for this Person.</summary>

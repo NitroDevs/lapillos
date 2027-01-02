@@ -629,6 +629,19 @@ export function useJourney(
     [ask, loadText, patch, refresh, unread],
   );
 
+  /** Says that what a merge left to be written wasn't, so that it can be asked for again, or that it is asked for now. */
+  const noteUnwritten = useCallback(
+    (id: string, unwritten: MergeWriting | null) =>
+      patch(id, () => ({
+        ...NO_FAILURE,
+        ...(unwritten && {
+          error: "Your agent couldn’t be asked.",
+          unwritten,
+        }),
+      })),
+    [patch],
+  );
+
   /** Brings back an earlier Version of the text, keeping the one it has now as another. */
   const restore = useCallback(
     async (id: string, version: number) => {
@@ -750,6 +763,7 @@ export function useJourney(
     refresh,
     takeMerge,
     writeMerged,
+    noteUnwritten,
     restore,
     versionsOf,
     markOpened,

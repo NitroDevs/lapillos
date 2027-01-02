@@ -17,7 +17,7 @@ namespace Lapillos.Tests;
 /// Exploring with the Person's own agent (ADR 0043): off unless <c>Mcp:Asks</c>, each Person's
 /// asks only to their own <c>write</c> tokens, one agent for each, limits on how many and how long, and events of ids only.
 /// </summary>
-public sealed class AgentAsksTests : IAsyncDisposable
+public sealed partial class AgentAsksTests : IAsyncDisposable
 {
     private static readonly string[] On = ["--Mcp:Enabled", "true", "--Mcp:Write", "true", "--Mcp:Asks", "true"];
 
@@ -346,7 +346,7 @@ public sealed class AgentAsksTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await Question("Why?")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Question("  ")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Question(new string('a', 301))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync(path, new { kind = "refresh" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync(path, new { kind = "dates" })).StatusCode);
 
         string explore = await AskedAsync(app.Client, id, root);
         await mcp.CallToolAsync("take_ask");

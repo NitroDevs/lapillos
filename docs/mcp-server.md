@@ -13,7 +13,7 @@ they are tried.
 | `Mcp:Enabled` | `true` turns on `/mcp` and the token routes. Off, both answer 404 and the Menu shows no tokens |
 | `Mcp:Write` | `true` adds the write tools for write tokens. It does nothing while `Mcp:Enabled` is off |
 | `Mcp:Sources` | `true` adds the tools that search the Sources the app holds, for any token. It does nothing while `Mcp:Enabled` is off |
-| `Mcp:Asks` | `true` lets a reader leave Explore to [their own agent](explore-with-your-own-agent.md), and adds the tools it answers with, for write tokens. It does nothing while `Mcp:Write` is off |
+| `Mcp:Asks` | `true` lets a reader leave Explore and what else they ask of a topic to [their own agent](explore-with-your-own-agent.md), and adds the tools it answers with, for write tokens. It does nothing while `Mcp:Write` is off |
 | `Mcp:PerToken:PerMinute` | The calls a token makes in a minute, 120 if not set, from 1 to 10,000 |
 | `Sources:{id}:Mcp:PerMinute` | The agent searches a minute the whole app makes of one Source, from 1 to 10,000. Zotero has 20 if not set; the others none |
 
@@ -147,6 +147,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `add_section` | `journeyId`, `conceptId`, `section`, `summary`, `askId` | Adds a Section, marked as written by the token's agent. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. A PDF it cites must be one this journey keeps, or it is refused with 404 `documentNotFound` |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. |
+| `rewrite_concept` | `journeyId`, `conceptId`, `askId`, `version`, `sections`, `summary` | Writes a Concept's whole text again, whoever wrote it, and only for a Write afresh [Ask](explore-with-your-own-agent.md#write-afresh) |
 | `rename_journey` | `journeyId`, `name` | Renames the Start for the owner, up to 200 characters. Existing text stays as written. |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. |

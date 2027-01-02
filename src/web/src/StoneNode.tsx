@@ -21,7 +21,7 @@ import { flushSync } from "react-dom";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { askLine, askName, isOpenAsk } from "./agentAsks";
+import { askedAt, askLine, askName, isOpenAsk } from "./agentAsks";
 import { StoneActionsContext, type CardPanel, type CardTab } from "./actions";
 import {
   LONGEST_QUESTION,
@@ -508,8 +508,8 @@ function CardFace({
   const reading = concept.status === "Reading";
   const followUp =
     actions.followUps.findLast(
-      (a) => a.conceptIds.includes(concept.id) && isOpenAsk(a),
-    ) ?? actions.followUps.findLast((a) => a.conceptIds.includes(concept.id));
+      (a) => askedAt(a) === concept.id && isOpenAsk(a),
+    ) ?? actions.followUps.findLast((a) => askedAt(a) === concept.id);
   const waiting = followUp && isOpenAsk(followUp);
   const disabled =
     !reading || !!concept.busy || !actions.agentReady || !!waiting;
@@ -664,7 +664,9 @@ function CardFace({
               </svg>
             </button>
           )}
-          {reading && !actions.isPublic && <TopicMenu concept={concept} />}
+          {reading && !actions.isPublic && (
+            <TopicMenu concept={concept} disabled={disabled} />
+          )}
           <CloseButton
             onClose={actions.showWholeMap}
             label="Close and show the whole map"
@@ -814,7 +816,7 @@ function CardFace({
                   : undefined
               }
               position={i}
-              busy={!!concept.busy}
+              busy={disabled}
               conceptId={concept.id}
               readerId={readerId}
             />
@@ -825,7 +827,7 @@ function CardFace({
             key={concept.id}
             conceptId={concept.id}
             body={body}
-            busy={!!concept.busy}
+            busy={disabled}
           />
         )}
         {concept.error && (
@@ -847,7 +849,7 @@ function CardFace({
                 {concept.unwritten && !capped && actions.canEdit && (
                   <button
                     className="button small"
-                    disabled={!!concept.busy}
+                    disabled={disabled}
                     onClick={() =>
                       actions.writeMerged(concept.id, concept.unwritten!)
                     }
@@ -1019,6 +1021,27 @@ function CardFace({
               Cancel
             </button>
           )}
+          {followUp?.state === "done" && followUp.topicId && (
+            <button onClick={() => actions.open(followUp.topicId!)}>
+              Open
+            </button>
+          )}
+          {/* Nothing else in the app asks for it once the merge is done. */}
+          {followUp?.kind === "tieTogether" &&
+            !waiting &&
+            followUp.state !== "done" && (
+              <button
+                disabled={disabled}
+                onClick={() =>
+                  actions.writeMerged(concept.id, {
+                    how: "section",
+                    joined: followUp.conceptIds.slice(1),
+                  })
+                }
+              >
+                Ask again
+              </button>
+            )}
         </div>
       )}
       {actions.canEdit ? (
@@ -1101,7 +1124,14 @@ function journeysAt(links: JourneyLinkView[], conceptId: string) {
 }
 
 /** What can be done with the whole Concept, apart from reading it and asking for more. */
-function TopicMenu({ concept }: { concept: Concept }) {
+function TopicMenu({
+  concept,
+  disabled,
+}: {
+  concept: Concept;
+  /** Nothing more can be asked of it now. */
+  disabled: boolean;
+}) {
   const actions = useContext(StoneActionsContext);
   const { startJourneyFrom, bridgeFrom } = actions;
   const busy = !!concept.busy;
@@ -1121,7 +1151,7 @@ function TopicMenu({ concept }: { concept: Concept }) {
     items.push({
       label: "Write afresh",
       note: "The text it has now is kept, to bring back.",
-      disabled: busy,
+      disabled,
       onSelect: () => {
         actions.showPanel(concept.id, "read");
         actions.refresh(concept.id);
@@ -1697,7 +1727,7 @@ const Section = memo(function Section({
             className={section.topic ? "link" : undefined}
             disabled={busy && !section.topic}
             onClick={() => {
-              setNaming(!section.topic);
+              setNaming(!section.topic && !actions.withAgent);
               onOwnTopic(position);
             }}
           >

@@ -7,6 +7,7 @@ import {
   fetchAsks,
   fetchMcpStatus,
   nameOwners,
+  RefusedError,
   SignInExpiredError,
   type AskView,
   type Details,
@@ -37,6 +38,13 @@ const wasWithAgent = () => {
 export const isOpenAsk = (ask: AskView) =>
   ask.state === "waiting" || ask.state === "taken";
 
+/** What asking answers when the Section or words lead to a topic already, so that no agent is needed. */
+export const ALREADY_TOPIC = "alreadyTopic";
+
+/** The Concept whose card an ask belongs to: the one that was pressed. */
+export const askedAt = (ask: AskView) =>
+  ask.kind === "dates" ? undefined : ask.conceptIds[0];
+
 export function askName(ask: AskView, name: string) {
   switch (ask.kind) {
     case "dates":
@@ -47,10 +55,22 @@ export function askName(ask: AskView, name: string) {
       return `${name} · More topics`;
     case "question":
       return `${name} · ${ask.question}`;
+    case "highlight":
+      return `${name} · “${ask.highlight}”`;
+    case "ownTopic":
+      return `${name} · A topic from its text`;
+    case "refresh":
+      return `${name} · Write afresh`;
+    case "tieTogether":
+      return `${name} · Its new links`;
     default:
       return name;
   }
 }
+
+/** The Concepts whose first text an ask has the agent write. */
+export const exploredBy = (ask: AskView): string[] =>
+  ask.kind === "explore" ? ask.conceptIds : ask.topicId ? [ask.topicId] : [];
 
 /** What is said of an ask, after the topic's name. */
 export function askLine(ask: AskView): string {
@@ -212,6 +232,8 @@ export function useAgentAsks(
             : await askAgent(journeyId, conceptId, kind, details);
         return created.id;
       } catch (e) {
+        if (e instanceof RefusedError && e.code === ALREADY_TOPIC)
+          return ALREADY_TOPIC;
         setError(messageOf(e));
         return undefined;
       } finally {
@@ -238,8 +260,7 @@ export function useAgentAsks(
   const stopAsking = useCallback(
     (conceptId: string) => {
       for (const a of openAsks.current)
-        if (a.kind === "explore" && a.conceptIds.includes(conceptId))
-          void cancel(a.id);
+        if (exploredBy(a).includes(conceptId)) void cancel(a.id);
     },
     [cancel],
   );
