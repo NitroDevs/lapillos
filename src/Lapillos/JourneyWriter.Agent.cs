@@ -63,6 +63,15 @@ public partial class JourneyWriter
         return true;
     }
 
+    /// <summary>Keeps which Bridge an ask was answered with.</summary>
+    private static async Task KeepBridgeOfAsync(LapillosDb db, Ask? taken, Bridge bridge)
+    {
+        if (taken is not null && await db.Asks.FindAsync(taken.Id) is { } ask)
+        {
+            ask.BridgeId = bridge.Id;
+        }
+    }
+
     /// <summary>Adds a Concept under one on the map, unless the map already has one by that name.</summary>
     public async Task<AgentResult> AddConceptByAgentAsync(
         Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor, Ask? ask = null)

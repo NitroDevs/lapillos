@@ -202,11 +202,9 @@ public static class BridgeEndpoints
             return Refused(BridgeRefusal.ToInvalid);
         }
 
-        string? why = string.IsNullOrWhiteSpace(request.Why) ? null : MapLimits.Line(request.Why, MapLimits.Why);
-        if (why is null && !string.IsNullOrWhiteSpace(request.Why))
+        if (Steer(request.Why, out string? why) is { } invalid)
         {
-            return SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.WhyInvalid,
-                $"Say which way you'd like the bridge to go in one line of at most {MapLimits.Why} characters, with no web address.");
+            return invalid;
         }
 
         var start = await writer.BridgeBetweenAsync(
@@ -214,7 +212,15 @@ public static class BridgeEndpoints
         return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value);
     }
 
-    private static IResult Refused(BridgeRefusal refused, int? conceptId = null, string? name = null) => refused switch
+    /// <summary>The reader's steer for a Bridge between two Concepts, tidied, or why it can't be used.</summary>
+    internal static IResult? Steer(string? said, out string? why)
+    {
+        why = string.IsNullOrWhiteSpace(said) ? null : MapLimits.Line(said, MapLimits.Why);
+        return why is not null || string.IsNullOrWhiteSpace(said) ? null : SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.WhyInvalid,
+            $"Say which way you'd like the bridge to go in one line of at most {MapLimits.Why} characters, with no web address.");
+    }
+
+    internal static IResult Refused(BridgeRefusal refused, int? conceptId = null, string? name = null) => refused switch
     {
         BridgeRefusal.AlreadyOnMap => Results.Json(
             new AlreadyOnMapProblem(BridgeCodes.AlreadyOnMap,

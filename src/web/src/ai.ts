@@ -864,14 +864,28 @@ export interface McpStatus {
 /** Something the reader asked their own agent for in the app, and where it is. */
 export interface AskView {
   id: string;
-  kind: RequestKind | "refresh" | "dates";
+  kind: RequestKind | "refresh" | "dates" | "bridge";
   question: string | null;
   /** The words the topic is made of, for 'highlight'. */
   highlight: string | null;
   /** What a Section or Highlight became, once the agent named it. */
   topicId: string | null;
+  /** The Bridge to build, for 'bridge'. */
+  bridge: {
+    /** The Loose topic it ends on, or null between two Concepts. */
+    looseTopicId: string | null;
+    reach: BridgeReach;
+    why: string | null;
+    /** The Bridge that goes once the new one is saved. */
+    replacing: string | null;
+    /** The one the agent built, once it has. */
+    bridgeId: string | null;
+  } | null;
   journeyId: string;
-  /** The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. */
+  /**
+   * The one that was pressed first, then those a merge joined it to. For 'dates' those to date, none for all. For
+   * 'bridge' where it starts, if the reader chose, and the Concept it ends on, if it does.
+   */
   conceptIds: string[];
   state:
     | "waiting"
@@ -897,11 +911,30 @@ export const askDates = async (journeyId: string): Promise<AskView> =>
     })
   ).json();
 
+/** Leaves a Bridge to the reader's own agent: to a Loose topic, or between two explored Concepts. */
+export const askBridge = async (
+  journeyId: string,
+  wish: {
+    looseTopic?: string;
+    from?: string;
+    to?: string;
+    reach: BridgeReach;
+    why?: string;
+    replacing?: string;
+  },
+): Promise<AskView> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(journeyId)}/askBridge`, {
+      method: "POST",
+      json: wish,
+    })
+  ).json();
+
 /** Leaves a topic or a follow-up to the reader's own agent. */
 export const askAgent = async (
   journeyId: string,
   conceptId: string,
-  kind: Exclude<AskView["kind"], "dates"> = "explore",
+  kind: Exclude<AskView["kind"], "dates" | "bridge"> = "explore",
   details?: Details,
 ): Promise<AskView> =>
   (
