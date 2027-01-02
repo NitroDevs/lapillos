@@ -448,6 +448,8 @@ function JourneyMap({
   /** Has the model chosen in the app, or the reader's own agent, write what a merge left to be written. */
   const writeMerged = useCallback(
     async (id: string, writing: MergeWriting) => {
+      // Who is to write it isn't known yet, and the in-app model isn't asked in the agent's place.
+      if (!isKnown) return noteUnwritten(id, writing);
       if (!withAgent) return writeMergedHere(id, writing);
       noteUnwritten(id, null);
       const asked = await askOwnAgent(
@@ -457,7 +459,7 @@ function JourneyMap({
       );
       if (!asked) noteUnwritten(id, writing);
     },
-    [withAgent, writeMergedHere, noteUnwritten, askOwnAgent],
+    [isKnown, withAgent, writeMergedHere, noteUnwritten, askOwnAgent],
   );
   useEffect(() => {
     if (!isKnown || held.length === 0) return;
@@ -1678,6 +1680,27 @@ function JourneyMap({
       ]),
     [agent.asks, held],
   );
+  /** Asks the agent, and takes away what an earlier request there failed with. */
+  const askAgentHere = useCallback(
+    async (...request: Parameters<typeof askOwnAgent>) => {
+      const asked = await askOwnAgent(...request);
+      if (asked && request[0]) noteUnwritten(request[0], null);
+      return asked;
+    },
+    [askOwnAgent, noteUnwritten],
+  );
+  /** Asks whose topic isn't on this map: not yet, or deleted since. */
+  const offMap = agent.asks
+    .filter((a) => a.topicId && !concepts[a.topicId])
+    .map((a) => a.id)
+    .join();
+  const followUps = useMemo(
+    () =>
+      agent.asks
+        .filter((a) => a.kind !== "explore" && a.kind !== "dates")
+        .map((a) => (offMap.includes(a.id) ? { ...a, topicId: null } : a)),
+    [agent.asks, offMap],
+  );
   const actions = useMemo<StoneActions>(
     () => ({
       journeyId: saved.id,
@@ -1759,13 +1782,11 @@ function JourneyMap({
       pointAtLink: setPointedLink,
       agentReady: isKnown,
       withAgent,
-      followUps: agent.asks.filter(
-        (a) => a.kind !== "explore" && a.kind !== "dates",
-      ),
+      followUps,
       cancelAsk: agent.cancel,
       ask: (id, kind, details) => {
         if (!isKnown) return;
-        if (withAgent) return askOwnAgent(id, kind, details);
+        if (withAgent) return askAgentHere(id, kind, details);
         void ask(id, kind, details);
       },
       openAsTopic: (id, section) =>
@@ -1776,7 +1797,7 @@ function JourneyMap({
       chooseModel: () => setModels(true),
       refresh: (id) => {
         if (!isKnown) return;
-        void (withAgent ? askOwnAgent(id, "refresh") : refresh(id));
+        void (withAgent ? askAgentHere(id, "refresh") : refresh(id));
       },
       restore: (id, version) => void restore(id, version),
       versionsOf,
@@ -1798,9 +1819,9 @@ function JourneyMap({
     }),
     [
       ask,
-      agent.asks,
+      followUps,
       agent.cancel,
-      askOwnAgent,
+      askAgentHere,
       isKnown,
       withAgent,
       asked,

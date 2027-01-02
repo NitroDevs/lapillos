@@ -165,6 +165,86 @@ public sealed partial class AgentAsksTests
     }
 
     [Fact]
+    public async Task A_topic_the_same_agent_wrote_before_gets_no_second_text()
+    {
+        var (app, mcp, id, root) = await WrittenAsync();
+        string known = await AddConceptAsync(mcp, id, root, "Zeolite");
+        string explore = await AskedAsync(app.Client, id, known);
+        await mcp.CallToolAsync("take_ask");
+        await WriteAsync(mcp, id, known, explore);
+        await FinishAsync(mcp, explore, "done");
+        await PressedAsync(app, id, root, new { kind = "ownTopic", section = 1 });
+        string askId = (await ReadJsonAsync(mcp, "take_ask")).GetProperty("askId").GetString()!;
+        Json(await NameAsync(mcp, id, root, askId, "Zeolite"));
+
+        Refused(AskCodes.AlreadyExplored, await AddSectionAsync(mcp, id, known, askId));
+        Assert.Equal(1, (await SectionsAsync(app, id, known)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_part_isnt_named_as_what_was_merged_into_its_own_Concept()
+    {
+        var (app, mcp, id, root) = await WrittenAsync();
+        string merged = await AddConceptAsync(mcp, id, root, "Zeolite");
+        await ExploreAsync(app.Client, id, merged);
+        (await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{root}/merge", new { conceptId = merged })).EnsureSuccessStatusCode();
+        await PressedAsync(app, id, root, new { kind = "ownTopic", section = 1 });
+        string askId = (await ReadJsonAsync(mcp, "take_ask")).GetProperty("askId").GetString()!;
+
+        Refused("alreadyOnMap", await NameAsync(mcp, id, root, askId, "Zeolite"));
+        Json(await NameAsync(mcp, id, root, askId, "Volcanic glasses"));
+    }
+
+    [Fact]
+    public async Task Only_the_agent_that_took_an_ask_names_its_topic_or_rewrites_its_text()
+    {
+        var (app, mcp, id, root) = await WrittenAsync();
+        var another = await ConnectAsync(app, await TokenAsync(app.Client));
+        string topic = (await PressedAsync(app, id, root, new { kind = "ownTopic", section = 1 })).GetProperty("id").GetString()!;
+        string afresh = (await PressedAsync(app, id, root, new { kind = "refresh" })).GetProperty("id").GetString()!;
+        // A merge meanwhile may have joined it to more, and it is still written afresh once.
+        Assert.Equal(afresh, (await PressedAsync(app, id, root, new { kind = "refresh", joined = new[] { "c999" } })).GetProperty("id").GetString());
+        await mcp.CallToolAsync("take_ask");
+        await mcp.CallToolAsync("take_ask");
+
+        Refused(AskCodes.AskNotYours, await NameAsync(another, id, root, topic, "Volcanic glasses"));
+        Refused(AskCodes.AskNotYours, await RewriteAsync(another, id, root, afresh, 1, ["One.", "Two."]));
+    }
+
+    [Fact]
+    public async Task A_rewrite_is_refused_once_a_Section_was_added_and_names_a_PDF_as_the_journey_does()
+    {
+        var (app, mcp, id, root) = await WrittenAsync();
+        string pdf = Json(await mcp.CallToolAsync("add_document", new Dictionary<string, object?>
+        {
+            ["journeyId"] = id,
+            ["title"] = "Cooling",
+            ["data"] = Convert.ToBase64String(Pdfs.Pages([.. Enumerable.Range(1, 10).Select(i => $"Sample {i} of volcanic glass from the lava flow.")])),
+        })).GetProperty("id").GetString()!;
+        await PressedAsync(app, id, root, new { kind = "refresh" });
+        string askId = (await ReadJsonAsync(mcp, "take_ask")).GetProperty("askId").GetString()!;
+        int version = (await ReadAsync(mcp, id, root)).GetProperty("version").GetInt32();
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/tellMeMore", null)).Content.ReadAsStringAsync();
+        Refused(AskCodes.TextChanged, await RewriteAsync(mcp, id, root, askId, version, ["One.", "Two."]));
+
+        static object Part(string text, params object[] passages) => new { text, model = "claude", passages };
+        Json(await mcp.CallToolAsync("rewrite_concept", new Dictionary<string, object?>
+        {
+            ["journeyId"] = id,
+            ["conceptId"] = root,
+            ["askId"] = askId,
+            ["version"] = version,
+            ["sections"] = new[]
+            {
+                Part("It cools fast [1].", new { number = 1, source = "documents", itemKey = Guid.Parse(pdf).ToString("N"), locator = "p1", title = "My own name for it", text = "Sample 1 of volcanic glass from the lava flow." }),
+                Part("Two."),
+                Part("Three."),
+            },
+        }));
+        Assert.Equal("Cooling", (await SectionsAsync(app, id, root))[0].GetProperty("passages")[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
     public async Task A_topic_named_by_an_agent_that_gave_up_is_only_written_by_the_next()
     {
         var (app, mcp, id, root) = await WrittenAsync();

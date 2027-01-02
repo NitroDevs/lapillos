@@ -17,8 +17,8 @@ in-app model, other agents, an import.
   topic and another to write it, and the reader sees one click. Two Asks would leave a named topic without text whenever
   the agent stopped between them.
 - **The agent names it, and the server makes it,** in the way it does for the in-app model. So the words lead to the topic
-  from then on, the topic is marked as the reader's own, and a name the map has already leads to that topic instead of
-  making a second.
+  from then on, the topic is marked as the reader's own, and the name of a topic explored already leads there
+  instead of making a second.
 - **An agent that goes quiet after naming leaves only the text to write.** The Ask keeps which topic it named, and the next
   take asks for that alone.
 - **Highlighted words are given as material,** apart from the reader's own words for a Question. They come from the

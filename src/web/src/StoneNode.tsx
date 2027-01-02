@@ -665,7 +665,11 @@ function CardFace({
             </button>
           )}
           {reading && !actions.isPublic && (
-            <TopicMenu concept={concept} disabled={disabled} />
+            <TopicMenu
+              concept={concept}
+              disabled={disabled}
+              waiting={!!waiting}
+            />
           )}
           <CloseButton
             onClose={actions.showWholeMap}
@@ -817,6 +821,7 @@ function CardFace({
               }
               position={i}
               busy={disabled}
+              writing={!!concept.busy}
               conceptId={concept.id}
               readerId={readerId}
             />
@@ -843,22 +848,24 @@ function CardFace({
               {whyFailed(concept, capped)}
             </p>
             {((!reading && !capped) ||
-              (concept.unwritten && !capped) ||
+              (concept.unwritten && (!capped || actions.withAgent)) ||
               concept.outOfQuota) && (
               <div className="failure-actions">
-                {concept.unwritten && !capped && actions.canEdit && (
-                  <button
-                    className="button small"
-                    disabled={disabled}
-                    onClick={() =>
-                      actions.writeMerged(concept.id, concept.unwritten!)
-                    }
-                  >
-                    {concept.unwritten.how === "section"
-                      ? "Add the Section again"
-                      : "Write it afresh again"}
-                  </button>
-                )}
+                {concept.unwritten &&
+                  (!capped || actions.withAgent) &&
+                  actions.canEdit && (
+                    <button
+                      className="button small"
+                      disabled={disabled}
+                      onClick={() =>
+                        actions.writeMerged(concept.id, concept.unwritten!)
+                      }
+                    >
+                      {concept.unwritten.how === "section"
+                        ? "Add the Section again"
+                        : "Write it afresh again"}
+                    </button>
+                  )}
                 {!reading && !capped && actions.canEdit && (
                   <button
                     className="button small"
@@ -940,7 +947,11 @@ function CardFace({
               <span className="written">{writtenLabel(sections)}</span>
             </p>
             {!actions.isPublic && (
-              <TextVersions concept={concept} isOpen={isOpen} />
+              <TextVersions
+                concept={concept}
+                isOpen={isOpen}
+                waiting={!!waiting}
+              />
             )}
           </footer>
         )}
@@ -1027,14 +1038,17 @@ function CardFace({
             </button>
           )}
           {/* Nothing else in the app asks for it once the merge is done. */}
-          {followUp?.kind === "tieTogether" &&
+          {followUp &&
+            (followUp.kind === "tieTogether" ||
+              (followUp.kind === "refresh" &&
+                followUp.conceptIds.length > 1)) &&
             !waiting &&
             followUp.state !== "done" && (
               <button
                 disabled={disabled}
                 onClick={() =>
                   actions.writeMerged(concept.id, {
-                    how: "section",
+                    how: followUp.kind === "refresh" ? "afresh" : "section",
                     joined: followUp.conceptIds.slice(1),
                   })
                 }
@@ -1127,10 +1141,13 @@ function journeysAt(links: JourneyLinkView[], conceptId: string) {
 function TopicMenu({
   concept,
   disabled,
+  waiting,
 }: {
   concept: Concept;
   /** Nothing more can be asked of it now. */
   disabled: boolean;
+  /** The reader's agent has something to write for it. */
+  waiting: boolean;
 }) {
   const actions = useContext(StoneActionsContext);
   const { startJourneyFrom, bridgeFrom } = actions;
@@ -1164,7 +1181,7 @@ function TopicMenu({
       label: "Merge with another Concept…",
       apart: undoable > 0,
       danger: true,
-      disabled: busy,
+      disabled: busy || waiting,
       onSelect: () => mergeConcept(concept.id),
     });
   // The starting Concept goes only with the whole journey.
@@ -1234,9 +1251,12 @@ const timeOf = (date: string) =>
 function TextVersions({
   concept,
   isOpen,
+  waiting,
 }: {
   concept: Concept;
   isOpen: boolean;
+  /** The reader's agent has something to write for it. */
+  waiting: boolean;
 }) {
   const actions = useContext(StoneActionsContext);
   const [versions, setVersions] = useState<VersionView[] | null>(null);
@@ -1286,7 +1306,7 @@ function TextVersions({
               ) : !actions.canEdit ? null : (
                 <button
                   className="button plain small"
-                  disabled={busy}
+                  disabled={busy || waiting}
                   onClick={() => actions.restore(concept.id, v.version)}
                 >
                   Bring back
@@ -1595,6 +1615,8 @@ interface SectionProps {
   showing: boolean;
   arriving: boolean;
   onReadWhole: (number: number) => void;
+  /** Its Concept is being written, so its Diagrams can't be kept yet. */
+  writing: boolean;
   conceptId: string;
   /** The reader's own Person, to tell their own agent from someone else's. */
   readerId?: string | null;
@@ -1604,6 +1626,7 @@ const Section = memo(function Section({
   section,
   position,
   busy,
+  writing,
   offset,
   settled,
   showing,
@@ -1705,7 +1728,8 @@ const Section = memo(function Section({
               : {
                   markdown: section.text,
                   conceptId,
-                  sectionId: actions.canEdit && !busy ? sectionId : undefined,
+                  sectionId:
+                    actions.canEdit && !writing ? sectionId : undefined,
                 }
           }
         >

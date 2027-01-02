@@ -517,7 +517,9 @@ test("the reader's agent makes topics of the text, writes it afresh, and ties me
   ).toBeVisible();
   await picture(page, info, "afresh");
 
-  // Merged, with a Section on the new links. What the agent declines can be asked for again.
+  // Merged, with a Section on the new links, while the server hasn't said yet whether it takes asks: that isn't taken for
+  // a no. What the agent declines can be asked for again.
+  await page.route("**/api/me", (route) => route.abort());
   await page.goto(`/journeys/${journeyId}?concept=${columns}`);
   await expect(card).toContainText("Cooling rock shrinks and cracks.");
   await chooseInTopic(card, "Merge with another Concept…");
@@ -527,6 +529,12 @@ test("the reader's agent makes topics of the text, writes it afresh, and ties me
     .selectOption({ label: "Basalt columns" });
   await dialog.getByRole("radio", { name: /^Add a Section/ }).check();
   await dialog.getByRole("button", { name: "Merge" }).click();
+  const again = card.getByRole("button", { name: "Add the Section again" });
+  await expect(again).toBeDisabled();
+  await page.unroute("**/api/me");
+  await expect(again).toBeEnabled({ timeout: 15_000 });
+  await again.click();
+  await expect(again).toHaveCount(0);
   await expect(status).toContainText("Its new links · Waiting for your agent");
   ask = await tool("take_ask", {});
   await tool("finish_ask", { askId: ask.askId, outcome: "declined" });

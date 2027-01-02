@@ -87,9 +87,10 @@ Kinds `ownTopic`, for a Section, and `highlight`, for words in one. One Ask has 
 
 1. `take_ask` gives `material.sectionId`, and for a highlight the words as `material.highlight`.
 2. The agent reads the Concept and calls `add_concept` under it with the `askId`, once. The Section or the words lead to
-   the new topic from then on, and it is the reader's own, marked "Yours". If the map has a topic of that name, they lead there.
+   the new topic from then on, and it is the reader's own, marked "Yours". If a topic of that name is explored already, or is among
+   the Concept's Related Topics, they lead there.
 3. It writes the topic with `add_section`, and adds Related Topics under it, with the same `askId`. If the topic had its text
-   already, there is nothing to write.
+   already, there is nothing to write, and text given for it is refused with 409 `alreadyExplored`.
 
 If the agent goes quiet after naming it, the topic stays, and the next `take_ask` asks only for its text. If the Section was
 replaced before the topic was named, the Ask fails and says to choose the part again.

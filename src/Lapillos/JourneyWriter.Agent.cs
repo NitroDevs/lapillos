@@ -98,7 +98,8 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (Concept.KeyOf(name) == concept.NameKey)
+            // The name of one merged into this Concept means this Concept too, and a part can't lead to where it is.
+            if (Concept.KeyOf(name) == concept.NameKey || journey.FindOnMap(name) == concept)
             {
                 result = new(AgentChange.AlreadyThere, Existing: concept);
                 return;
@@ -135,6 +136,13 @@ public partial class JourneyWriter
             if (_writing.ContainsKey(concept.Id))
             {
                 result = new(AgentChange.Busy);
+                return;
+            }
+
+            // Words can be named as a topic that had its text by then, which the ask has nothing to add to.
+            if (ask is { MakesTopic: true } && ask.Explores(conceptId) && concept.ExploredAt < ask.WrittenAt)
+            {
+                result = new(AgentChange.WrittenByOthers);
                 return;
             }
 
@@ -336,7 +344,8 @@ public partial class JourneyWriter
                 concept.Revise(null, null, summary);
             }
 
-            // They have their ids only once they are saved.
+            // They have their ids only once they are saved, and PDFs are named only in what isn't saved yet.
+            await NameDocumentsAsync(db);
             await db.SaveChangesAsync();
             written = [.. concept.Sections.Select(s => s.Id)];
             result = new(AgentChange.Done, concept);

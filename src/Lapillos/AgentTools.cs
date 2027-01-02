@@ -346,7 +346,7 @@ public static class AgentTools
             && !(names || ask.Kind == Ask.Topics ? ask.ConceptIds[0] == parent : ask.MakesTopic && ask.TopicId == parent))
         {
             return Refused(StatusCodes.Status409Conflict, AskCodes.WrongAsk, ask is { MakesTopic: true, TopicId: { } made }
-                ? $"The topic of this ask is {View.Id(made)}. Write it with add_section, and use add_concept under it."
+                ? $"The topic of this ask is {View.Id(made)}. If its status is Reading, it had its text already, so finish the ask. Otherwise write it with add_section, and use add_concept under it."
                 : "Use add_concept under the Concept of an ask for topics, or for a topic of part of its text.");
         }
 

@@ -108,6 +108,8 @@ public class Ask
     public bool IsSameAs(Ask other) => JourneyId == other.JourneyId
         // A topic being written for a Section or Highlight is being explored.
         && ((other.Kind == Explore && MakesTopic && Explores(other.ConceptIds[0]))
+            // The whole text is written afresh once, whatever a merge has joined the Concept to since.
+            || (Kind == Refresh && other.Kind == Refresh && ConceptIds[0] == other.ConceptIds[0])
             || (Kind == other.Kind && ConceptIds.ToHashSet().SetEquals(other.ConceptIds)
                 // The first is the one pressed, but for dates, which are for all of them alike.
                 && (Kind == Dates || ConceptIds[0] == other.ConceptIds[0])
