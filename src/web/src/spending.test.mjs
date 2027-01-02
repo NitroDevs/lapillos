@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { money, tokens, unpricedNote } from "./spending.ts";
+import {
+  datingTokens,
+  money,
+  roughly,
+  tokens,
+  unpricedNote,
+} from "./spending.ts";
 
 test("money shows cents, and fractions of a cent under a dollar", () => {
   assert.equal(money(0), "$0");
@@ -36,4 +42,20 @@ test("calls with no price set are named, rather than counted as free", () => {
     unpricedNote(cost(2)),
     "2 calls to a model with no price set, not counted",
   );
+});
+
+test("the estimate for dates is what the trial gave, at its prices", () => {
+  const cost = (concepts, detailed) => {
+    const { input, output } = datingTokens(concepts, detailed);
+    return roughly((input * 2 + output * 10) / 1e6);
+  };
+  assert.deepEqual(
+    [25, 41, 101].map((n) => [cost(n, false), cost(n, true)]),
+    [
+      ["$0.14", "$0.16"],
+      ["$0.23", "$0.26"],
+      ["$0.63", "$0.71"],
+    ],
+  );
+  assert.equal(roughly(0.002), "less than $0.01");
 });

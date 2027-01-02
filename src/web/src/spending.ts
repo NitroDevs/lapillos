@@ -39,7 +39,8 @@ export type RequestKind =
   | "chatTopic"
   | "bridge"
   | "tieTogether"
-  | "relationships";
+  | "relationships"
+  | "dates";
 
 /** What each kind of request is called in Costs. */
 export const KIND_LABELS: Record<RequestKind, string> = {
@@ -56,6 +57,7 @@ export const KIND_LABELS: Record<RequestKind, string> = {
   bridge: "Bridges",
   tieTogether: "Tying merged topics together",
   relationships: "Relationships across a map",
+  dates: "Dates for the Timeline",
 };
 
 /** What one Person's own requests have cost, in every journey. */
@@ -107,6 +109,23 @@ export function money(dollars: number): string {
   if (dollars === 0) return "$0";
   if (dollars < 1) return `$${dollars.toFixed(4)}`;
   return `$${dollars.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** An estimated cost, to the cent, as more would say more than is known. */
+export const roughly = (dollars: number) =>
+  dollars > 0 && dollars < 0.01 ? "less than $0.01" : `$${dollars.toFixed(2)}`;
+
+/**
+ * About how many tokens finding a planned journey's dates takes, its start included in the Concepts. Measured with
+ * gpt-6.2-sol on two journeys that cite Wikipedia: see issue 280. Each call gets its rules and the whole map in outline.
+ */
+export function datingTokens(concepts: number, detailed: boolean) {
+  const calls = Math.ceil(concepts / 8) + 1;
+  return {
+    calls,
+    input: (detailed ? 1600 : 1200) * concepts + calls * (1020 + 63 * concepts),
+    output: 130 * concepts + calls * 350,
+  };
 }
 
 /** A cost in dollars, or that its model has no price set, when no call it counts has one. */

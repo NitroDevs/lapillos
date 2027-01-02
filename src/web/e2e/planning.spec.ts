@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("stop planning and review on a phone without losing the setup", async ({
   page,
@@ -330,4 +330,236 @@ test("thorough discovery keeps both previews and preserves required topics", asy
   await expect(
     dialog.getByRole("button", { name: "Create and write journey" }),
   ).toBeEnabled();
+});
+
+/** Previews a plan about the history of glass with these topics added, which the scripted model suggests dates for. */
+async function previewHistory(page: Page, topics: string[]) {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Follow the history of glass");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await addTopics(page, topics);
+  return page.getByRole("dialog", { name: "Glass" });
+}
+
+async function addTopics(page: Page, topics: string[]) {
+  const dialog = page.getByRole("dialog", { name: "Glass" });
+  await dialog.getByRole("button", { name: "Edit topics" }).click();
+  for (const topic of topics) {
+    await dialog.getByLabel("New topic", { exact: true }).fill(topic);
+    await dialog
+      .getByLabel("New topic goes under")
+      .selectOption({ label: "Applications" });
+    await dialog.getByRole("button", { name: "Add topic" }).click();
+    await expect(dialog.getByLabel(`Name of ${topic}`)).toBeVisible();
+  }
+  await dialog.getByRole("button", { name: "Done editing topics" }).click();
+}
+
+const datesBox = (page: Page) =>
+  page.getByRole("checkbox", { name: /Find dates for the Timeline/ });
+
+/** Approves the plan in the preview. Answers the journey's id. */
+async function approve(page: Page): Promise<string> {
+  const created = page.waitForResponse((r) =>
+    r.url().endsWith("/api/journeys/planned"),
+  );
+  await page.getByRole("button", { name: "Create and write journey" }).click();
+  return (await (await created).json()).id;
+}
+
+test("a planned journey gets its dates with no agent", async ({ page }) => {
+  const dialog = await previewHistory(page, []);
+  await expect(datesBox(page)).toBeChecked();
+  await expect(dialog.getByText(/^Suggested, as this subject/)).toBeVisible();
+  // What the reader chose stays when the topics change or are grouped another way.
+  await datesBox(page).uncheck();
+  await expect(dialog.getByText("Writing estimate")).toBeVisible();
+  await dialog.getByText("Group the same topics another way").click();
+  await dialog.getByRole("button", { name: "Preview By time period" }).click();
+  await expect(
+    dialog.getByRole("group", { name: "Groupings to compare" }),
+  ).toBeVisible();
+  await expect(datesBox(page)).not.toBeChecked();
+  await dialog
+    .getByRole("group", { name: "Groupings to compare" })
+    .getByRole("button", { name: "By question" })
+    .click();
+  await addTopics(page, ["Early use", "Later use", "Undated use"]);
+  await expect(datesBox(page)).not.toBeChecked();
+  await datesBox(page).check();
+  await expect(dialog.getByText("Estimate with dates")).toBeVisible();
+  const id = await approve(page);
+  await expect(
+    page.getByText(
+      "6 Events and 2 Eras are on the Timeline. 1 Concept has no dates.",
+    ),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(
+    page.getByRole("heading", { name: "Journey written", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open journey" }).click();
+  await expect(page).toHaveURL(new RegExp(id));
+  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await timeline.getByRole("button", { name: /^Origins begins/ }).click();
+  await expect(timeline.locator(".event-more")).toContainText(/Dated by \S+\./);
+  await expect(timeline.locator(".event-more")).not.toContainText("an agent");
+});
+
+test("the estimate counts the dates while they are wanted", async ({
+  page,
+}) => {
+  // The scripted model has no price.
+  await page.route("**/api/journeys/plan", async (route) => {
+    const headers = {
+      ...route.request().headers(),
+      "sec-fetch-site": "same-origin",
+    };
+    const response = await route.fetch({ headers });
+    const plan = {
+      ...(await response.json()),
+      price: { input: 2, output: 10 },
+    };
+    await route.fulfill({ response, json: plan });
+  });
+  const dialog = await previewHistory(page, []);
+  await expect(dialog.getByText("Adds about $0.03.")).toBeVisible();
+  await expect(dialog.getByText(/writing \$0.06, dates \$0.03/)).toBeVisible();
+  await expect(dialog.getByText("Estimate with dates $0.09")).toBeVisible();
+  await datesBox(page).uncheck();
+  await expect(dialog.getByText("Writing estimate $0.06")).toBeVisible();
+});
+
+test("dates that can’t be read are tried again or left out", async ({
+  page,
+}) => {
+  await previewHistory(page, ["Unreadable use"]);
+  const id = await approve(page);
+  await expect(
+    page.getByText(/^5 Concepts couldn’t be read for dates/),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(
+    page.getByRole("heading", { name: "Journey written", exact: true }),
+  ).toBeVisible();
+  // Each goes alone now, so only the one that can't be read fails again.
+  const steps: { retryDates: boolean }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/plan/next")) steps.push(r.postDataJSON());
+  });
+  await page.getByRole("button", { name: "Try dates again" }).click();
+  await expect(
+    page.getByText(
+      "1 Concept couldn’t be read for dates, as the call to the model failed: Unreadable use.",
+    ),
+  ).toBeVisible({ timeout: 30000 });
+  expect(steps.map((s) => s.retryDates)).toEqual([
+    true,
+    ...steps.slice(1).map(() => false),
+  ]);
+  // The offer outlives the dialog.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto("/");
+  await page
+    .getByRole("button", {
+      name: "Resume planned journey: Glass (finding dates)",
+    })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Leave undated" }).click();
+  await expect(page.getByText("4 Events are on the Timeline.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Try dates again" }),
+  ).toHaveCount(0);
+  const left = await (await page.request.get("/api/journeys/plans")).json();
+  expect(left.map((p: { id: string }) => p.id)).not.toContain(id);
+});
+
+test("finding dates is paused, left out, wanted again and resumed", async ({
+  page,
+}) => {
+  await previewHistory(page, ["Early use", "Later use"]);
+  const hold = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  // The first step for dates waits until the reader has paused.
+  await page.route("**/plan/next", async (route) => {
+    const { linked } = await (
+      await page.request.get(
+        route
+          .request()
+          .url()
+          .replace(/\/next$/, ""),
+      )
+    ).json();
+    if (linked) {
+      asked.resolve();
+      await hold.promise;
+    }
+    await route.continue();
+  });
+  await approve(page);
+  await asked.promise;
+  await expect(
+    page.getByRole("heading", { name: "Finding dates" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Dates looked for in 0 of 6/)).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  hold.resolve();
+  // All six were read in that one call, and the Eras are left.
+  const resume = page.getByRole("button", { name: "Resume", exact: true });
+  await expect(resume).toBeVisible();
+  await expect(page.getByText(/Dates looked for in 6 of 6/)).toBeVisible();
+  await datesBox(page).uncheck();
+  await expect(page.getByText("6 Events are on the Timeline.")).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  await datesBox(page).check();
+  await expect(resume).toBeVisible();
+  await page.goto("/");
+  await page
+    .getByRole("button", {
+      name: "Resume planned journey: Glass (finding dates)",
+    })
+    .first()
+    .click();
+  await expect(
+    page.getByText("6 Events and 2 Eras are on the Timeline."),
+  ).toBeVisible({ timeout: 30000 });
+});
+
+test("Eras that couldn’t be looked for are tried again on their own", async ({
+  page,
+}) => {
+  await previewHistory(page, ["Early use", "Later use"]);
+  // As if the last call had failed, until it is tried again.
+  let failing = true;
+  await page.route(/\/plan\/next$/, async (route) => {
+    if (route.request().postDataJSON().retryDates) failing = false;
+    const headers = {
+      ...route.request().headers(),
+      "sec-fetch-site": "same-origin",
+    };
+    const response = await route.fetch({ headers });
+    const progress = await response.json();
+    if (failing && progress.dates?.eras)
+      Object.assign(progress.dates, {
+        eras: 0,
+        erasProblem: "Too slow",
+        finished: false,
+      });
+    await route.fulfill({ response, json: progress });
+  });
+  await approve(page);
+  await expect(
+    page.getByRole("status").filter({
+      hasText:
+        "The Events are on the Timeline. Its Eras couldn’t be looked for.",
+    }),
+  ).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Try dates again" }).click();
+  await expect(
+    page.getByText("6 Events and 2 Eras are on the Timeline."),
+  ).toBeVisible();
 });
