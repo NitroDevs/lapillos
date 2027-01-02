@@ -836,7 +836,11 @@ routes below.
   everyone who may read the journey whether it is there.
 - `GET /api/journeys/{id}/public/preview`, owner only, tells what the public link shows, whether or not it is on, as in
   [The Public preview](#the-public-preview).
-- `GET /api/journeys/{id}/export` is the owner's only. `for=commit` makes the one for a repository. `for=repository` and
+- `GET /api/journeys/{id}/export` is the owner's only. With `for=markdown`, **Export as Markdown**
+  downloads the current Sections in map order, including all contributors' text. Pictures appear by title.
+  Zotero citation keys work with `pandoc journey.md --citeproc --bibliography=library.bib -o paper.docx`.
+  Other citations become footnotes. Use the JSON file to import a journey again.
+  `for=commit` makes the one for a repository. `for=repository` and
   `personalText=false`, by which earlier releases asked for one with nothing personal in it, are refused with
   `exportInvalid`, as there is no such export any more.
 

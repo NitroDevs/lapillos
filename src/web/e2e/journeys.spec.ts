@@ -714,6 +714,22 @@ test("the library narrows by subject, keeps its place, and deletes", async ({
   await expect(page).toHaveURL("/journeys?sort=Name");
 });
 
+test("the owner downloads the map as Markdown with source footnotes", async ({
+  page,
+}) => {
+  const root = `Tephra ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export as Markdown" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/\.md$/);
+  const text = await readFile(await download.path(), "utf8");
+  expect(text).toContain(`## ${root}`);
+  expect(text).toContain("[^1]:");
+  expect(text).toContain("en.wikipedia.org");
+});
+
 test("a journey is exported as one JSON file, with its text and the passages it cites", async ({
   page,
 }) => {

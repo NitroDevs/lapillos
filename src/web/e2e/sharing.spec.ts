@@ -89,6 +89,7 @@ test("a journey shared to read can be read, and nothing more", async ({
   // Taking a copy of it all is for its owner.
   for (const name of [
     "Export journey",
+    "Export as Markdown",
     "Export for a repository",
     "Share…",
     "Delete journey…",
