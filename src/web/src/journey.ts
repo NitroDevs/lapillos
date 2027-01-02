@@ -210,6 +210,13 @@ export function useJourney(
     [loadText],
   );
 
+  /** Reads all the text read so far again, as what it quotes is called something else now. */
+  const readAllAgain = useCallback(() => {
+    const now = ref.current.concepts;
+    for (const id of Object.keys(now)) outdateText(id);
+    readAgain(now);
+  }, [outdateText, readAgain]);
+
   /** Loads the journey again, and takes in what changed elsewhere. Returns it as the server has it now. */
   const catchUp = useCallback(async () => {
     for (;;) {
@@ -768,6 +775,7 @@ export function useJourney(
     versionsOf,
     markOpened,
     loadText,
+    readAllAgain,
     drop,
     add,
     catchUp,

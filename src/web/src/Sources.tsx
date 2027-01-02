@@ -215,7 +215,7 @@ export function SourceList({
               <span className="reference">
                 <cite>{article.title}</cite>
                 <span>
-                  {[article.reference, "your Zotero library"]
+                  {[article.reference, wordsFor("zotero").name]
                     .filter(Boolean)
                     .join(", ")}
                   {article.citationKey && (

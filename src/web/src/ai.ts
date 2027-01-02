@@ -3005,6 +3005,8 @@ export interface JourneyAsset {
 
   /** Its image or PDF is gone from the server. The rest of it still works. */
   fileMissing?: boolean;
+  /** The reader may give it another title. */
+  mayRename?: boolean;
   reader?: string | null;
   agent?: string | null;
   concepts: AssetUse[];
@@ -3077,6 +3079,12 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     associate: (id: string, concept: string, link: boolean) =>
       request<JourneyAsset>(`/${id}/concepts/${concept}`, {
         method: link ? "PUT" : "DELETE",
+      }),
+    rename: (id: string, title: string) =>
+      request<JourneyAsset>(`/${id}/title`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
       }),
     remove: (id: string, uses?: number) =>
       request<unknown>(`/${id}${uses === undefined ? "" : `?uses=${uses}`}`, {

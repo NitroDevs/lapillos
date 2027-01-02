@@ -12,6 +12,7 @@ import {
   remarkCitations,
   safeLink,
   sourceLabel,
+  wordsFor,
   writtenLabel,
 } from "./citations.ts";
 
@@ -442,7 +443,7 @@ test("the label names the Zotero library, and why it gave nothing", () => {
     sourceLabel([
       both("Off", "Cited", [fromLibrary("A"), fromLibrary("A", 2)]),
     ]),
-    "Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. The rest is AI knowledge, not checked.",
+    "Sources: a Zotero library (1 reference) and Model. Numbered sentences draw on the Zotero library. The rest is AI knowledge, not checked.",
   );
   assert.equal(
     sourceLabel([
@@ -452,26 +453,35 @@ test("the label names the Zotero library, and why it gave nothing", () => {
         fromLibrary("B", 3, "Lee, 2023", "lee2023"),
       ]),
     ]),
-    "Sources: Wikipedia (1 article), your Zotero library (2 references) and Model. " +
-      "Numbered sentences draw on Wikipedia and your library. The rest is AI knowledge, not checked.",
+    "Sources: Wikipedia (1 article), a Zotero library (2 references) and Model. " +
+      "Numbered sentences draw on Wikipedia and the Zotero library. The rest is AI knowledge, not checked.",
   );
   assert.equal(
     sourceLabel([both("Cited", "Limited", [passage("Leaf")])]),
     "Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked." +
-      " Your Zotero library asked the app to slow down for part of it.",
+      " The Zotero library asked the app to slow down for part of it.",
   );
   assert.equal(
     sourceLabel([both("Off", "Unreachable")]),
-    "Source: Model. Your Zotero library couldn't be reached.",
+    "Source: Model. The Zotero library couldn't be reached.",
   );
   assert.equal(
     sourceLabel([both("Off", "NothingSuitable")]),
-    "Source: Model. Your Zotero library had nothing suitable. Written by AI and not checked against references.",
+    "Source: Model. The Zotero library had nothing suitable. Written by AI and not checked against references.",
   );
   assert.equal(
     sourceLabel([both("NothingSuitable", "NothingSuitable")]),
-    "Source: Model. Neither Wikipedia nor your Zotero library had anything suitable. Written by AI and not checked against references.",
+    "Source: Model. Neither Wikipedia nor the Zotero library had anything suitable. Written by AI and not checked against references.",
   );
+});
+
+test("nothing said of a Source under the text takes the reader for its owner", () => {
+  for (const id of ["zotero", "plex", "pages", "documents", "git"]) {
+    const { name, subject, drawOn } = wordsFor(id);
+    assert.doesNotMatch(`${name} ${subject} ${drawOn}`, /\byour?\b/i);
+  }
+  // Somebody who picks it to write from may be told that it is theirs.
+  assert.equal(wordsFor("plex").yours, "your Plex library");
 });
 
 const fromKentico = (title, number = 1) => ({

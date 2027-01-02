@@ -340,7 +340,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
   await startJourney(page, root, { useZotero: true });
 
   await expect(card(page).locator(".source")).toHaveText(
-    "Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. " +
+    "Sources: a Zotero library (1 reference) and Model. Numbered sentences draw on the Zotero library. " +
       "The rest is AI knowledge, not checked.",
   );
   const citation = card(page).getByRole("button", { name: "Zotero passage 1" });
@@ -359,7 +359,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
   await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources).toContainText(
-    "Scripted, 2026, your Zotero library · scripted2026",
+    "Scripted, 2026, a Zotero library · scripted2026",
   );
   await expect(sources.getByRole("link")).toHaveCount(0);
   await expect(sources).toContainText("Quoted from a Zotero library.");

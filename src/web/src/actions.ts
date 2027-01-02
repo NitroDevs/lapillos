@@ -35,6 +35,8 @@ export interface StoneActions {
   assets: JourneyAsset[];
   /** Looks the Assets up again, once one has changed. */
   assetsChanged: () => void;
+  /** Reads the text read so far again, as its quotes name a PDF by its title. */
+  quotesRenamed: () => void;
   /** Every Concept of the journey, for an Asset to be linked with. */
   allConcepts: () => AssetUse[];
   /** The tab the open card is on, when not Read. */

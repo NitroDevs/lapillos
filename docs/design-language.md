@@ -509,12 +509,13 @@ Nothing here opens a dialog. The tab shows one of three things.
 - "All Assets", a plain button with a back arrow. Then the title as a heading.
 - The picture, Diagram, "Open the PDF" or "Open in Google Maps", then who saved it.
 - Linked Concepts, as rows: the name, a link to it, then Unlink. Below, the choice of another, and Link.
-- At the foot: Delete…, in red, asks in place and names every Concept that uses
-  it.
+- At the foot: Rename…, for those who may, puts a Title field with Save and Cancel in place of the heading. For a PDF one
+  line says that its quotes follow, and suggests a citation. Then Delete…, in red, asks in place and names every Concept
+  that uses it.
 - After saving from elsewhere, a notice above it: "Saved as an Asset."
 
 **Adding.** The button opens the file picker at once. Choosing a file shows it with a Title, filled with the file's
-name, as every quote from a PDF shows it, and one line: "It isn’t sent to the AI unless you ask a question of it." In a public journey it also says that anyone with the link can download it. Then Save, and
+name. For a PDF, a line under it says that every quote shows the title, and suggests a citation. Then one line: "It isn’t sent to the AI unless you ask a question of it." In a public journey it also says that anyone with the link can download it. Then Save, and
 Cancel. Closing the picker changes nothing. This is one step fewer than now.
 
 **Adding a place** takes two steps, as what a link says has to be read first. One field for a place, coordinates or a link,

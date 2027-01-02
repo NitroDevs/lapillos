@@ -48,6 +48,9 @@ const whyNot = (file: File) =>
       ? ""
       : "Choose a PDF or a JPEG, PNG, GIF or WebP image.";
 
+/** How a paper’s title reads well in the quotes from it. */
+const CITATION_EXAMPLE = "“Smith et al., 2024, Trust in the news”";
+
 /** The Assets tab of a Concept’s card: those linked with it, and all of the journey’s. */
 export function JourneyAssets({
   concept,
@@ -64,6 +67,7 @@ export function JourneyAssets({
     allConcepts,
     assets,
     assetsChanged,
+    quotesRenamed,
     canEdit,
     hasPublicLink,
     lockedBy,
@@ -87,6 +91,7 @@ export function JourneyAssets({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<AssetUse[]>();
+  const [renaming, setRenaming] = useState(false);
   const [missing, setMissing] = useState(false);
   const item = items?.find((a) => a.id === selected);
   const linked = items?.filter((a) =>
@@ -121,6 +126,7 @@ export function JourneyAssets({
     flushSync(() => {
       setError("");
       setDeleting(undefined);
+      setRenaming(false);
       setMissing(false);
       setSelected(id);
       setFile(undefined);
@@ -149,7 +155,10 @@ export function JourneyAssets({
     setFile(problem ? undefined : chosen);
   }
   function askToDelete(uses: AssetUse[]) {
-    flushSync(() => setDeleting(uses));
+    flushSync(() => {
+      setRenaming(false);
+      setDeleting(uses);
+    });
     root.current?.querySelector<HTMLElement>("[data-keep]")?.focus();
   }
   async function change(operation: () => Promise<JourneyAsset | undefined>) {
@@ -162,12 +171,17 @@ export function JourneyAssets({
         if (!updated) return list.filter((a) => a.id !== selected);
         return list.some((a) => a.id === updated.id)
           ? list.map((a) =>
-              // Only a list or a look says whether the file is there: a change to the Asset leaves that as it was.
+              // Only a list says whether the file is there and who may rename it: a change leaves both as they were.
               a.id === updated.id
-                ? { fileMissing: a.fileMissing, ...updated }
+                ? {
+                    fileMissing: a.fileMissing,
+                    mayRename: a.mayRename,
+                    ...updated,
+                  }
                 : a,
             )
-          : [...list, updated];
+          : // Whoever adds one may rename it.
+            [...list, { mayRename: true, ...updated }];
       });
       show(updated?.id);
       assetsChanged();
@@ -179,6 +193,17 @@ export function JourneyAssets({
     } finally {
       setBusy(false);
     }
+  }
+  function rename(asset: JourneyAsset, title: string) {
+    if (title === asset.title) {
+      show(asset.id);
+      return;
+    }
+    void change(async () => {
+      const renamed = await api.rename(asset.id, title);
+      if (asset.kind === "Document") quotesRenamed();
+      return renamed;
+    });
   }
   function remove(id: string, confirmed: AssetUse[]) {
     void change(async () => {
@@ -282,9 +307,16 @@ export function JourneyAssets({
                 name="title"
                 maxLength={120}
                 defaultValue={file.name.replace(/\.[^.]+$/, "").slice(0, 120)}
+                aria-describedby={isPdf(file) ? "asset-title-note" : undefined}
                 autoFocus
               />
             </label>
+            {isPdf(file) && (
+              <small id="asset-title-note">
+                Every quote from it shows this title. For a paper, try a
+                citation: {CITATION_EXAMPLE}.
+              </small>
+            )}
             <small>
               {isPdf(file)
                 ? "The original file is kept, including metadata. It isn’t sent to the AI unless you ask a question of it."
@@ -335,7 +367,59 @@ export function JourneyAssets({
                 Saved as an Asset.
               </p>
             )}
-            <h2 tabIndex={-1}>{item.title}</h2>
+            {renaming && canEdit ? (
+              <form
+                className="asset-upload asset-rename"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const title = new FormData(event.currentTarget).get("title");
+                  if (typeof title === "string") rename(item, title.trim());
+                }}
+              >
+                <label className="field">
+                  Title
+                  <input
+                    name="title"
+                    required
+                    maxLength={120}
+                    defaultValue={item.title}
+                    aria-describedby={
+                      item.kind === "Document" ? "asset-title-note" : undefined
+                    }
+                    autoFocus
+                  />
+                </label>
+                {item.kind === "Document" && (
+                  <small id="asset-title-note">
+                    Every quote from it takes this title too, in earlier
+                    versions as well. For a paper, try a citation:{" "}
+                    {CITATION_EXAMPLE}.
+                  </small>
+                )}
+                <div className="asset-actions">
+                  <button className="button primary small">
+                    {busy ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={() => {
+                      flushSync(() => {
+                        setRenaming(false);
+                        setError("");
+                      });
+                      root.current
+                        ?.querySelector<HTMLElement>("[data-rename]")
+                        ?.focus();
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <h2 tabIndex={-1}>{item.title}</h2>
+            )}
             {item.kind === "Diagram" && item.text ? (
               <SavedDiagram
                 item={item}
@@ -485,6 +569,18 @@ export function JourneyAssets({
                 )}
                 {canEdit && (
                   <div className="asset-actions">
+                    {item.mayRename && !renaming && (
+                      <button
+                        className="button plain"
+                        data-rename
+                        onClick={() => {
+                          setError("");
+                          setRenaming(true);
+                        }}
+                      >
+                        Rename…
+                      </button>
+                    )}
                     <button
                       className="button plain danger"
                       data-delete
@@ -568,7 +664,9 @@ export function JourneyAssets({
       {busy && (
         // A button that was pressed to save says so itself.
         <p
-          className={file || addingPlace ? "unseen" : "asset-credit"}
+          className={
+            file || addingPlace || renaming ? "unseen" : "asset-credit"
+          }
           role="status"
         >
           Saving…
