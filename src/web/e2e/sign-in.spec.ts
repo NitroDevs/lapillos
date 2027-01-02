@@ -145,6 +145,8 @@ test.describe("installed on an iPhone", () => {
     });
     await page.goto("/");
     const use = page.getByRole("button", { name: "Use this link" });
+    // Until the app has drawn it, there is nothing to check.
+    await expect(use).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
 
