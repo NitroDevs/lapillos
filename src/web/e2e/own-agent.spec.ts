@@ -324,8 +324,9 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   await find.click();
   const panel = page.getByRole("region", { name: "Your agent" });
   await expect(panel).toContainText("Find dates Waiting");
-  const { askId, kind } = await tool("take_ask", {});
+  const { askId, kind, material } = await tool("take_ask", {});
   expect(kind).toBe("dates");
+  const readSectionIds = material.concepts[0].sectionIds;
   await tool("report_ask", { askId, done: 1, of: 2 });
   await expect(panel).toContainText("Calendar is finding dates… 1 of 2");
   const first = { name: "First meeting", date: "1619" };
@@ -334,7 +335,7 @@ test("Find dates follows Events between reports and keeps them on cancellation",
       journeyId,
       askId,
       model: "test",
-      concepts: [{ conceptId, events }],
+      concepts: [{ conceptId, events, readSectionIds }],
     });
   await date([first]);
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
@@ -343,15 +344,34 @@ test("Find dates follows Events between reports and keeps them on cancellation",
   await page.waitForResponse(`**/journeys/${journeyId}/timeline`, {
     timeout: 5000,
   });
-  await date([first, { ...first, name: "Second meeting", date: "1620" }]);
+  await date([{ ...first, name: "Second meeting", date: "1620" }]);
   await expect(page.locator(".timeline-list")).toContainText("Second meeting");
   await page.locator(".find-dates").getByText("Cancel").click();
   await expect(page.locator(".find-dates")).toContainText("Cancelled.");
   await expect(page.locator(".timeline-list")).toContainText("First meeting");
+  // Only text that wasn't read yet is asked for.
+  await tool("add_section", {
+    journeyId,
+    conceptId,
+    section: { text: "It met often.", model: "test", passages: [] },
+  });
   await find.click();
   const status = page.locator(".find-dates");
   await expect(status).toContainText("Waiting for your agent");
   const next = await tool("take_ask", {});
+  expect(next.material.concepts[0].sectionIds).toHaveLength(1);
+  await tool("set_timeline", {
+    journeyId,
+    askId: next.askId,
+    model: "test",
+    concepts: [
+      {
+        conceptId,
+        events: [],
+        readSectionIds: next.material.concepts[0].sectionIds,
+      },
+    ],
+  });
   const note = "No more dates in [Assembly](/assembly).";
   await tool("finish_ask", { askId: next.askId, outcome: "done", note });
   await expect(status).toContainText(note);
