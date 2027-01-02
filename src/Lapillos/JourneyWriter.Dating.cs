@@ -35,14 +35,20 @@ public partial class JourneyWriter
     /// Presses Find dates: what is left to read of the whole journey is read from now on, a step at a time
     /// (<see cref="DateNextAsync"/>). Changes nothing where there is nothing to read.
     /// </summary>
-    public Task StartDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, async (db, journey, plan) =>
+    /// <param name="revisesEras">Whether the Eras that an agent or a file gave may be revised too. As it was for a press underway, when null.</param>
+    public Task StartDatesAsync(Guid journeyId, Guid ownerId, bool? revisesEras = null) => ChangePlanAsync(journeyId, ownerId, async (db, journey, plan) =>
     {
         bool isDone = plan.IsDone;
         // An agent may have read what an earlier press had left, which ended that one.
         var state = plan.State.Dating is { Run: not null } && journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan))
             ? plan.State.Alone : plan.State;
-        plan.State = state with { Dating = (state.Dating ?? DatingRecord.Unwanted).Pressed(isDone) };
+        await db.Entry(journey).Collection(j => j.Eras).LoadAsync();
+        int[]? revised = revisesEras switch { true => [.. JourneyDating.ErasOfOthers(journey).Select(e => e.Id)], false => [], null => null };
+        plan.State = state with { Dating = (state.Dating ?? DatingRecord.Unwanted).Pressed(isDone, revised) };
     }, forDates: true);
+
+    /// <summary>Ends a press of Find dates that has nothing left, as an agent read what it had.</summary>
+    public Task SettleDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, _) => { });
 
     /// <summary>Gives up a press of Find dates that is underway. What was read and found stays.</summary>
     public Task<bool> StopDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, plan) =>
@@ -105,17 +111,20 @@ public partial class JourneyWriter
         }
 
         var state = pressed ? plan.State : plan.State.Alone;
-        return journey.NextToDate(state, texts) is { Count: > 0 } next ? await DateConceptsAsync(journey, ownerId, next)
+        return journey.NextToDate(state, texts) is { Count: > 0 } next ? await DateConceptsAsync(journey, ownerId, next, texts, state.Dating!)
             : journey.IsNextToDivide(state, texts) ? await FindErasAsync(journey, ownerId)
             : null;
     }
 
-    private async Task<string?> DateConceptsAsync(KnowledgeJourney journey, Guid ownerId, List<Concept> next)
+    /// <summary>Reads the Sections of these Concepts that weren't read before.</summary>
+    /// <param name="before">The text they have before the call.</param>
+    private async Task<string?> DateConceptsAsync(
+        KnowledgeJourney journey, Guid ownerId, List<Concept> next, TextsNow before, DatingRecord known)
     {
         List<JourneyDating.Reading> group;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            group = JourneyDating.Group(await JourneyDating.ReadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), next));
+            group = JourneyDating.Group(await JourneyDating.ReadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), next, before.Unread(known.Read)));
         }
 
         if (group.Count == 0)
@@ -134,7 +143,8 @@ public partial class JourneyWriter
                 {
                     Dating = record with
                     {
-                        Read = [.. record.Read.Union(done.SelectMany(d => d.Sections.Select(s => s.Id)))],
+                        // With those that counted as read, as an agent dated them, which a record now says.
+                        Read = [.. record.Read.Union(done.SelectMany(d => before.Of(d.Id)))],
                         // One passed over, as its text changed meanwhile, is read again with the others.
                         Failures = [.. record.Failures.Where(f => !group.Exists(g => g.Id == f.Id))],
                         FailedInARow = 0,
@@ -155,16 +165,31 @@ public partial class JourneyWriter
             });
     }
 
-    private Task<string?> FindErasAsync(KnowledgeJourney journey, Guid ownerId) => LookForDatesAsync(journey.Id, ownerId,
-        (writer, ct) => JourneyDating.FindErasAsync(writer, journey, ct),
-        async (found, model, db, now, plan, record) =>
-        {
-            var at = clock.GetUtcNow().UtcDateTime;
-            await db.Entry(now).Collection(j => j.Eras).LoadAsync();
-            JourneyDating.Divide(now, found, model, at);
-            plan.State = plan.State with { Dating = record with { ErasAt = at, FailedInARow = 0 } };
-        },
-        (record, why, _) => record with { ErasProblem = why });
+    private Task<string?> FindErasAsync(KnowledgeJourney journey, Guid ownerId)
+    {
+        // An Event added during the call is news for the next look. One given later than now, by a clock that was ahead, counts as looked at.
+        var at = clock.GetUtcNow().UtcDateTime;
+        var looked = journey.Concepts.SelectMany(c => c.Events).Select(e => e.WrittenAt).Append(at).Max();
+        var before = journey.Eras.Select(e => e.Id).ToHashSet();
+        return LookForDatesAsync(journey.Id, ownerId,
+            (writer, ct) => JourneyDating.FindErasAsync(writer, journey, ct),
+            async (found, model, db, now, plan, record) =>
+            {
+                await db.Entry(now).Collection(j => j.Eras).LoadAsync();
+                if (before.Count == 0)
+                {
+                    JourneyDating.Divide(now, found, model, at);
+                }
+                else if (before.SetEquals(now.Eras.Select(e => e.Id)))
+                {
+                    // Not where an agent gave others meanwhile.
+                    JourneyDating.Revise(now, found, model, at);
+                }
+
+                plan.State = plan.State with { Dating = record with { ErasAt = looked, FailedInARow = 0 } };
+            },
+            (record, why, _) => record with { ErasProblem = why });
+    }
 
     /// <summary>One call to the model for dates, with what it cost recorded, and what became of it saved with the plan.</summary>
     /// <param name="keep">Puts what was found, by the model named, on the journey and in the plan as they are now.</param>
