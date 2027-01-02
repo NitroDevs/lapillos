@@ -104,6 +104,11 @@ public static class JourneyDates
 
             var (state, record) = (plan.State, plan.State.Dating!);
             bool underway = record.Run is not null && !journey.IsDated(state, texts);
+            if (record.Run is not null && !underway && journey.OwnerId == personId)
+            {
+                await Writer.SettleDatesAsync(id, personId);
+            }
+
             // As it would be once pressed, which tries again what failed.
             var pressed = state with { Dating = record.Pressed(plan.IsDone) };
             var left = journey.Undated(pressed, texts);
@@ -113,16 +118,16 @@ public static class JourneyDates
             int LengthOf(Concept c) => lengths.GetValueOrDefault(c.Id);
             bool mayDivide = (left.Count > 0 || JourneyDating.HasNewsForEras(journey, record)) && !journey.DividesLater(pressed);
             var toRead = new DatesToRead(
-                left.Count, left.Count(c => c.Events.Count > 0 || unread(c).Count < texts.Of(c.Id).Count()),
+                left.Count, left.Count(texts.WasRead(record.Read)),
                 left.Count(c => again.Contains(c.Id)) + JourneyDating.CallsFor([.. left.Where(c => !again.Contains(c.Id)).Select(LengthOf)]),
                 left.Sum(LengthOf),
-                mayDivide && JourneyDating.MayDivide(journey, pressed.Dating), mayDivide ? JourneyDating.ErasOfOthers(journey) : 0);
+                mayDivide && JourneyDating.MayDivide(journey, pressed.Dating), mayDivide ? JourneyDating.ErasOfOthers(journey).Count : 0);
             int tried = record.Run?.Tried ?? 0;
             return Results.Json(
                 new DatesView(
                     toRead, journey.Concepts.Count, Model is ModelChoice { Current: var now } ? Spending.PriceOf(now.Provider, now.Name) : null,
                     underway, underway ? new(tried, tried + journey.WaitingForDates(state, texts).Count) : null,
-                    underway && record.Run!.RevisesEras, underway && journey.HasMoreToDate(state, texts),
+                    underway && record.Run!.RevisedEras is { Length: > 0 } && JourneyDating.MayDivide(journey, record), underway && journey.HasMoreToDate(state, texts),
                     Writer.IsLooking(id),
                     [.. left.Where(c => record.Failures.Any(f => f.Id == c.Id && !f.Again))
                         .Select(c => new PlanUndated(View.Id(c), c.Name, record.Failures.First(f => f.Id == c.Id).Message))],

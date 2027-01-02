@@ -76,13 +76,14 @@ public sealed partial class JourneyDatingTests
         });
         Assert.Equal(0, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
 
-        // Written again, it is new also when an agent's Events there are newer: the record says what was read.
+        // Written again, it is new, and also when an agent's Events there are newer: the record says what was read.
         await WithJourneyAsync(app, j =>
         {
             var concept = j.Concepts.Single(c => c.Name == "Beta");
             j.Refresh(concept, [new("Beta afresh.", "scripted", null, DateTime.UtcNow, [], [], null)], DateTime.UtcNow);
         });
         await ByAgentAsync(app, "Beta");
+        Assert.Equal(1, (await GetAsync(app, $"{url}/dates")).GetProperty("toRead").GetProperty("withNewText").GetInt32());
         await FoundAsync(app, url);
         Assert.Equal(["Beta"], model.Groups[^1]);
         Assert.Contains("\n(It has Events already.)\n<written>\nBeta afresh.", model.Asked.Last(a => a.Contains("<written>")).ReplaceLineEndings("\n"));
@@ -98,6 +99,7 @@ public sealed partial class JourneyDatingTests
         await TellMoreAsync(app, "Alpha", "What came of it.");
         await WithJourneyAsync(app, j => j.Concepts.Single(c => c.Name == "Alpha").Events
             .ForEach(e => e.Correct(new("Mended", "1701", DateTime.UtcNow.AddMinutes(1)), new(j.OwnerId, "Ada"))));
+        Assert.Equal(0, (await GetAsync(app, $"{url}/dates")).GetProperty("toRead").GetProperty("withNewText").GetInt32());
         await FoundAsync(app, url);
         string input = model.Asked[^1];
         Assert.Contains("Written about Alpha.", input);
@@ -166,6 +168,89 @@ public sealed partial class JourneyDatingTests
     }
 
     [Fact]
+    public async Task Text_that_came_to_a_dated_topic_by_merging_or_from_an_earlier_Version_is_read_once()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await ExploredAsync(app, "Alpha", "Beta", "Gamma");
+        await WithJourneyAsync(app, j =>
+        {
+            var concept = j.Concepts.Single(c => c.Name == "Gamma");
+            j.Refresh(concept, [new("Gamma afresh.", "scripted", null, DateTime.UtcNow, [], [], null)], DateTime.UtcNow);
+        });
+        await ByAgentAsync(app, "Start", "Alpha", "Gamma");
+        Assert.Equal(1, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
+        var ids = (await GetAsync(app, url)).GetProperty("concepts").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("id").GetString()!);
+        (await app.Client.PostAsJsonAsync($"{url}/concepts/{ids["Alpha"]}/merge", new { conceptId = ids["Beta"] })).EnsureSuccessStatusCode();
+        (await app.Client.PostAsync($"{url}/concepts/{ids["Gamma"]}/versions/1/restore", null)).EnsureSuccessStatusCode();
+        await FoundAsync(app, url);
+        Assert.Equal([["Alpha", "Gamma"]], model.Groups);
+        Assert.Contains("Written about Beta.", model.Asked[0]);
+        Assert.Contains("Written about Gamma.", model.Asked[0]);
+        Assert.Equal((0, 0, false), ToRead(await GetAsync(app, $"{url}/dates")));
+    }
+
+    [Fact]
+    public async Task Reading_new_text_that_adds_nothing_leaves_the_journey_as_it_was()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await ExploredAsync(app, "Alpha");
+        await FoundAsync(app, url);
+        await TellMoreAsync(app, "Alpha", "What came of it.");
+        DateTime before = default, after = default;
+        await WithJourneyAsync(app, j => before = j.UpdatedAt);
+        model.Answer = "{\"concepts\":[]}";
+        await FoundAsync(app, url);
+        await WithJourneyAsync(app, j => after = j.UpdatedAt);
+        Assert.Equal(before, after);
+        Assert.Equal(2, model.Groups.Count);
+    }
+
+    [Fact]
+    public async Task Events_a_file_says_are_from_later_than_now_end_a_press_all_the_same()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await ExploredAsync(app, "Alpha", "Beta", "Gamma", "Delta");
+        await WithJourneyAsync(app, j => j.Concepts.Where(c => c.Sections.Count > 0).ToList()
+            .ForEach(c => c.Events.Add(new($"{c.Name} by an agent", "1700", DateTime.UtcNow.AddHours(6)))));
+        Assert.Equal(5, ToRead(await GetAsync(app, $"{url}/dates")).Concepts);
+        await FoundAsync(app, url);
+        Assert.Equal(2, model.Asked.Count);
+        await FoundAsync(app, url);
+        Assert.Equal(2, model.Asked.Count);
+    }
+
+    [Fact]
+    public async Task The_choice_to_revise_covers_only_the_Eras_it_was_about()
+    {
+        var model = new Dater();
+        await using var app = await StartAsync(model);
+        string url = await ExploredAsync(app, "Alpha", "Beta", "Gamma", "Delta");
+        void Draw(KnowledgeJourney j, string name) =>
+            j.Eras.Add(new(name, "1000/1900", DateTime.UtcNow) { Model = "opus", Agent = new("Claude Code", j.OwnerId, "Ada"), Concept = j.Concepts.Single(c => c.Name == "Waiting") });
+        await WithJourneyAsync(app, j => j.AddPlanned(j.Root, "Waiting", "?", DateTime.UtcNow));
+        await WithErasAsync(app, j => Draw(j, "Early"));
+        (await app.Client.PostAsJsonAsync($"{url}/dates", new FindDatesRequest(true))).EnsureSuccessStatusCode();
+        await WithErasAsync(app, j =>
+        {
+            j.Eras.Clear();
+            Draw(j, "Drawn since");
+        });
+        Assert.False((await GetAsync(app, $"{url}/dates")).GetProperty("revisesEras").GetBoolean());
+        await FoundAsync(app, url, press: false);
+        Assert.Equal(["Drawn since"], (await ErasAsync(app)).Select(e => e.Name));
+        Assert.Single(model.Asked);
+
+        // One about a topic that isn't explored stays so.
+        (await app.Client.PostAsJsonAsync($"{url}/dates", new FindDatesRequest(true))).EnsureSuccessStatusCode();
+        model.Eras = ErasOf(("Drawn since", "1000/1950", "waiting"));
+        await FoundAsync(app, url, press: false);
+        Assert.Equal(("1000/1950", "Waiting"), (await ErasAsync(app)).Select(e => (e.Date, e.Concept)).Single());
+    }
+
+    [Fact]
     public async Task Eras_by_the_app_keep_up_with_Events_added_and_corrected()
     {
         var model = new Dater();
@@ -181,7 +266,7 @@ public sealed partial class JourneyDatingTests
         await AddExploredAsync(app, url, "Epsilon");
         await FoundAsync(app, url);
         string input = model.Asked[^1];
-        Assert.Contains($"<eras>\n{first[0].Date} | The beginning | \n{first[1].Date} | What came after | \n</eras>", input.ReplaceLineEndings("\n"));
+        Assert.Contains($"<material>\n{first[0].Date} | The beginning | \n{first[1].Date} | What came after | \n</material>", input.ReplaceLineEndings("\n"));
         Assert.Contains(" | Epsilon begins | Epsilon", input);
         var second = await ErasAsync(app);
         Assert.Equal([first[0], ("Lately", "1990/2000", "Epsilon", second[1].Id)], second);

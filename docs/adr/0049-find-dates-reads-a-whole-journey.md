@@ -31,14 +31,16 @@ can have the in-app model do it too.
   Concept that has Events.
 - **Where nothing was recorded, the dates tell.** For a Concept an agent dated, or whose record went with its plan, a Section is
   new if it was written after the newest Event there. Events corrected by hand don't count, as a correction changes when they were
-  written, so a Concept with no others is read whole, once. What counted as read this way is recorded with the rest. Once
+  written, so a Concept with no others is read whole, once. So is one that others were merged into, or that had an earlier Version
+  brought back, as old text may have come after its Events. What counted as read this way is recorded with the rest. Once
   anything is recorded of a Concept, the record alone counts. At worst a Section is read once more than it had to be.
 - **Eras keep up with the Events.** At its end a press looks at them again if an Event was added or corrected since they were
   last looked at, or given. The model gets those there are, and is told to keep each that still fits. Here an answer is taken whole or
   not at all: if two Eras overlap, one can't be read or none is given, the old ones stay. That counts as a look, so it isn't paid for
   again until there is another Event.
 - **Eras by an agent, or from a file that doesn't say who gave them, stay unless the reader says otherwise** for that press
-  (`reviseEras`). Then they all become the in-app model's. The choice is kept while the press is paused, and no longer.
+  (`reviseEras`). Then they all become the in-app model's. The choice is kept while the press is paused, and no longer, and covers only the
+  Eras there were.
 - **It costs nothing to ask what a press would read:** how many Concepts, in how many calls, and about how long their text is,
   whether Eras are looked at, and how many of them the reader has a say in, with the price of the model. The app makes the estimate, as it does for a plan, and shows it before the first call.
 - **The in-app model waits for an agent that was asked for the same,** whoever asked. An Ask that nobody takes runs out after

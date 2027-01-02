@@ -42,8 +42,13 @@ public partial class JourneyWriter
         // An agent may have read what an earlier press had left, which ended that one.
         var state = plan.State.Dating is { Run: not null } && journey.IsDated(plan.State, await TextsForDatesAsync(db, journey, plan))
             ? plan.State.Alone : plan.State;
-        plan.State = state with { Dating = (state.Dating ?? DatingRecord.Unwanted).Pressed(isDone, revisesEras) };
+        await db.Entry(journey).Collection(j => j.Eras).LoadAsync();
+        int[]? revised = revisesEras switch { true => [.. JourneyDating.ErasOfOthers(journey).Select(e => e.Id)], false => [], null => null };
+        plan.State = state with { Dating = (state.Dating ?? DatingRecord.Unwanted).Pressed(isDone, revised) };
     }, forDates: true);
+
+    /// <summary>Ends a press of Find dates that has nothing left, as an agent read what it had.</summary>
+    public Task SettleDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, _) => { });
 
     /// <summary>Gives up a press of Find dates that is underway. What was read and found stays.</summary>
     public Task<bool> StopDatesAsync(Guid journeyId, Guid ownerId) => ChangePlanAsync(journeyId, ownerId, (_, plan) =>
@@ -162,8 +167,9 @@ public partial class JourneyWriter
 
     private Task<string?> FindErasAsync(KnowledgeJourney journey, Guid ownerId)
     {
-        // An Event added during the call is news for the next look.
+        // An Event added during the call is news for the next look. One that a file says was given later than now counts as looked at.
         var at = clock.GetUtcNow().UtcDateTime;
+        var looked = journey.Concepts.SelectMany(c => c.Events).Select(e => e.WrittenAt).Append(at).Max();
         var before = journey.Eras.Select(e => e.Id).ToHashSet();
         return LookForDatesAsync(journey.Id, ownerId,
             (writer, ct) => JourneyDating.FindErasAsync(writer, journey, ct),
@@ -180,7 +186,7 @@ public partial class JourneyWriter
                     JourneyDating.Revise(now, found, model, at);
                 }
 
-                plan.State = plan.State with { Dating = record with { ErasAt = at, FailedInARow = 0 } };
+                plan.State = plan.State with { Dating = record with { ErasAt = looked, FailedInARow = 0 } };
             },
             (record, why, _) => record with { ErasProblem = why });
     }

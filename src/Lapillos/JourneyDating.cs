@@ -36,19 +36,22 @@ public sealed record DatingRecord(
 
     /// <summary>With Find dates pressed: what failed is tried again, and a run that is underway goes on.</summary>
     /// <param name="planIsDone">Whether the plan had nothing left to do, or there was none.</param>
-    /// <param name="revisesEras">What the reader said of the Eras of an agent or a file. As it was for the run, when they didn't.</param>
-    public DatingRecord Pressed(bool planIsDone, bool? revisesEras = null) => TryAgain() with
+    /// <param name="revisedEras">The Eras of an agent or a file that the reader wants revised too. As it was for the run, when they didn't say.</param>
+    public DatingRecord Pressed(bool planIsDone, int[]? revisedEras = null) => TryAgain() with
     {
-        Run = Run is null ? new(0, planIsDone, revisesEras ?? false)
-            : Run with { Tried = Math.Max(0, Run.Tried - Failures.Count(f => !f.Again)), RevisesEras = revisesEras ?? Run.RevisesEras },
+        Run = Run is null ? new(0, planIsDone, revisedEras)
+            : Run with { Tried = Math.Max(0, Run.Tried - Failures.Count(f => !f.Again)), RevisedEras = revisedEras ?? Run.RevisedEras },
     };
 }
 
 /// <summary>A press of Find dates, from when it was made until nothing is left for it, or its reader gives it up.</summary>
 /// <param name="Tried">How many Concepts it has read, or failed to.</param>
 /// <param name="PlanIsDone">Whether the journey's plan itself has nothing left to do, so that it has ended once the press has.</param>
-/// <param name="RevisesEras">Whether the reader wants the Eras that an agent or a file gave looked at again too, which become the app's then.</param>
-public sealed record DatingRun(int Tried, bool PlanIsDone, bool RevisesEras = false);
+/// <param name="RevisedEras">
+/// The Eras that an agent or a file gave which the reader wants looked at again too, by their ids. Those that come later weren't
+/// asked about.
+/// </param>
+public sealed record DatingRun(int Tried, bool PlanIsDone, int[]? RevisedEras = null);
 
 /// <summary>Which Sections each Concept's text has now, and had in earlier Versions, by their ids.</summary>
 public sealed class TextsNow
@@ -57,31 +60,35 @@ public sealed class TextsNow
 
     private readonly ILookup<int, (int Id, DateTime WrittenAt)> current;
     private readonly ILookup<int, int> earlier;
+    private readonly HashSet<int> restored;
     private readonly SectionCopies copies;
 
-    private TextsNow(
-        IEnumerable<(int ConceptId, int SectionId, DateTime WrittenAt)> current, IEnumerable<(int ConceptId, int SectionId)> earlier, SectionCopies copies)
+    private TextsNow(List<Written> current, List<Written> earlier, SectionCopies copies)
     {
-        this.current = current.ToLookup(s => s.ConceptId, s => (s.SectionId, s.WrittenAt));
-        this.earlier = earlier.ToLookup(s => s.ConceptId, s => s.SectionId);
+        this.current = current.ToLookup(s => s.ConceptId, s => (s.Id, s.WrittenAt));
+        this.earlier = earlier.ToLookup(s => s.ConceptId, s => s.Id);
+        var versions = current.GroupBy(s => s.ConceptId).ToDictionary(g => g.Key, g => g.Max(s => s.Version));
+        restored = [.. earlier.Where(s => versions.TryGetValue(s.ConceptId, out int version) && s.Version > version).Select(s => s.ConceptId)];
         this.copies = copies;
     }
+
+    private sealed record Written(int ConceptId, int Id, int Version, DateTime WrittenAt);
 
     public static async Task<TextsNow> OfAsync(LapillosDb db, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default)
     {
         var now = await db.Set<Section>().AsNoTracking().Where(s => conceptIds.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
-            .Select(s => new { ConceptId = EF.Property<int?>(s, "ConceptId")!.Value, s.Id, s.WrittenAt }).ToListAsync(ct);
+            .Select(s => new Written(EF.Property<int?>(s, "ConceptId")!.Value, s.Id, s.Version, s.WrittenAt)).ToListAsync(ct);
         var before = await db.Set<Section>().AsNoTracking().Where(s => conceptIds.Contains(EF.Property<int?>(s, "EarlierConceptId")!.Value))
-            .Select(s => new { ConceptId = EF.Property<int?>(s, "EarlierConceptId")!.Value, s.Id }).ToListAsync(ct);
-        return new(now.Select(s => (s.ConceptId, s.Id, s.WrittenAt)), before.Select(s => (s.ConceptId, s.Id)),
-            await SectionCopies.OfConceptsAsync(db, conceptIds, ct));
+            .Select(s => new Written(EF.Property<int?>(s, "EarlierConceptId")!.Value, s.Id, s.Version, s.WrittenAt)).ToListAsync(ct);
+        return new(now, before, await SectionCopies.OfConceptsAsync(db, conceptIds, ct));
     }
 
     /// <summary>
     /// Tells which of a Concept's Sections nobody read for dates, by what the record says was read. One carried unchanged from
     /// a Section that was read counts as read. Where nothing of a Concept was recorded, now or before it was written again, as
     /// for one an agent dated, those written after its newest Event are new. An Event corrected by hand doesn't count for
-    /// that, as a correction changes when it was written.
+    /// that, as a correction changes when it was written. Nor does any where old text may have come after them, by merging
+    /// Concepts or bringing a Version back: all of it is read once then, rather than some of it never.
     /// </summary>
     public Func<Concept, IReadOnlyList<int>> Unread(IEnumerable<int> read)
     {
@@ -89,11 +96,24 @@ public sealed class TextsNow
         return concept =>
         {
             var unread = current[concept.Id].Where(s => !known.Contains(copies.Of(s.Id))).ToList();
-            bool isRecorded = unread.Count < current[concept.Id].Count() || earlier[concept.Id].Any(s => known.Contains(copies.Of(s)));
-            var dated = isRecorded ? [] : concept.Events.Where(e => e.CorrectedBy is null).Select(e => e.WrittenAt).ToList();
-            return [.. unread.Where(s => dated.Count == 0 || s.WrittenAt > dated.Max()).Select(s => s.Id)];
+            var last = IsRecorded(concept.Id, known) || concept.MergedNames.Count > 0 || restored.Contains(concept.Id) ? null : LastDated(concept);
+            return [.. unread.Where(s => last is null || s.WrittenAt > last).Select(s => s.Id)];
         };
     }
+
+    /// <summary>Tells whether a Concept was read or dated before, by what the record says was read, so that what is unread of it is new.</summary>
+    public Func<Concept, bool> WasRead(IEnumerable<int> read)
+    {
+        var known = read.Select(copies.Of).ToHashSet();
+        return concept => IsRecorded(concept.Id, known) || LastDated(concept) is not null;
+    }
+
+    /// <summary>Whether any of a Concept's text was recorded as read, now or before it was written again.</summary>
+    private bool IsRecorded(int conceptId, HashSet<int> known) => Of(conceptId).Concat(earlier[conceptId]).Any(s => known.Contains(copies.Of(s)));
+
+    /// <summary>When a Concept was last given an Event, not counting those corrected by hand, nor one a file says was given later than now.</summary>
+    private static DateTime? LastDated(Concept concept) =>
+        concept.Events.Where(e => e.CorrectedBy is null && e.WrittenAt <= DateTime.UtcNow).Max(e => (DateTime?)e.WrittenAt);
 
     /// <summary>The Sections of a Concept's text.</summary>
     public IEnumerable<int> Of(int conceptId) => current[conceptId].Select(s => s.Id);
@@ -230,15 +250,16 @@ public static partial class JourneyDating
     }
 
     /// <summary>
-    /// How many Eras an agent gave, or a file that doesn't say it was the app's model. Find dates leaves all the journey's as they
-    /// are then, unless the reader says otherwise.
+    /// The Eras an agent gave, or a file that doesn't say it was the app's model. Where there are any, Find dates leaves all the
+    /// journey's as they are, unless the reader says otherwise.
     /// </summary>
-    public static int ErasOfOthers(KnowledgeJourney journey) => journey.Eras.Count(e => !IsByTheApp(e));
+    public static List<Era> ErasOfOthers(KnowledgeJourney journey) => journey.Eras.FindAll(e => !IsByTheApp(e));
 
     private static bool IsByTheApp(Era era) => era is { AgentName: null, Model: not null };
 
     /// <summary>Whether Find dates may look for Eras, or look again at those there are.</summary>
-    public static bool MayDivide(KnowledgeJourney journey, DatingRecord record) => record.Run is { RevisesEras: true } || ErasOfOthers(journey) == 0;
+    public static bool MayDivide(KnowledgeJourney journey, DatingRecord record) =>
+        ErasOfOthers(journey).TrueForAll(e => record.Run?.RevisedEras?.Contains(e.Id) == true);
 
     /// <summary>As many of these as one call takes, from the first on.</summary>
     public static List<Reading> Group(IReadOnlyList<Reading> waiting) => [.. waiting.Take(Fit([.. waiting.Select(w => w.Length)]))];
@@ -329,9 +350,9 @@ public static partial class JourneyDating
 
 
         Its Eras now, each with its date, its name and the Concept it is about:
-        <eras>
+        <material>
         {ConceptGenerator.Fenced(string.Join('\n', Timelines.InOrder(journey.Eras).Select(e => $"{e.Date} | {e.Name} | {e.Concept?.Name}")))}
-        </eras>
+        </material>
         """)}
         """;
 
@@ -394,6 +415,7 @@ public static partial class JourneyDating
         KnowledgeJourney journey, IReadOnlyList<Reading> asked, IReadOnlyList<Reading> now, TextsNow texts, Found found, string model, DateTime at)
     {
         List<Reading> done = [];
+        bool added = false;
         var known = journey.Concepts.SelectMany(c => c.Events).Select(KeyOf).ToHashSet();
         foreach (var read in asked)
         {
@@ -413,11 +435,12 @@ public static partial class JourneyDating
                     && EventFrom(given, model, at, text) is { } made && !names.Contains(Concept.KeyOf(made.Name)) && known.Add(KeyOf(made)))
                 {
                     concept.Events.Add(made);
+                    added = true;
                 }
             }
         }
 
-        if (done.Exists(d => journey.Concepts.Exists(c => c.Id == d.Id && c.Events.Count > 0)))
+        if (added)
         {
             journey.Changed(at);
         }
@@ -494,7 +517,9 @@ public static partial class JourneyDating
         {
             try
             {
-                var concept = string.IsNullOrWhiteSpace(given?.Concept) ? null : journey.FindOnMap(given.Concept);
+                // One may be about a Concept that isn't explored yet, which only an agent can choose, and stays so.
+                var concept = string.IsNullOrWhiteSpace(given?.Concept) ? null : journey.FindOnMap(given.Concept)
+                    ?? journey.Eras.Find(e => e.Concept is { } about && Concept.KeyOf(about.Name) == Concept.KeyOf(given.Concept))?.Concept;
                 read.Add(TimelineChecks.EraFrom(given?.Name, given?.Date, concept, null, model, at));
             }
             catch (ImportException)

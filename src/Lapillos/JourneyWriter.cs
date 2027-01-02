@@ -1049,6 +1049,8 @@ public partial class JourneyWriter(
             int version = 0;
             string? summary = await SummarizeAsync(basis, rewritten, writer);
             var refreshedAt = DateTime.UtcNow;
+            // An Event given while it was being written was made from the earlier text, so the new text counts as later than it.
+            rewritten = [.. rewritten.Select(r => r.CarriedFrom is null ? r with { WrittenAt = refreshedAt } : r)];
             List<Section> fresh = [];
             if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
             {
