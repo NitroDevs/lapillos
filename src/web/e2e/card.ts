@@ -1,8 +1,10 @@
 import type { Locator } from "@playwright/test";
 
-/** Turns the open card to one of its tabs: Read, Sources or Assets. */
-export const turnTo = (card: Locator, tab: "Read" | "Sources" | "Assets") =>
-  card.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+/** Turns the open card to one of its tabs: Read, Sources, Assets or Events. */
+export const turnTo = (
+  card: Locator,
+  tab: "Read" | "Sources" | "Assets" | "Events",
+) => card.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
 
 export const openTopicMenu = (card: Locator) =>
   card.getByRole("button", { name: "More for this Concept" }).click();
