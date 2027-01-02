@@ -61,6 +61,40 @@ public class ZoteroClientTests
             Reference("BBBB2222", "Healing agents", null, "chen2022healing", lastNames: ["Chen", "Ito", "Diaz"])),
     };
 
+    [Theory]
+    [InlineData("journalArticle", "publicationTitle", "Journal of  Trust", "Smith, 2024 · Journal of Trust")]
+    [InlineData("bookSection", "bookTitle", "A History of News", "Smith, 2024 · A History of News")]
+    [InlineData("conferencePaper", "proceedingsTitle", "Proceedings of CHI", "Smith, 2024 · Proceedings of CHI")]
+    [InlineData("book", "publisher", "Reed Press", "Smith, 2024 · Reed Press")]
+    [InlineData("thesis", "university", "University of Akron", "Smith, 2024 · University of Akron")]
+    [InlineData("preprint", "repository", "arXiv", "Smith, 2024 · arXiv")]
+    [InlineData("journalArticle", "publicationTitle", "", "Smith, 2024")]
+    [InlineData("journalArticle", "publicationTitle", "Journal of Trust", "Journal of Trust", false)]
+    public async Task A_byline_says_where_it_was_published_when_Zotero_knows(
+        string itemType, string field, string where, string byline, bool signed = true)
+    {
+        var item = JsonSerializer.SerializeToNode(Reference("AAAA1111", "Concrete", "Bacteria close cracks.",
+            date: signed ? "2024" : "", lastNames: signed ? ["Smith"] : []))!;
+        item["data"]!["itemType"] = itemType;
+        item["data"]![field] = where;
+
+        var found = await Client(new() { ["items?q="] = $"[{item.ToJsonString()}]" }).FindAsync("concrete", null, CancellationToken.None);
+
+        Assert.Equal(byline, Assert.Single(found.Passages).Byline);
+    }
+
+    [Fact]
+    public async Task What_it_was_published_in_comes_before_who_published_it()
+    {
+        var item = JsonSerializer.SerializeToNode(Reference("AAAA1111", "Concrete", "Bacteria close cracks.", date: "2024", lastNames: ["Smith"]))!;
+        item["data"]!["publisher"] = "Reed Press";
+        item["data"]!["bookTitle"] = "A History of Building";
+
+        var found = await Client(new() { ["items?q="] = $"[{item.ToJsonString()}]" }).FindAsync("concrete", null, CancellationToken.None);
+
+        Assert.Equal("Smith, 2024 · A History of Building", Assert.Single(found.Passages).Byline);
+    }
+
     [Fact]
     public async Task Abstracts_of_the_best_three_references_numbered_with_who_wrote_them()
     {

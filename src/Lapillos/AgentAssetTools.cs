@@ -21,7 +21,7 @@ public static partial class AgentAssetTools
     private const string ConceptIdIs = "A Concept's id, such as c12.";
 
     /// <summary>The tools here that change a journey.</summary>
-    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "add_document", "add_map", "link_asset", "unlink_asset", "extract_diagrams" };
+    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "add_document", "add_map", "rename_asset", "link_asset", "unlink_asset", "extract_diagrams" };
 
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
     [Description(
@@ -329,6 +329,33 @@ public static partial class AgentAssetTools
             journeyId, me.Person.Id, new(map, line, concepts, me.Person.ReaderName, me.Name), ct));
     }
 
+    [McpServerTool(Name = "rename_asset", Destructive = false, Idempotent = true)]
+    [Description("Gives an Asset another title. Every quote from a PDF names it so too, so a paper reads well as who wrote it, when, " +
+        "and its title, such as \"Smith et al., 2024, Trust in the news\". Only for the journey's owner or whoever supplied it.")]
+    public static async Task<CallToolResult> RenameAsset(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description(AssetIdIs)] Guid assetId,
+        [Description("The new title: one line of at most 120 characters, with no web address.")] string title,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!await MayReadAsync(http, me, journeyId, assetId))
+        {
+            return AgentTools.NotFound();
+        }
+
+        return !string.IsNullOrWhiteSpace(title) && AssetTitles.From(title, null) is { } line
+            ? Answered(journeyId, await writer.RenameAssetAsync(journeyId, assetId, me.Person.Id, line))
+            : AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.TitleInvalid,
+                $"The title is one line of 1 to {AssetLimits.Title} characters, with no web address.");
+    }
+
     [McpServerTool(Name = "link_asset", Destructive = false, Idempotent = true)]
     [Description("Links an Asset with a Concept of the same journey that it supports.")]
     public static async Task<CallToolResult> LinkAsset(
@@ -394,6 +421,8 @@ public static partial class AgentAssetTools
         { Change: AssetChange.Done, Asset: { } asset } =>
             AgentTools.Answer(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
         { Change: AssetChange.ConceptNotFound } => ConceptNotFound(),
+        { Change: AssetChange.NotYours } => AgentTools.Refused(StatusCodes.Status403Forbidden, AssetCodes.NotYours,
+            "Only the journey's owner, or whoever supplied this Asset, may rename it."),
         { Change: AssetChange.Full } => AgentTools.Refused(StatusCodes.Status409Conflict, AssetCodes.Full,
             $"This journey keeps as many Assets as it may: {AssetLimits.MaxPerJourney}, or {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB " +
             "together, or the server has no more room for them."),

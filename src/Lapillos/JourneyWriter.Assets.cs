@@ -408,6 +408,32 @@ public partial class JourneyWriter
         });
 
     /// <summary>
+    /// Calls the Asset something else. Every quote from a PDF, in the text now and in earlier Versions, then names it so too,
+    /// as a quote is known by what it is from.
+    /// </summary>
+    /// <param name="personId">The journey's owner, or who supplied the Asset. Anyone else may not.</param>
+    public Task<AssetResult> RenameAssetAsync(Guid journeyId, Guid assetId, Guid personId, string title) =>
+        ChangeAssetAsync(journeyId, assetId, async (db, asset, _) =>
+        {
+            if (asset.PersonId != personId && !await db.Journeys.AnyAsync(j => j.Id == journeyId && j.OwnerId == personId))
+            {
+                return AssetChange.NotYours;
+            }
+
+            asset.Title = title;
+            if (asset.Kind == AssetKind.Document)
+            {
+                string key = SuppliedDocuments.KeyOf(assetId);
+                foreach (var quote in await db.Set<Passage>().Where(p => p.SourceId == SuppliedDocuments.Id && p.ItemKey == key).ToListAsync())
+                {
+                    quote.Retitle(title);
+                }
+            }
+
+            return AssetChange.Done;
+        });
+
+    /// <summary>
     /// Deletes the Asset, its Associations and its file, for good. One that supports Concepts is deleted only when the caller
     /// says how many it expects, so that the reader is told which first; refused otherwise, with them.
     /// </summary>

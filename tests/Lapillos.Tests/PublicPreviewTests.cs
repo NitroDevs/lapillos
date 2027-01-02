@@ -28,7 +28,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var preview = await PreviewAsync(id);
 
         Assert.Equal(("Trust in the news", "Why it fell"), (Str(preview, "name"), Str(preview, "goal")));
-        Assert.Equal((4, 1, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
+        Assert.Equal((5, 1, 1), (Int(preview, "topics"), Int(preview, "events"), Int(preview, "eras")));
         Assert.Equal(
         [
             // The journey came without these words, so that nothing says whether two are the same.
@@ -39,8 +39,11 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             new("wikipedia", "Newspaper", null, true, false, 1, 0, 2, Shared.Length, false),
             // Quoted only where the map shows what a Hop rests on.
             new("wikipedia", "Movable type", null, true, false, 1, 0, 1, Checked.Length, false),
+            // A public repository's, and not the folder of the owner's own that has a file called the same.
+            new("git", "README.md", null, true, false, 1, 0, 1, 12, false),
             new("pages", "On trust", "example.org", true, false, 1, 0, 1, 7, false),
-            new("zotero", "No one's paper", "2020", true, true, 1, 1, 1, 0, true),
+            new("zotero", "No one's paper", "2020 · Journal of Trust", true, true, 1, 1, 1, 0, true),
+            new("git", "README.md", "my-notes", true, true, 1, 1, 1, 0, false),
         ], Works(preview));
         Assert.Equal([("Claude Code", 1, 0), ("Dating agent", 0, 1)],
             preview.GetProperty("agents").EnumerateArray().Select(a => (Str(a, "name"), Int(a, "sections"), Int(a, "dates"))));
@@ -95,8 +98,11 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         Assert.Empty(after.GetProperty("hidden").GetProperty("sections").EnumerateArray());
         Assert.Empty(after.GetProperty("hidden").GetProperty("files").EnumerateArray());
         Assert.Equal(3, after.GetProperty("files").GetArrayLength());
-        // The answer shows now, and what it cites from the PDF still without its words, or its title.
-        Assert.Contains(new("documents", "The survey", null, false, true, 1, 1, 1, 0, false), Works(after));
+        // The answer shows now, and what it cites from the PDF still without its words. Its title is that of the file, shown too.
+        Assert.Contains(new("documents", "The survey", null, true, true, 1, 1, 1, 0, false), Works(after));
+
+        await PutAsync($"/api/journeys/{id}/assets/{Str(before.GetProperty("hidden").GetProperty("files")[0], "id")}/visibility", new { visibility = "personal" });
+        Assert.Contains(new("documents", "The survey", null, false, true, 1, 1, 1, 0, false), Works(await MatchesAsync(id)));
     }
 
     [Fact]
@@ -147,8 +153,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
         var passages = sections.SelectMany(s => s.GetProperty("passages").EnumerateArray()).ToList();
         var checks = concepts.Select(c => c.GetProperty("hopEvidence")).Where(e => e.ValueKind == JsonValueKind.Object).ToList();
         // Every title the public page gives is named, and no other.
-        Assert.Equal(passages.Concat(checks).Select(p => Str(p, "title")).Where(t => t != SuppliedDocuments.KeptBackTitle).Distinct().Order(),
-            Works(preview).Where(w => w.Named).Select(w => w.Title).Order());
+        Assert.Equal(passages.Concat(checks).Concat(files.Where(f => Str(f, "kind") == "Document")).Select(p => Str(p, "title")).Where(t => t != SuppliedDocuments.KeptBackTitle).Distinct().Order(),
+            Works(preview).Where(w => w.Named).Select(w => w.Title).Distinct().Order());
         Assert.Equal(passages.Where(p => !p.GetProperty("textKeptBack").GetBoolean()).Select(p => Str(p, "text"))
                 .Concat(checks.Select(c => Str(c, "quote"))).Distinct().Sum(t => t!.Length),
             Works(preview).Sum(w => w.Characters));
@@ -166,7 +172,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
 
     /// <summary>
     /// A journey with something of each kind that a public link shows and leaves out. Its topics: the start, a Bridge to
-    /// Printing with one Hop, Newspapers, another way there by Movable type, and Radio, which nobody has explored.
+    /// Printing with one Hop, Newspapers, another way there by Movable type and Letterpress, and Radio, which nobody has explored.
     /// </summary>
     private async Task<string> ImportAsync()
     {
@@ -186,8 +192,8 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             mediaType,
         };
         object presses = File("Presses", "Presses.jpg", "Image", 640);
-        object Passage(int number, string source, string title, string text, string? itemKey = null, string? byline = null, string visibility = "public") =>
-            new { number, source, title, heading = (string?)null, text, textKeptBack = text.Length == 0, retrievedAt = at, itemKey, byline, visibility };
+        object Passage(int number, string source, string title, string text, string? itemKey = null, string? byline = null, string visibility = "public", string? locator = null) =>
+            new { number, source, title, heading = (string?)null, text, textKeptBack = text.Length == 0, retrievedAt = at, locator, itemKey, byline, visibility };
         object Section(int position, string text, object[] passages, string visibility = "public", object? agent = null, object[]? sources = null,
             object? asset = null, object[]? media = null) =>
             new
@@ -263,7 +269,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                         Passage(3, "wikipedia", "Newspaper", Shared),
                     ], asset: presses, media: [File("A press at work", "Press.ogg", "Audio", 0, "audio/ogg")]),
                     Section(1, "Others agree.[1][2]",
-                        [Passage(1, "zotero", "No one's paper", "It fell.", "NOBODY20", "2020"), Passage(2, "pages", "On trust", "It did.", "https://example.org/trust", "example.org")],
+                        [Passage(1, "zotero", "No one's paper", "It fell.", "NOBODY20", "2020 · Journal of Trust"), Passage(2, "pages", "On trust", "It did.", "https://example.org/trust", "example.org")],
                         agent: new { name = "Claude Code", readerId = (Guid?)null, reader = (string?)null }),
                     Section(2, "The survey asked 400.[1]", [Passage(1, "documents", "The survey", "We asked 400 readers.", Pdf, visibility: "personal")],
                         "personal", sources: [new { sourceId = "documents", use = "Cited" }]),
@@ -279,10 +285,13 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                 Concept("c4", "Printing", "c1", [Section(0, "It spread.", [])], anchor: new { sourceId = "plex", itemKey = "item/12" },
                     bridgeId: Bridge, hopLabel: "began with", looseTopicId: Loose,
                     hopEvidence: new { sourceId = "zotero", title = "A survey of readers", quote = "Readers said so.", personal = true }),
-                Concept("c5", "Movable type", "c1", [Section(0, "It moved.", [])], bridgeId: Way, hopLabel: "needed",
+                Concept("c5", "Movable type", "c1", [Section(0, "It moved.[1]",
+                    [Passage(1, "git", "README.md", "My own notes.", "~/my-notes:file:README.md", "my-notes", locator: new string('a', 40))])], bridgeId: Way, hopLabel: "needed",
                     hopEvidence: new { sourceId = "wikipedia", title = "Movable type", quote = Checked, personal = false }),
+                Concept("c6", "Letterpress", "c5", [], bridgeId: Way, hopLabel: "led to",
+                    hopEvidence: new { sourceId = "git", title = "README.md", quote = "Letters move", personal = false }),
             },
-            crossLinks = new[] { new { id = "x1", @from = "c5", to = "c2", label = "made possible", reads = "Movable type made possible Newspapers", createdAt = at } },
+            crossLinks = new[] { new { id = "x1", @from = "c6", to = "c2", label = "made possible", reads = "Letterpress made possible Newspapers", createdAt = at } },
             visits = Array.Empty<object>(),
             looseTopics = new[] { new { id = Loose, name = "Printing", why = (string?)null, reader = (string?)null, createdAt = at } },
             bridges = new object[]
