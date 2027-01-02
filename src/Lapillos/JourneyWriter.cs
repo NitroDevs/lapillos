@@ -1251,6 +1251,7 @@ public partial class JourneyWriter(
                 await beforeSaving(db);
             }
 
+            await NameDocumentsAsync(db);
             await db.SaveChangesAsync();
             await db.IndexAsync(concept);
             await transaction.CommitAsync();

@@ -495,6 +495,7 @@ public static partial class JourneyImport
                 {
                     passages[i] = passages[i].Keyed(
                         documents.TryGetValue($"a{passages[i].ItemKey}", out var document) ? SuppliedDocuments.KeyOf(document.Id) : null);
+                    passages[i].Retitle(document?.Title ?? passages[i].Title);
                 }
             }
         }

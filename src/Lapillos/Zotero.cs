@@ -526,7 +526,8 @@ public sealed partial class ZoteroClient : IZotero, IDisposable
     /// <summary>The fields that say what an item was published in or, for one that stands alone, by whom, the first it has.</summary>
     private static readonly string[] Where =
     [
-        "publicationTitle", "bookTitle", "proceedingsTitle", "encyclopediaTitle", "dictionaryTitle", "websiteTitle", "blogTitle",
+        "publicationTitle", "bookTitle", "proceedingsTitle", "conferenceName", "meetingName", "encyclopediaTitle", "dictionaryTitle",
+        "websiteTitle", "blogTitle", "forumTitle", "programTitle",
         "publisher", "university", "institution", "repository",
     ];
 

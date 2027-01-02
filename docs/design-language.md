@@ -517,7 +517,7 @@ Nothing here opens a dialog. The tab shows one of three things.
 - After saving from elsewhere, a notice above it: "Saved as an Asset."
 
 **Adding.** The button opens the file picker at once. Choosing a file shows it with a Title, filled with the file's
-name, as an Asset can't be renamed later, and one line: "It starts personal. A PDF isn’t sent to the AI." Then Save, and
+name, as every quote from a PDF shows it, and one line: "It starts personal. A PDF isn’t sent to the AI." Then Save, and
 Cancel. Closing the picker changes nothing. This is one step fewer than now.
 
 **Adding a place** takes two steps, as what a link says has to be read first. One field for a place, coordinates or a link,

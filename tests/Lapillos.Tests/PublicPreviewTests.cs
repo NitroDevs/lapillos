@@ -42,7 +42,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
             // A public repository's, and not the folder of the owner's own that has a file called the same.
             new("git", "README.md", null, true, false, 1, 0, 1, 12, false),
             new("pages", "On trust", "example.org", true, false, 1, 0, 1, 7, false),
-            new("zotero", "No one's paper", "2020 · Journal of Trust", true, true, 1, 1, 1, 0, true),
+            new("zotero", "No one's paper", "Proceedings of the 2024 Trust Conference", true, true, 1, 1, 1, 0, true),
             new("git", "README.md", "my-notes", true, true, 1, 1, 1, 0, false),
         ], Works(preview));
         Assert.Equal([("Claude Code", 1, 0), ("Dating agent", 0, 1)],
@@ -269,7 +269,7 @@ public sealed class PublicPreviewTests : IAsyncLifetime
                         Passage(3, "wikipedia", "Newspaper", Shared),
                     ], asset: presses, media: [File("A press at work", "Press.ogg", "Audio", 0, "audio/ogg")]),
                     Section(1, "Others agree.[1][2]",
-                        [Passage(1, "zotero", "No one's paper", "It fell.", "NOBODY20", "2020 · Journal of Trust"), Passage(2, "pages", "On trust", "It did.", "https://example.org/trust", "example.org")],
+                        [Passage(1, "zotero", "No one's paper", "It fell.", "NOBODY20", "Proceedings of the 2024 Trust Conference"), Passage(2, "pages", "On trust", "It did.", "https://example.org/trust", "example.org")],
                         agent: new { name = "Claude Code", readerId = (Guid?)null, reader = (string?)null }),
                     Section(2, "The survey asked 400.[1]", [Passage(1, "documents", "The survey", "We asked 400 readers.", Pdf, visibility: "personal")],
                         "personal", sources: [new { sourceId = "documents", use = "Cited" }]),

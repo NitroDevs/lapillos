@@ -87,7 +87,7 @@ public sealed partial record PublicPreview(
 
             return new PublicPreview(
                 map.Name, map.Goal, map.Concepts.Count, timeline.Events.Count, timeline.Eras.Count,
-                WorksOf(shown, map, [.. files.Select(a => a.Asset.Id)]),
+                WorksOf(shown, map, files.ToDictionary(a => a.Asset.Id, a => a.Asset.Title)),
                 [.. files.Select(a => FileOf(a) with { Title = AssetEndpoints.PublicTitle(a.Asset, a.Uses) })],
                 [.. pictures.Select(View.Of)],
                 [.. shown.Select(w => (w.Section.Agent?.Name, Sections: 1, Dates: 0))
@@ -118,11 +118,11 @@ public sealed partial record PublicPreview(
     /// <param name="Words">Its words or, when the journey doesn't have them, something only this one has.</param>
     private sealed record Quote(string SourceId, string Item, string Title, string? Byline, bool Named, bool Personal, string ConceptId, string Words, bool KeptBack);
 
-    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown, PublicJourneyView map, HashSet<Guid> files)
+    private static List<WorkPart> WorksOf(IEnumerable<(Concept Concept, Section Section)> shown, PublicJourneyView map, Dictionary<Guid, string> files)
     {
         var cited = shown.SelectMany(w => w.Section.Passages.Select(p => new Quote(
             p.SourceId, p.ItemKey ?? $"{p.Byline}\n{p.Title}", p.Title, p.Byline,
-            Named: !p.KeptBack() || View.KeptBack(p).Title == p.Title || (SuppliedDocuments.AssetOf(p) is { } pdf && files.Contains(pdf)),
+            Named: !p.KeptBack() || View.KeptBack(p).Title == p.Title || (SuppliedDocuments.AssetOf(p) is { } pdf && files.GetValueOrDefault(pdf) == p.Title),
             SourceCatalog.IsPersonal(p.SourceId, p.ItemKey), View.Id(w.Concept), p.Text.Length > 0 ? p.Text : $"\n{p.Id}", p.KeptBack() || p.Text.Length == 0))).ToList();
         // What a Hop's check quotes keeps only the title of its work. The text may cite that work too, but a title many have,
         // such as a file's path in two repositories, doesn't say which it is.
@@ -142,14 +142,12 @@ public sealed partial record PublicPreview(
                     first.SourceId, first.Title, first.Byline, work.Any(q => q.Named), first.Personal, quotes.Count, quotes.Count(q => q.KeptBack),
                     work.Select(q => q.ConceptId).Distinct().Count(), quotes.Where(q => !q.KeptBack).Sum(q => q.Words.Length),
                     first.SourceId == ZoteroSource.Id
-                        && !(first.Byline?.Split(ZoteroClient.WhereAfter)[0] is { } byline && Who().IsMatch(byline) && When().IsMatch(byline)));
+                        && !(first.Byline?.Split(ZoteroClient.WhereAfter)[0] is { } byline && WhoAndWhen().IsMatch(byline)));
             })
             .OrderByDescending(w => w.Quotes).ThenByDescending(w => w.Characters).ThenBy(w => w.Title, StringComparer.Ordinal)];
     }
 
-    [GeneratedRegex(@"\p{L}")]
-    private static partial Regex Who();
-
-    [GeneratedRegex(@"\b\d{4}\b")]
-    private static partial Regex When();
+    /// <summary>A name and then a year, "Smith et al., 2024", and not where it was published alone, as of a year's conference.</summary>
+    [GeneratedRegex(@"\p{L}.*\b\d{4}\)?$")]
+    private static partial Regex WhoAndWhen();
 }

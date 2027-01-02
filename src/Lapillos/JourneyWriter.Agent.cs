@@ -369,6 +369,7 @@ public partial class JourneyWriter
 
             await using var transaction = await db.Database.BeginTransactionAsync();
             await change(db, journey, concept);
+            await NameDocumentsAsync(db);
             await db.SaveChangesAsync();
             await db.IndexAsync(concept);
             await transaction.CommitAsync();

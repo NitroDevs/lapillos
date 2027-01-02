@@ -434,6 +434,29 @@ public partial class JourneyWriter
         });
 
     /// <summary>
+    /// Has each new quote from a PDF say the title the PDF has now: it may have been renamed since it was read, or an agent may
+    /// have called it something else.
+    /// </summary>
+    private static async Task NameDocumentsAsync(LapillosDb db)
+    {
+        var quotes = db.ChangeTracker.Entries<Passage>().Where(e => e.State == EntityState.Added)
+            .Select(e => (Quote: e.Entity, Of: SuppliedDocuments.AssetOf(e.Entity))).Where(q => q.Of is not null).ToLookup(q => q.Of!.Value, q => q.Quote);
+        if (quotes.Count == 0)
+        {
+            return;
+        }
+
+        var ids = quotes.Select(q => q.Key).ToList();
+        foreach (var pdf in await db.Assets.Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Title }).ToListAsync())
+        {
+            foreach (var quote in quotes[pdf.Id])
+            {
+                quote.Retitle(pdf.Title);
+            }
+        }
+    }
+
+    /// <summary>
     /// Deletes the Asset, its Associations and its file, for good. One that supports Concepts is deleted only when the caller
     /// says how many it expects, so that the reader is told which first; refused otherwise, with them.
     /// </summary>
