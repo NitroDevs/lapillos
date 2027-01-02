@@ -3,7 +3,7 @@ name: The Timeline
 parent: The map
 why: See a journey by when it all happened
 summary: Dated events on a winding ribbon of time, each leading back to its topic on the map.
-written: 2027-01-01
+written: 2027-01-02
 model: claude-opus-5-6
 also: Eras, Dated events
 picture: timeline.webp | The Timeline of a journey about Magna Carta
@@ -11,7 +11,7 @@ page: docs/using-the-app.md | Using the app
 page: docs/mcp-server.md | Lapillos as an MCP server
 event: 2026-12-30 | The Timeline
 ---
-The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates, and for now only an agent can add them.
+The map shows how ideas connect. **Timeline**, beside **Map** in the toolbar, shows when things happened. Press T to switch. It appears once a journey has dates. The app's AI can find them for a journey it writes from a plan, and an agent can add them to any journey you can edit.
 
 **Try it here.** This journey is dated with the days its features arrived, so its Timeline is the story of Lapillos so far.
 
