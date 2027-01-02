@@ -109,25 +109,11 @@ public static class Timelines
             .RequireJourney(JourneyAccess.Edit);
 
         app.MapGet($"{PublicLinks.Api}/{{token}}/timeline", async (string token, HttpContext http, LapillosDb db, CancellationToken ct) =>
-        {
-            if (await PublicLinks.MapAsync(db, token, ct) is not { } map
-                || await FindAsync(db, PublicLinks.Find(db, token), _ => Reader.OfPublic, ct) is not { } timeline)
-            {
-                return PublicLinks.Unknown();
-            }
-
-            // Only of the Concepts the public map shows, and not for whom an agent wrote them.
-            var shown = map.Concepts.Select(c => c.Id).ToHashSet();
-            return PublicLinks.Tagged(http, new TimelineView(
-                [.. timeline.Events.Where(e => shown.Contains(e.ConceptId)).Select(e => e with { Agent = Unnamed(e.Agent), CorrectedBy = null })],
-                [.. timeline.Eras.Select(e => e with
-                {
-                    ConceptId = e.ConceptId is { } concept && shown.Contains(concept) ? concept : null,
-                    Agent = Unnamed(e.Agent),
-                })]));
-        }).OpenToAll();
-
-        static AgentWriter? Unnamed(AgentWriter? agent) => agent is null ? null : agent with { ReaderId = null, Reader = null };
+            // The link may have been turned off since the map was read.
+            await PublicLinks.MapAsync(db, token, ct) is { } map
+                && await db.ReadTogetherAsync(() => LoadAsync(PublicLinks.Find(db, token), ct), ct) is { } journey
+                    ? PublicLinks.Tagged(http, PublicOf(journey, map, ct))
+                    : PublicLinks.Unknown()).OpenToAll();
 
         static IResult Changed(EventChange change) => change switch
         {
@@ -151,22 +137,45 @@ public static class Timelines
     /// <param name="only">Only the Events of these Concepts. Every Concept's, when left out.</param>
     internal static async Task<TimelineView?> FindAsync(
         LapillosDb db, IQueryable<KnowledgeJourney> one, Func<KnowledgeJourney, Reader> reader, CancellationToken ct,
-        IReadOnlyCollection<int>? only = null)
-    {
-        var journey = await db.ReadTogetherAsync(() => one
-            .Include(j => j.Concepts.Where(c => c.Events.Count > 0 && (only == null || only.Contains(c.Id))))
+        IReadOnlyCollection<int>? only = null) =>
+        await db.ReadTogetherAsync(() => LoadAsync(one, ct, only), ct) is { } journey ? Of(journey, reader(journey), ct) : null;
+
+    /// <summary>The journey with what its Timeline is made from: its Concepts' text, with the Passages it cites, its Events and Eras.</summary>
+    internal static Task<KnowledgeJourney?> LoadAsync(
+        IQueryable<KnowledgeJourney> one, CancellationToken ct, IReadOnlyCollection<int>? only = null) =>
+        one.Include(j => j.Concepts.Where(c => c.Events.Count > 0 && (only == null || only.Contains(c.Id))))
             .ThenInclude(c => c.Events)
             .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Passages)
             .Include(j => j.Eras).ThenInclude(e => e.Concept)
             .AsSplitQuery()
             .AsNoTracking()
-            .SingleOrDefaultAsync(ct), ct);
-        return journey is null ? null : new(
-            [.. journey.Concepts.SelectMany(c => Shown(c.Events, new(c.Sections), reader(journey), ct).Select(e => (Concept: c, Shown: e)))
-                .OrderBy(e => OrderOf(e.Shown.Event.Date)).ThenBy(e => e.Shown.Event.Id)
-                .Select(e => ViewOf(e.Concept, e.Shown))],
-            [.. InOrder(journey.Eras).Select(e => new EraView(
-                e.Id, e.Name, e.Date, e.Concept is null ? null : View.Id(e.Concept), e.Agent, e.Model, e.WrittenAt))]);
+            .SingleOrDefaultAsync(ct);
+
+    /// <summary>The Timeline of a journey <see cref="LoadAsync"/> loaded, as its reader may see it.</summary>
+    internal static TimelineView Of(KnowledgeJourney journey, Reader reader, CancellationToken ct = default) => new(
+        [.. journey.Concepts.SelectMany(c => Shown(c.Events, new(c.Sections), reader, ct).Select(e => (Concept: c, Shown: e)))
+            .OrderBy(e => OrderOf(e.Shown.Event.Date)).ThenBy(e => e.Shown.Event.Id)
+            .Select(e => ViewOf(e.Concept, e.Shown))],
+        [.. InOrder(journey.Eras).Select(e => new EraView(
+            e.Id, e.Name, e.Date, e.Concept is null ? null : View.Id(e.Concept), e.Agent, e.Model, e.WrittenAt))]);
+
+    /// <summary>
+    /// The Timeline of a journey <see cref="LoadAsync"/> loaded, as its public link shows it: only of the Concepts its public
+    /// map shows, and not for whom an agent wrote them.
+    /// </summary>
+    internal static TimelineView PublicOf(KnowledgeJourney journey, PublicJourneyView map, CancellationToken ct)
+    {
+        var timeline = Of(journey, Reader.OfPublic, ct);
+        var shown = map.Concepts.Select(c => c.Id).ToHashSet();
+        return new(
+            [.. timeline.Events.Where(e => shown.Contains(e.ConceptId)).Select(e => e with { Agent = Unnamed(e.Agent), CorrectedBy = null })],
+            [.. timeline.Eras.Select(e => e with
+            {
+                ConceptId = e.ConceptId is { } concept && shown.Contains(concept) ? concept : null,
+                Agent = Unnamed(e.Agent),
+            })]);
+
+        static AgentWriter? Unnamed(AgentWriter? agent) => agent is null ? null : agent with { ReaderId = null, Reader = null };
     }
 
     /// <summary>

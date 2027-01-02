@@ -166,6 +166,11 @@ text, leave personal text out. Text from a personal Source is personal whatever 
 An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
 and off; turning it on again makes a new address. Text from personal Sources is left out.
 
+**Public preview**:
+What a Public link shows, and what it leaves out, as its Owner can read it before turning the link on and at any time
+after: how much there is, what it quotes, which files it shows and which agents wrote parts of it.
+_Avoid_: overview, which is the whole map
+
 **Public list**:
 The journeys that anyone who visits can see and open, each put there by its Owner. Only one with a Public link can be
 Listed. A Listed journey has an address of its own on the list, which shows what its Public link shows and ends when it

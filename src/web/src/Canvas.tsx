@@ -318,6 +318,7 @@ function JourneyMap({
   const [archived, setArchived] = useState(!!saved.archivedAt);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
+  const [renaming, setRenaming] = useState(false);
   const [changingGoal, setChangingGoal] = useState(false);
   const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
   const [panel, setPanel] = useState<CardPanel | null>(null);
@@ -565,10 +566,9 @@ function JourneyMap({
   const { concepts, crossLinks } = journey;
   // Merging can give the journey another start, whose name it goes by.
   const startName = concepts[journey.rootId].name;
-  const isRenamed = journey.rootId !== saved.rootId;
   useEffect(() => {
-    if (isRenamed) document.title = `${startName} · Lapillos`;
-  }, [isRenamed, startName]);
+    document.title = `${startName} · Lapillos`;
+  }, [startName]);
   const replay = useReplay(journey, (id) => bringIntoView(stones.get(id)!));
   const isReplaying = !!replay.asItWas;
   const active = concepts[activeId];
@@ -2188,6 +2188,10 @@ function JourneyMap({
                         ? []
                         : [
                             {
+                              label: "Rename…",
+                              onSelect: () => setRenaming(true),
+                            },
+                            {
                               label: goal ? "Change goal…" : "Set goal…",
                               onSelect: () => setChangingGoal(true),
                             },
@@ -2317,6 +2321,18 @@ function JourneyMap({
             archived={archived}
             hasGoal={!!goal}
             onClose={() => setShowingShare(false)}
+          />
+        )}
+        {renaming && (
+          <JourneyGoal
+            journeyId={journey.id}
+            name={startName}
+            goal={null}
+            onSaved={() => {
+              setRenaming(false);
+              void reload();
+            }}
+            onClose={() => setRenaming(false)}
           />
         )}
         {changingGoal && (

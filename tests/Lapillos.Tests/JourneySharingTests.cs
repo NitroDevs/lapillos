@@ -80,9 +80,11 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Get, $"/api/journeys/{id}/chats", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/costs", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/sharing", new { sharing = "edit" }, JourneyAccess.Owner, Changes: true),
+        new(HttpMethod.Get, $"/api/journeys/{id}/public/preview", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/archived", new { archived = true }, JourneyAccess.Owner),
+        new(HttpMethod.Put, $"/api/journeys/{id}/name", new { name = "How it formed" }, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/goal", new { goal = "How it formed" }, JourneyAccess.Owner),
         // The first of its Related Topics, in a new app.
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/merge", new { conceptId = "c2" }, JourneyAccess.Owner),
